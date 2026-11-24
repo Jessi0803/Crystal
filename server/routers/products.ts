@@ -257,6 +257,7 @@ function toFrontendProduct(p: DbProduct) {
   const image = normalizeImageUrl(p.image);
   return {
     id: p.id,
+    createdAt: p.createdAt,
     name: p.name,
     subtitle: p.subtitle ?? "",
     category: p.category,

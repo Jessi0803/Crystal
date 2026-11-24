@@ -3,6 +3,7 @@
 
 export interface Product {
   id: string;
+  createdAt?: Date;
   name: string;
   subtitle: string;
   category: string;

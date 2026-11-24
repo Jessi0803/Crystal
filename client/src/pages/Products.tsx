@@ -73,7 +73,7 @@ export default function Products() {
   const search = useSearch();
   const params = new URLSearchParams(search);
   const initialCategory = params.get("category") || "all";
-  const initialSort = params.get("sort") || "sales";
+  const initialSort = params.get("sort") || "newest";
 
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [sortBy, setSortBy] = useState(initialSort);
@@ -113,7 +113,7 @@ export default function Products() {
   useEffect(() => {
     const p = new URLSearchParams(search);
     setActiveCategory(p.get("category") || "all");
-    setSortBy(p.get("sort") || "sales");
+    setSortBy(p.get("sort") || "newest");
   }, [search]);
 
   useEffect(() => {
@@ -142,6 +142,7 @@ export default function Products() {
       return getProductCategories(p).includes(activeCategory);
     })
     .sort((a, b) => {
+      if (sortBy === "newest") return (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0);
       if (sortBy === "sales" || sortBy === "default") {
         return (salesQtyByProductId.get(b.id) ?? 0) - (salesQtyByProductId.get(a.id) ?? 0);
       }
