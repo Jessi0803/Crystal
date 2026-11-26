@@ -19,22 +19,14 @@ test("custom service plans and product details use the updated bracelet price no
   }
 });
 
-test("home hero exposes all three product slides, advances automatically and links to products", async ({ page }) => {
+test("home hero uses a single editorial cover and links to product paths", async ({ page }) => {
   await page.goto("/");
-
-  const hero = page.getByRole("region", { name: "封面精選設計" });
-  const slideButtons = hero.getByRole("button", { name: /顯示第 .* 張封面照片/ });
-  await expect(slideButtons).toHaveCount(3);
-  await expect(slideButtons.nth(0)).toHaveAttribute("aria-current", "true");
-  await expect
-    .poll(() => slideButtons.nth(1).getAttribute("aria-current"), { timeout: 4_500 })
-    .toBe("true");
-
-  await slideButtons.nth(2).click();
-  await expect(slideButtons.nth(2)).toHaveAttribute("aria-current", "true");
-  await expect(hero.locator('img[alt="D004 淡粉色水晶設計手鍊"]')).toHaveAttribute("aria-hidden", "false");
-
-  await hero.getByRole("link", { name: "探索水晶飾品" }).click({ position: { x: 20, y: 20 } });
+  const hero = page.getByRole("region", { name: "找到屬於你的能量水晶" });
+  await expect(hero.getByRole("img")).toHaveCount(1);
+  await expect(hero.getByRole("img")).toHaveAttribute("src", "/images/editorial/cover.jpg");
+  await expect(hero.getByRole("link", { name: /每月限量/ })).toHaveAttribute("href", "/products?category=monthly");
+  await expect(hero.getByRole("link", { name: /客製款/ })).toHaveAttribute("href", "/custom");
+  await hero.getByRole("link", { name: "探索水晶飾品" }).click();
   await expect(page).toHaveURL(/\/products$/);
 });
 

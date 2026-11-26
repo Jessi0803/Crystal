@@ -1,0 +1,27 @@
+{
+  "tool": "built-in image_gen",
+  "generatedOn": "2026-11-26",
+  "usage": "首頁水晶創業全能班四章節情境配圖；非實際商品照片。",
+  "assets": [
+    {
+      "asset": "client/public/images/editorial/course-design-v1.jpg",
+      "original": "exec-3c5f5e97-7576-4a99-8a95-11cc5bc9930e.png",
+      "prompt": "Use case: photorealistic-natural. Asset: chapter1 customized crystal jewelry course magazine image. Create one portrait 4:5 editorial photograph of a quiet jewelry designer's selection in warm natural morning sunlight. On a smooth pale ivory stone desk, a small blank warm-white paper palette with three understated groups of small drilled quartz beads: transparent white, misty gray, pale moonstone, with a few tiny silver flower caps. One thin silver tube beside them, one unfinished short strand subtly curved. Close overhead composition, materials concentrated near center, ample clean negative space. Theme: choosing a personal palette and planning a collection. Premium restrained craft editorial, authentic natural inclusions, delicate silver reflections, real small bead holes rather than hollow glass balls. Broad gentle sunlight travels through center toward lower right. Crisp nuanced whites, warm ivory and silver, no excessive texture, no linen, no flowers, no people or hands, no tools clutter, no text, no logos, no watermark. Single photograph, not collage."
+    },
+    {
+      "asset": "client/public/images/editorial/course-knowledge-v1.jpg",
+      "original": "exec-5aa62d54-8717-40d8-a0ae-47d0dc881eb8.png",
+      "prompt": "Use case: photorealistic-natural. Portrait 4:5 premium editorial macro photograph for a crystal knowledge course magazine page. A small natural clear quartz point with real planar faces and one softly cloudy rounded moonstone cabochon resting apart on a smooth warm-white stone surface. Close photographic study of translucency, delicate internal veils, mineral inclusions and polished versus natural texture, not giant rocks. Main minerals in upper two thirds, lower third quiet pale ivory negative space for a website text panel. Soft direct morning sunlight passing through quartz, subtle true refraction, beautiful gentle dimensional shadows and luminous edges, neutral whites rather than yellow cast. Minimal refined still-life, authentic geological imperfections, understated quality. No glitter effects, magical aura, oversized bead holes, people, hands, flowers, fabric, props, text, labels, logos, borders or watermark. One photograph."
+    },
+    {
+      "asset": "client/public/images/editorial/course-sourcing-v1.jpg",
+      "original": "exec-0e2daca3-c913-43aa-a2f5-49a21cfd47a9.png",
+      "prompt": "Use case: photorealistic-natural. One portrait 4:5 editorial photograph for crystal jewelry sourcing and quality-selection course chapter. A single shallow rectangular warm-white porcelain sorting tray on a smooth pale ivory stone table. Three restrained rows of small natural drilled beads inside: clear quartz, cloudy gray quartz and softly milky moonstone, each type in its own neat short row; one silver jeweler's loupe resting beside tray as the only tool. Fewer than thirty beads total. Elevated 70-degree camera, cropped close enough to read real inclusions and differences in clarity, tray occupies middle of frame with breathing room. Quiet scene suggesting careful comparison and procurement, not retail stockpile. Premium nuanced pale stone whites and brushed silver, natural sunlight entering upper left, broad soft sun crossing objects, subtle believable shadows and highlights. Authentic small narrow drill bores, no artificial glass marble look, no paper labels or prices, no packaging, no extra clutter, no people, no hands, no flowers, no cloth, no logos or text. High-end minimal craft magazine photography."
+    },
+    {
+      "asset": "client/public/images/editorial/course-craft-v1.jpg",
+      "original": "exec-092dbb6b-dc88-4116-9bf2-1359f39a23b1.png",
+      "prompt": "Use case: compositing / photorealistic-natural. Create one portrait 4:5 premium crystal jewelry workshop editorial still-life using the supplied photograph as reference for jewelry vocabulary: clear white quartz, small pearls, silver floral caps, delicate gold links, framed crystal orb, a small sun charm and a lobster clasp charm. Do not reproduce the reference triptych or cloth. On a CLEAN smooth matte ivory stone tabletop arrange THREE finished jewelry pieces with broad breathing space: LEFT a white quartz and pearl bracelet with delicate silver findings and framed clear center orb, CENTER a fine gold necklace laid in one gentle elongated curve with small pearls and a modest sun pendant, RIGHT a small short quartz-and-gold hanging charm with a real lobster clasp. One coherent overhead photograph, all three pieces fully visible within central two-thirds, compositions must survive a wide crop inside a website page. Physical plausible connections, realistic bead scale and natural inclusions, well crafted jewelry. Broad soft directional sunlight through upper left across entire scene toward lower right, refined bright neutrals, gentle silver and gold reflections. Understated accomplished workmanship, not excessive luxury. Minimal scene with no plates, cloth, lace, extra props, hands, people, text, labels, logos, watercolor or sparkle effects. Output single natural photograph, not collage or three panels."
+    }
+  ]
+}

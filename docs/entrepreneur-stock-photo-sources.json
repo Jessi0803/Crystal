@@ -1,0 +1,64 @@
+{
+  "checkedOn": "2026-11-26",
+  "license": "Pexels License",
+  "licenseUrl": "https://www.pexels.com/license/",
+  "usage": "首頁創業班第1、3、4頁及第1、4頁小圖；第2頁保留既有AI水晶照。照片作為品牌形象使用。",
+  "assets": [
+    {
+      "chapter": 1,
+      "placement": "主圖",
+      "asset": "client/public/images/editorial/course-arch-33947745.jpg",
+      "photographer": "emanuele ronzani",
+      "source": "https://www.pexels.com/photo/sunlit-stone-archway-and-columns-33947745/"
+    },
+    {
+      "chapter": 1,
+      "placement": "小圖",
+      "asset": "client/public/images/editorial/course-vase-8987439.jpg",
+      "photographer": "Ksenia Chernaya",
+      "source": "https://www.pexels.com/photo/a-vase-over-white-surface-8987439/"
+    },
+    {
+      "chapter": 3,
+      "placement": "主圖",
+      "asset": "client/public/images/editorial/course-dunes-313563.jpg",
+      "photographer": "Pixabay",
+      "source": "https://www.pexels.com/photo/aerial-shot-of-sand-dunes-313563/"
+    },
+    {
+      "chapter": 4,
+      "placement": "主圖",
+      "asset": "client/public/images/editorial/course-book-11858793.jpg",
+      "photographer": "Fidan Nazim qizi",
+      "source": "https://www.pexels.com/photo/close-up-of-holding-a-book-11858793/"
+    },
+    {
+      "chapter": 4,
+      "placement": "小圖",
+      "asset": "client/public/images/editorial/course-flowers-9566058.jpg",
+      "photographer": "Taryn Elliott",
+      "source": "https://www.pexels.com/photo/white-flowers-in-white-ceramic-vase-on-a-window-sill-9566058/"
+    }
+  ],
+  "previousAssets": [
+    {
+      "chapter": 1,
+      "asset": "client/public/images/editorial/course-space-pexels-19049997.jpg",
+      "photographer": "Berna Elif",
+      "source": "https://www.pexels.com/photo/abstract-image-of-a-minimalist-interior-with-a-light-on-the-wall-19049997/"
+    },
+    {
+      "chapter": 3,
+      "asset": "client/public/images/editorial/course-materials-pexels-4968695.jpg",
+      "photographer": "Kaboompics",
+      "source": "https://www.pexels.com/photo/papers-on-table-4968695/"
+    },
+    {
+      "chapter": 4,
+      "asset": "client/public/images/editorial/course-craft-pexels-4627307.jpg",
+      "photographer": "ArtHouse Studio",
+      "source": "https://www.pexels.com/photo/hands-molding-a-brown-clay-4627307/"
+    }
+  ],
+  "styling": "以 CSS 降低飽和度並加少量暖調，統一奶白、石色、灰褐與深色；原始下載檔不改色。"
+}

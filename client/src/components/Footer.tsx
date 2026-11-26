@@ -24,6 +24,7 @@ export default function Footer() {
 
           {/* Right: links + social */}
           <div className="flex flex-col items-start sm:items-end gap-5">
+            <Link href="/journal" className="text-xs tracking-widest text-white/80 hover:text-white">水晶專欄</Link>
             <Link href="/contact">
               <span className="text-xs font-body tracking-[0.12em] text-white/70 hover:text-white transition-colors cursor-pointer">
                 聯絡我們

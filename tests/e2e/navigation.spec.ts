@@ -5,6 +5,8 @@ const routes = [
   ["/products", /商品|E2E 現貨手鍊/],
   ["/custom", /客製|專屬能量|四大客製方案/],
   ["/knowledge", /水晶/],
+  ["/journal", /水晶專欄/],
+  ["/journal/choose-your-first-crystal", /第一條水晶手鍊/],
   ["/shopping-guide", /購物|配送|付款/],
   ["/contact", /LINE|Instagram|聯絡/],
   ["/about", /品牌|Crystal|椛/],
@@ -27,16 +29,16 @@ test.describe("navigation smoke", () => {
 
   test("home hero links to monthly, designed and custom product paths", async ({ page }) => {
     await page.goto("/");
-    const main = page.getByRole("main");
+    const main = page.getByRole("region", { name: "找到屬於你的能量水晶" });
     await main.getByRole("link", { name: /每月限量/ }).click();
     await expect(page).toHaveURL(/\/products\?category=monthly/);
 
     await page.goto("/");
-    await main.getByRole("link", { name: "固定設計款" }).click();
+    await main.getByRole("link", { name: "探索水晶飾品" }).click();
     await expect(page).toHaveURL(/\/products$/);
 
     await page.goto("/");
-    await main.getByRole("link", { name: "客製款" }).click();
+    await main.getByRole("link", { name: /客製款/ }).click();
     await expect(page).toHaveURL(/\/custom$/);
   });
 });

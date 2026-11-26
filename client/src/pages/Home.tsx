@@ -1,62 +1,22 @@
-// 日日好日 — Home Page
-// Design: Vacanza-inspired Minimalist Modern
-// Layout: Announcement → Hero (carousel + tagline) → Top 6 → Categories → Daily quote → Monthly limited → Workshop/Custom banner
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Link } from "wouter";
+import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { products as staticProducts, type Product } from "@/lib/data";
+import { trpc } from "@/lib/trpc";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductCardTags from "@/components/ProductCardTags";
-import { Link, useLocation } from "wouter";
-import { ArrowRight } from "lucide-react";
-import { useCart } from "@/contexts/CartContext";
-import ClauseText from "@/components/ClauseText";
-import { products as staticProducts, type Product } from "@/lib/data";
-import { getQuickCartActionLabel, requiresCustomFormBeforeCart, requiresDetailSelectionBeforeCart } from "@/lib/productOptions";
-import { trpc } from "@/lib/trpc";
-import { toast } from "sonner";
+import JournalSection from "@/components/JournalSection";
+import EntrepreneurEditorial from "@/components/EntrepreneurEditorial";
+import { useHomeMotion } from "@/hooks/useHomeMotion";
+import { experienceFeatures } from "@shared/workshopContent";
 
-const heroSlides = [
-  { src: "/hero-cover.jpg", alt: "白水晶與銀色飾件設計手鍊" },
-  { src: "/images/d-design/d003.jpg", alt: "D003 金色珍珠水晶設計手鍊" },
-  { src: "/images/d-design/d004.jpg", alt: "D004 淡粉色水晶設計手鍊" },
-];
-const CATEGORY_LOVE_IMG = "/images/categories/love.jpg";
-const CATEGORY_WEALTH_IMG = "/images/categories/wealth.jpg";
-const CATEGORY_PROTECT_IMG = "/images/categories/protect.jpg";
-const CATEGORY_HEALING_IMG = "/images/categories/healing.jpg";
-const HERO_BANNER2_IMG = "/images/best-sellers.jpg";
-const DAILY_ENERGY_SUN_GLYPH_IMG = "/images/home/daily-energy-sun-glyph-web.png";
-const categoryCards = [
-  {
-    en: "LOVE & ROMANCE",
-    zh: "愛情桃花",
-    desc: "吸引正緣・提升魅力",
-    href: "/products?category=love",
-    img: CATEGORY_LOVE_IMG,
-  },
-  {
-    en: "WEALTH & CAREER",
-    zh: "財運事業",
-    desc: "招財進寶・事業順遂",
-    href: "/products?category=wealth",
-    img: CATEGORY_WEALTH_IMG,
-  },
-  {
-    en: "PROTECTION",
-    zh: "能量防護",
-    desc: "防小人・淨化磁場",
-    href: "/products?category=protect",
-    img: CATEGORY_PROTECT_IMG,
-  },
-  {
-    en: "HEALING",
-    zh: "療癒系列",
-    desc: "舒緩焦慮・內在平衡",
-    href: "/products?category=healing",
-    img: CATEGORY_HEALING_IMG,
-  },
-];
-
-// index 0=日 1=一 2=二 3=三 4=四 5=五 6=六
 const dailyQuotes = [
   "愛自己，是一切美好的起點。",
   "每一天都是嶄新的開始，讓水晶的能量陪伴你前行。",
@@ -66,359 +26,410 @@ const dailyQuotes = [
   "放下過去的重量，讓能量自由流動，迎接新的豐盛。",
   "每一顆水晶都在等待與你共鳴的那一刻。",
 ];
-
-function useScrollReveal() {
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) entry.target.classList.add("visible");
-        });
-      },
-      { threshold: 0.06, rootMargin: "0px 0px -30px 0px" }
-    );
-
-    const observeAll = () => {
-      document.querySelectorAll(".reveal:not(.visible)").forEach((el) => observer.observe(el));
-    };
-    observeAll();
-
-    // 資料載入後才出現的區塊（例如本月限定款）也要納入，否則會一直維持隱藏
-    const mutations = new MutationObserver(observeAll);
-    mutations.observe(document.body, { childList: true, subtree: true });
-
-    return () => {
-      mutations.disconnect();
-      observer.disconnect();
-    };
-  }, []);
-}
-
-/** 首頁商品卡（熱銷 Top 6 與本月限定款共用） */
-function ProductCard({
+function HomeProduct({
   product,
-  onAddToCart,
+  priority = false,
 }: {
   product: Product;
-  onAddToCart: (product: Product, event: React.MouseEvent) => void;
+  priority?: boolean;
 }) {
   return (
-    // 不使用 reveal：商品是資料載入後才渲染，捲動漸顯只在頁面載入時掃描一次，會導致卡片永遠不顯示
-    <Link href={`/products/${product.id}`}>
-        <div className="product-card home-product-card">
-          <div className="product-card-image">
-            <ResponsiveImage src={product.image} sizes="(min-width: 1024px) 33vw, 50vw" alt={product.name} loading="lazy" decoding="async" />
-            <button
-              onClick={(event) => onAddToCart(product, event)}
-              className="absolute bottom-0 left-0 right-0 bg-sf-accent text-white text-[0.65rem] tracking-[0.15em] py-2.5 font-body translate-y-full group-hover:translate-y-0 transition-transform duration-300 opacity-0 hover:opacity-100 focus:opacity-100"
-              style={{ transition: "opacity 0.2s" }}
-            >
-              {getQuickCartActionLabel(product) ?? "加入購物車"}
-            </button>
-          </div>
-          <div className="product-card-info">
-            <ProductCardTags product={product} />
-            <p className="product-card-name">{product.name}</p>
-            <div className="flex flex-col gap-0.5 mt-1">
-              {product.originalPrice && product.originalPrice > product.price ? (
-                <div className="flex items-center gap-2">
-                  <p className="text-[0.7rem] font-body text-sf-muted line-through">
-                    NT$ {product.originalPrice.toLocaleString()}
-                  </p>
-                  <p className="product-card-price">NT$ {product.price.toLocaleString()}</p>
-                </div>
-              ) : product.priceRange ? (
-                <p className="product-card-price">{product.priceRange}</p>
-              ) : (
-                <p className="product-card-price">NT$ {product.price.toLocaleString()}</p>
-              )}
-              {product.originalPrice && product.originalPrice > product.price && product.priceRange && (
-                <p className="text-[0.7rem] font-body text-sf-muted">
-                  {product.priceRange}
-                </p>
-              )}
-            </div>
-          </div>
+    <Link href={`/products/${product.id}`} className="editorial-product">
+      <div className="editorial-product-image">
+        <ResponsiveImage
+          src={product.image}
+          alt={product.name}
+          sizes="(min-width: 1024px) 45vw, 90vw"
+          loading={priority ? "eager" : "lazy"}
+        />
+      </div>
+      <ProductCardTags product={product} className="editorial-product-tags" />
+      <div className="editorial-product-label">
+        <h3>{product.name}</h3>
+        <p>{product.priceRange ?? `NT$ ${product.price.toLocaleString()}`}</p>
       </div>
     </Link>
   );
 }
-
 export default function Home() {
-  const { addToCart } = useCart();
-  const [, setLocation] = useLocation();
-  const [heroSlide, setHeroSlide] = useState(0);
-  const [isHeroPaused, setIsHeroPaused] = useState(false);
-  const [quote] = useState(() => dailyQuotes[new Date().getDay()]);
-  useScrollReveal();
-
+  const homeRoot = useRef<HTMLDivElement>(null);
+  useHomeMotion(homeRoot);
   const { data: dbProducts } = trpc.product.list.useQuery();
-  const { data: topSellers } = trpc.product.topSellers.useQuery({ limit: 6 });
+  const { data: topSellers } = trpc.product.topSellers.useQuery({ limit: 4 });
   const products = useMemo(() => {
-    if (!dbProducts || dbProducts.length === 0) {
-      return staticProducts.filter((p) => p.category !== "test" && p.category !== "custom");
-    }
-    const dbIds = new Set(dbProducts.map((p) => p.id));
-    const staticExtras = staticProducts.filter(
-      (p) => !dbIds.has(p.id) && p.category !== "test" && p.category !== "custom"
-    );
-    return [...dbProducts, ...staticExtras];
+    if (!dbProducts?.length)
+      return staticProducts.filter(
+        p => p.category !== "test" && p.category !== "custom"
+      );
+    const ids = new Set(dbProducts.map(p => p.id));
+    return [
+      ...dbProducts,
+      ...staticProducts.filter(
+        p => !ids.has(p.id) && p.category !== "test" && p.category !== "custom"
+      ),
+    ];
   }, [dbProducts]);
-
-  // 熱銷 Top 6：銷量與精選由伺服器決定；資料還沒回來時先用現有商品遞補，避免版面跳動
-  const topProducts = useMemo(
-    () => (topSellers && topSellers.length > 0 ? topSellers : products.slice(0, 6)),
-    [topSellers, products]
-  );
-  const monthlyProducts = useMemo(
-    () => products.filter((product) => product.isMonthlyLimited).slice(0, 3),
-    [products]
-  );
+  const monthly = products.filter(p => p.isMonthlyLimited);
+  const best = topSellers?.length ? topSellers : products.slice(0, 4);
+  const carousel = useRef<HTMLDivElement>(null);
+  const [slide, setSlide] = useState(0);
+  const [autoEnabled, setAutoEnabled] = useState(true);
+  const [carouselHovered, setCarouselHovered] = useState(false);
+  const [carouselFocused, setCarouselFocused] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const quote = dailyQuotes[new Date().getDay()];
+  const move = useCallback((next: number) => {
+    const track = carousel.current;
+    if (!track?.children.length) return;
+    const index = (next + track.children.length) % track.children.length;
+    const child = track.children[index] as HTMLElement;
+    track.scrollTo({
+      left: child.offsetLeft,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }, []);
 
   useEffect(() => {
-    if (isHeroPaused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduceMotion(preference.matches);
+    sync();
+    preference.addEventListener("change", sync);
+    return () => preference.removeEventListener("change", sync);
+  }, []);
 
-    const timer = window.setInterval(() => {
-      setHeroSlide((current) => (current + 1) % heroSlides.length);
-    }, 2800);
-
-    return () => window.clearInterval(timer);
-  }, [isHeroPaused]);
-
-  const handleAddToCart = (product: Product, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (requiresDetailSelectionBeforeCart(product)) {
-      toast.message(
-        requiresCustomFormBeforeCart(product)
-          ? "請先填寫客製化諮詢表單"
-          : "請先選擇手圍、鬆緊度與扣件類型"
-      );
-      setLocation(`/products/${product.id}`);
+  useEffect(() => {
+    if (
+      monthly.length < 2 ||
+      !autoEnabled ||
+      carouselHovered ||
+      carouselFocused ||
+      reduceMotion
+    )
       return;
-    }
-    addToCart(product);
-    toast.success(`已加入購物車：${product.name}`);
-  };
+    const timer = window.setInterval(() => {
+      const track = carousel.current;
+      if (!track || document.hidden) return;
+      const bounds = track.getBoundingClientRect();
+      if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
+      const current = Math.round(track.scrollLeft / track.clientWidth);
+      move(current + 1);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [
+    monthly.length,
+    autoEnabled,
+    carouselHovered,
+    carouselFocused,
+    reduceMotion,
+    slide,
+    move,
+  ]);
 
   return (
-    <div className="min-h-screen bg-white page-enter">
-
-      {/* ─── HERO ─── */}
-      {/* 圖片在右（手機在上），以漸層與左側（手機下方）文字區融合 */}
-      <section
-        className="home-hero relative overflow-hidden"
-        role="region"
-        aria-roledescription="carousel"
-        aria-label="封面精選設計"
-        onMouseEnter={() => setIsHeroPaused(true)}
-        onMouseLeave={() => setIsHeroPaused(false)}
-        onFocusCapture={() => setIsHeroPaused(true)}
-        onBlurCapture={() => setIsHeroPaused(false)}
-      >
-        <div className="relative h-[82vw] max-h-[520px] sm:h-[60vw] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:max-h-none lg:w-[64%]">
-          <Link href="/products" className="absolute inset-0 block" aria-label="查看全部商品" tabIndex={-1}>
-            {heroSlides.map((slide, index) => (
-              <ResponsiveImage
-                key={slide.src}
-                src={slide.src}
-                sizes="(min-width: 1024px) 64vw, 100vw"
-                fetchPriority={index === 0 ? "high" : "auto"}
-                alt={index === heroSlide ? slide.alt : ""}
-                aria-hidden={index !== heroSlide}
-                loading={index === 0 ? "eager" : "lazy"}
-                className={`absolute inset-0 w-full h-full object-cover object-[center_42%] transition-opacity duration-[800ms] ease-out ${
-                  index === heroSlide ? "opacity-100" : "opacity-0"
-                }`}
-              />
-            ))}
-          </Link>
-          <div className="home-hero-fade pointer-events-none absolute inset-x-0 top-0 -bottom-px" aria-hidden="true" />
-        </div>
-
-        <div className="relative z-10 mx-auto flex max-w-[1440px] items-center px-5 pb-8 -mt-8 sm:-mt-10 sm:px-8 lg:mt-0 lg:min-h-[clamp(480px,40vw,620px)] lg:px-12 lg:py-16">
-          <div className="max-w-[460px]">
-            <p className="home-hero-script mb-2 sm:mb-3">Find Your Energy</p>
-            <h1 className="home-hero-title mb-4 sm:mb-5">
-              找到屬於你的
-              <br />
-              <span className="home-hero-accent">能量水晶</span>
-            </h1>
-            <p className="mb-6 text-sm font-body font-light leading-[1.9] tracking-[0.06em] text-sf-text sm:mb-8 sm:text-[15px]">
-              每一顆水晶，都是大自然的溫柔回應，
-              <br className="hidden sm:inline" />
-              讓能量陪你走過生活的每一段旅程。
-            </p>
-            <div className="flex flex-col items-start gap-3">
-              <Link href="/products" className="home-hero-link">
-                探索水晶飾品 <ArrowRight className="h-4 w-4" />
-              </Link>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Link href="/products?category=monthly" className="home-hero-link-sub">每月限量</Link>
-                <Link href="/custom" className="home-hero-link-sub">客製款</Link>
-              </div>
-            </div>
-
-            <div className="mt-6 flex items-center gap-1 sm:mt-10">
-              {heroSlides.map((slide, index) => (
-                <button
-                  key={slide.src}
-                  type="button"
-                  aria-label={`顯示第 ${index + 1} 張封面照片`}
-                  aria-current={index === heroSlide}
-                  onClick={() => setHeroSlide(index)}
-                  className="group flex h-11 min-w-11 flex-col items-start justify-center gap-1.5 pr-3"
-                >
-                  <span
-                    className={`block h-px transition-all duration-500 ${
-                      index === heroSlide ? "w-8 bg-sf-accent" : "w-0 bg-transparent"
-                    }`}
-                  />
-                  <span
-                    className={`font-display text-sm tracking-[0.1em] transition-colors ${
-                      index === heroSlide ? "text-sf-ink" : "text-[#C9B3A6] group-hover:text-sf-accent"
-                    }`}
-                  >
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── TOP 6 ─── */}
-      <section className="paper-surface py-12 sm:py-14">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="mb-6 text-center reveal sm:mb-8">
-            <p className="eyebrow mb-2">BEST SELLERS</p>
-            <h2 className="heading-lg">熱銷 Top 6</h2>
-          </div>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-            {topProducts.map((product) => (
-              <ProductCard key={product.id} product={product} onAddToCart={handleAddToCart} />
-            ))}
-          </div>
-          <div className="mt-8 text-center reveal">
-            <Link href="/products">
-              <button className="btn-ghost">查看全部商品 <ArrowRight className="w-3.5 h-3.5" /></button>
+    <div ref={homeRoot} className="editorial-page home-editorial">
+      <section className="editorial-hero" aria-label="找到屬於你的能量水晶">
+        <img
+          className="editorial-hero-image"
+          src="/images/editorial/cover.jpg"
+          alt="柔和自然光下的飾品配戴情境"
+          fetchPriority="high"
+        />
+        <div className="editorial-hero-copy">
+          <p className="editorial-kicker">Find Your Energy</p>
+          <h1>
+            找到屬於你的
+            <br />
+            能量水晶
+          </h1>
+          <p className="editorial-hero-slogan">
+            每一顆水晶，都是大自然的溫柔回應，
+            <br />
+            讓能量陪你走過生活的每一段旅程。
+          </p>
+          <div className="editorial-hero-actions">
+            <Link href="/products?category=monthly">
+              每月限量 <span>↗</span>
+            </Link>
+            <Link href="/custom">
+              客製款 <span>↗</span>
             </Link>
           </div>
+          <Link href="/products" className="editorial-hero-explore">
+            探索水晶飾品 <ArrowRight size={15} />
+          </Link>
         </div>
+        <span className="editorial-hero-caption">
+          LAFLEUR CRYSTAL — A LITTLE LIGHT, EVERY DAY.
+        </span>
       </section>
 
-      {/* ─── CATEGORY GRID ─── */}
-      <section className="py-0">
-        <div className="grid grid-cols-2 lg:grid-cols-4">
-          {categoryCards.map((cat, i) => (
-            <Link key={i} href={cat.href}>
-              <div className="split-card h-[38vw] min-h-[150px] sm:h-[26vw] lg:h-[30vh]">
-                <ResponsiveImage src={cat.img} sizes="(min-width: 1024px) 25vw, 50vw" alt={cat.zh} loading="lazy" decoding="async" />
-                <div className="split-card-overlay">
-                  <h3 className="category-title-en">{cat.en}</h3>
-                  <p className="category-title-zh">{cat.zh}</p>
+      <section
+        className="editorial-section monthly-section"
+        aria-labelledby="monthly-heading"
+      >
+        <div className="monthly-intro">
+          <p className="editorial-kicker">01 / ONLY THIS MONTH</p>
+          <h2 id="monthly-heading">本月限定款</h2>
+          <p className="editorial-description">
+            把季節的光，收進一條手鍊裡。
+            <br />
+            每月限量設計，獻給剛好遇見的你。
+          </p>
+          <Link
+            href="/products?category=monthly"
+            className="editorial-text-link"
+          >
+            查看每月限量 →
+          </Link>
+        </div>
+        <div
+          className="monthly-gallery"
+          onMouseEnter={() => setCarouselHovered(true)}
+          onMouseLeave={() => setCarouselHovered(false)}
+          onFocusCapture={() => setCarouselFocused(true)}
+          onBlurCapture={event => {
+            if (!event.currentTarget.contains(event.relatedTarget))
+              setCarouselFocused(false);
+          }}
+        >
+          {monthly.length ? (
+            <>
+              <div
+                ref={carousel}
+                className="monthly-track"
+                onPointerDown={() => setAutoEnabled(false)}
+                onWheel={() => setAutoEnabled(false)}
+                onScroll={() => {
+                  const track = carousel.current;
+                  if (track)
+                    setSlide(Math.round(track.scrollLeft / track.clientWidth));
+                }}
+                aria-label="本月限定商品輪播"
+                role="region"
+                aria-roledescription="carousel"
+              >
+                {monthly.map(p => (
+                  <div className="monthly-slide" key={p.id}>
+                    <HomeProduct product={p} />
+                  </div>
+                ))}
+              </div>
+              <div className="monthly-controls">
+                <p>每一份喜歡，都有自己的時節。</p>
+                <div>
+                  <button
+                    aria-label="上一件限定商品"
+                    onClick={() => {
+                      setAutoEnabled(false);
+                      move(slide - 1);
+                    }}
+                  >
+                    <ArrowLeft size={17} />
+                  </button>
+                  <span
+                    aria-live={autoEnabled && !reduceMotion ? "off" : "polite"}
+                  >
+                    {String(slide + 1).padStart(2, "0")} /{" "}
+                    {String(monthly.length).padStart(2, "0")}
+                  </span>
+                  <button
+                    aria-label="下一件限定商品"
+                    onClick={() => {
+                      setAutoEnabled(false);
+                      move(slide + 1);
+                    }}
+                  >
+                    <ArrowRight size={17} />
+                  </button>
+                  {monthly.length > 1 && !reduceMotion && (
+                    <button
+                      aria-label={autoEnabled ? "暫停自動輪播" : "開始自動輪播"}
+                      onClick={() => {
+                        setAutoEnabled(enabled => !enabled);
+                        setCarouselFocused(false);
+                      }}
+                    >
+                      {autoEnabled ? <Pause size={15} /> : <Play size={15} />}
+                    </button>
+                  )}
                 </div>
               </div>
-            </Link>
+            </>
+          ) : (
+            <div className="monthly-empty">
+              <img
+                src="/images/d-design/d004.jpg"
+                alt="水晶設計手鍊靈感"
+                loading="lazy"
+              />
+              <p>下一份限定心意，正在醞釀中。</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section
+        className="editorial-section energy-editorial"
+        aria-label="今日能量語錄"
+      >
+        <blockquote>“{quote}”</blockquote>
+        <p className="energy-attribution">- Lafleur</p>
+      </section>
+
+      <section
+        className="editorial-section best-section"
+        aria-labelledby="best-heading"
+      >
+        <div className="editorial-section-head">
+          <div>
+            <p className="editorial-kicker">02 / EVERYDAY FAVOURITES</p>
+            <h2 id="best-heading">熱銷水晶飾品</h2>
+          </div>
+        </div>
+        <div className="best-editorial-grid">
+          {best.slice(0, 4).map((p, i) => (
+            <Fragment key={p.id}>
+              <div className={`best-item best-item-${i}`}>
+                <HomeProduct product={p} />
+              </div>
+              {i === 0 && (
+                <p className="best-manifesto">
+                  我們在意的，是光穿過水晶的那一刻，
+                  <br />
+                  也是你戴上它時，剛剛好的模樣。
+                  <br />
+                  <span>細選天然材質，讓設計回到日常。</span>
+                </p>
+              )}
+            </Fragment>
           ))}
         </div>
-      </section>
-
-      {/* ─── TODAY'S ENERGY QUOTE ─── */}
-      <section className="paper-emboss px-4 py-8 sm:py-10">
-        <div className="relative mx-auto w-full max-w-[1280px] pt-7 sm:pt-9">
-          <div className="relative isolate overflow-hidden rounded-[1.65rem] bg-[#fff7f1] px-6 pb-6 pt-12 text-center shadow-[0_12px_34px_rgba(128,103,81,0.07)] sm:px-14 sm:pb-7 sm:pt-14">
-            <div aria-hidden="true" className="absolute -left-12 -top-16 -z-10 size-48 rounded-full bg-[#efd8c8]/12" />
-            <div aria-hidden="true" className="absolute -bottom-24 right-[7%] -z-10 size-56 rounded-full bg-[#f2dfd2]/14" />
-            <div aria-hidden="true" className="absolute right-[30%] top-5 -z-10 h-16 w-28 rotate-[-12deg] rounded-full bg-white/15" />
-
-            <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center">
-              <p className="mb-2 text-[0.62rem] font-body font-medium tracking-[0.18em] text-brand-blush sm:mb-3 sm:text-xs sm:tracking-[0.28em]">
-                <span className="whitespace-nowrap">TODAY&apos;S ENERGY</span>
-                <span className="mx-1 text-brand-peach sm:mx-1.5">•</span>
-                <span className="whitespace-nowrap">今日能量語錄</span>
-              </p>
-              <blockquote className="max-w-3xl px-3 text-base font-light leading-[1.75] text-sf-ink [text-wrap:balance] sm:px-12 sm:text-[1.35rem] md:text-2xl" style={{fontFamily: "'Noto Serif TC', 'Noto Sans TC', serif"}}>
-                <ClauseText
-                  text={quote}
-                  prefix={<span aria-hidden="true" className="mr-1 text-[1.4em] leading-none text-brand-peach">“</span>}
-                  suffix={<span aria-hidden="true" className="ml-1 text-[1.4em] leading-none text-brand-peach">”</span>}
-                />
-              </blockquote>
-            </div>
-          </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-0 z-20 flex size-14 -translate-x-1/2 items-center justify-center rounded-full border-2 border-[#ead9cc]/75 bg-[#fff9f4] sm:size-20"
-          >
-            <img
-              src={DAILY_ENERGY_SUN_GLYPH_IMG}
-              alt=""
-              className="h-auto w-11 object-contain sm:w-16"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ─── MONTHLY LIMITED ─── */}
-      {monthlyProducts.length > 0 && (
-        <section className="paper-surface py-12 border-t border-sf-line sm:py-14">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="mb-6 text-center reveal sm:mb-8">
-              <p className="eyebrow mb-2">MONTHLY LIMITED</p>
-              <h2 className="heading-lg">本月限定款</h2>
-              <p className="mt-2 text-sm font-body font-light text-sf-text">每月限量設計，售完即不再製作。</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-              {monthlyProducts.map((product) => (
-                <ProductCard key={product.id} product={product} onAddToCart={handleAddToCart} />
-              ))}
-            </div>
-            <div className="mt-8 text-center reveal">
-              <Link href="/products?category=monthly">
-                <button className="btn-ghost">查看每月限量 <ArrowRight className="w-3.5 h-3.5" /></button>
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ─── SECOND BANNER: 2-col split ─── */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 border-t border-sf-line">
-        <Link href="/crystal-workshop" className="split-card h-[62vw] min-h-[320px] sm:h-[42vw] lg:h-[45vh]">
-          <ResponsiveImage src={HERO_BANNER2_IMG} sizes="(min-width: 1024px) 50vw, 100vw" alt="水晶創業班課程作品" loading="lazy" decoding="async" />
-          {/* 圖片較亮，文字加深色遮罩維持可讀性 */}
-          <div className="split-card-overlay bg-sf-ink/40">
-            <p className="eyebrow text-white/80 mb-1">CRYSTAL WORKSHOP</p>
-            <h3 className="text-2xl text-white font-light tracking-[0.06em]" style={{fontFamily: "'Noto Serif TC', 'Noto Sans TC', serif"}}>水晶創業班</h3>
-            <p className="mt-2 max-w-xs text-xs font-body font-light leading-relaxed text-white/85">
-              從生命靈數體驗課到創業全能班，帶你學會配色美學、手作技法與小資創業 SOP。
-            </p>
-            <ul className="mt-4 flex flex-wrap justify-center gap-1.5">
-              {["體驗課可單堂參加", "3 件作品 × 6 種技法", "創業 SOP 與進貨把關"].map((item) => (
-                <li key={item} className="border border-white/40 px-2.5 py-1 text-[0.65rem] font-body text-white/90">
-                  {item}
-                </li>
-              ))}
-            </ul>
-            <span className="mt-5 inline-flex items-center gap-1.5 border-b border-white/70 pb-1 text-xs font-body tracking-[0.12em] text-white">
-              了解課程與報名 <ArrowRight className="h-3.5 w-3.5" />
-            </span>
-          </div>
-        </Link>
-        <div className="split-card h-[62vw] min-h-[320px] sm:h-[42vw] lg:h-[45vh] bg-sf-cream flex flex-col items-center justify-center px-12 text-center">
-          <p className="eyebrow mb-4">CUSTOM CRYSTAL</p>
-          <h3 className="heading-lg mb-4">想要專屬定制？</h3>
-          <p className="text-sm font-body font-light text-sf-text leading-relaxed mb-8 max-w-xs">
-            根據你的需求量身打造，提供塔羅、脈輪、生命靈數等多種客製化方案。
-          </p>
-          <Link href="/custom">
-            <button className="btn-primary">了解客製化方案 <ArrowRight className="w-3.5 h-3.5" /></button>
+        <div className="editorial-center">
+          <Link href="/products" className="editorial-text-link">
+            查看更多水晶飾品 →
           </Link>
         </div>
       </section>
 
+      <section className="custom-editorial" aria-labelledby="custom-heading">
+        <div className="custom-editorial-image">
+          <img
+            src="/images/editorial/light.jpg"
+            alt="光線輕柔穿過亞麻窗簾"
+            loading="lazy"
+          />
+        </div>
+        <div className="custom-editorial-content">
+          <div className="custom-editorial-heading">
+            <p className="editorial-kicker">
+              <span className="custom-kicker-left">MADE</span>{" "}
+              <span className="custom-kicker-right">FOR YOU</span>
+            </p>
+            <h2 id="custom-heading">
+              <span className="custom-title-left">客製化</span>
+              <span className="custom-title-right">水晶手鍊</span>
+            </h2>
+          </div>
+          <ol className="custom-editorial-process" aria-label="客製化流程">
+            {[
+              {
+                title: "選擇客製化方案",
+                description:
+                  "從喜歡的色系、款式與預算開始，選擇適合的客製化方案。",
+              },
+              {
+                title: "提供需求與配戴資訊",
+                description:
+                  "填寫需求與配戴資訊，讓我們依照你的故事，整理水晶與配色提案。",
+              },
+              {
+                title: "確認設計細節",
+                description:
+                  "討論設計細節與配戴偏好，依方案確認修改與製作安排。",
+              },
+              {
+                title: "製作與交付",
+                description: "完成製作，把屬於你的心意，慢慢戴進生活。",
+              },
+            ].map((step, index) => (
+              <li key={step.title}>
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                <div className="custom-process-copy">
+                  <h3>{step.title}</h3>
+                  <p className="custom-process-detail">{step.description}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <Link href="/custom" className="editorial-text-link">
+            了解客製化方案 →
+          </Link>
+        </div>
+      </section>
+
+      <section
+        className="editorial-section experience-editorial"
+        aria-labelledby="experience-heading"
+      >
+        <header className="experience-header">
+          <div>
+            <p className="editorial-kicker">03 / CRYSTAL WORKSHOP</p>
+            <h2 id="experience-heading">
+              <span className="experience-title-lead">生命靈數</span>{" "}
+              <span>水晶手鍊體驗課</span>
+            </h2>
+          </div>
+          <p className="editorial-description">桃園 · 小班教學</p>
+        </header>
+        <figure className="experience-photo">
+          <ResponsiveImage
+            src="/images/editorial/workshop-still-life-v7.jpg"
+            alt="白水晶手鍊、石材珠盤、散珠與銀色配件的課程情境示意圖"
+            sizes="(min-width: 1440px) 1320px, 100vw"
+            width={1536}
+            height={1024}
+            loading="lazy"
+          />
+        </figure>
+        <div className="experience-features">
+          {experienceFeatures.map((feature, index) => (
+            <article key={feature.title}>
+              <span className="experience-feature-index">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <h3>{feature.shortTitle}</h3>
+              <p>{feature.summary}</p>
+            </article>
+          ))}
+        </div>
+        <div className="experience-footer">
+          <p className="experience-location">
+            主要於桃園開課。其他縣市若有 8
+            位以上，並能提供場地，歡迎洽談到點授課。
+          </p>
+          <div className="editorial-actions">
+            <Link
+              href="/crystal-workshop?tab=experience#enrollment"
+              className="editorial-button"
+            >
+              <span>我要報名</span>
+              <span aria-hidden="true">↗</span>
+            </Link>
+            <Link
+              href="/crystal-workshop?tab=experience#cooperation"
+              className="editorial-text-link"
+            >
+              其他縣市合作 →
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <JournalSection />
+
+      <EntrepreneurEditorial />
     </div>
   );
 }

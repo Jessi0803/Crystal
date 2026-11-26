@@ -1,0 +1,8 @@
+{
+  "tool": "built-in image_gen",
+  "generatedOn": "2026-11-26",
+  "asset": "client/public/images/editorial/workshop-still-life-v5.jpg",
+  "previousAsset": "client/public/images/editorial/workshop-still-life-v4.jpg",
+  "original": "exec-500a2fc3-ad94-47fc-b4f4-156a11858f4e.png",
+  "prompt": "Use case: precise-object-edit. Edit the provided photograph only in object scale and spacing. Preserve its 3:2 landscape canvas, high overhead camera, warm ivory stone tabletop, sunlight and shadows, real bracelet bead design on LEFT, white dish and contents on RIGHT, and the exact raised outer rim AND raised central circular ring construction of the CENTER wooden beading tray. Reduce the central wooden tray to 68% of its current diameter, centered at x50%, y49%, so it is slightly SMALLER in diameter than the left bracelet and right saucer instead of dominating the composition. Move the left bracelet slightly left to center x17%, and right saucer slightly right to center x83%, retaining their current sizes and keeping all edges fully in frame. The empty tabletop gaps between bracelet and tray and between tray and saucer should be clearly much wider, roughly 12% of canvas width each. Preserve bracelet identity, all beads, silver findings and their arrangement inside saucer, natural materials, lighting color and original high quality photographic detail. Render realistic contact shadows at the changed positions. No extra objects, no text, no people, no cloth. Most important: visibly smaller central wood tray and distinctly more breathing room between all three groups."
+}

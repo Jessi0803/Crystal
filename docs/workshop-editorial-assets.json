@@ -1,0 +1,10 @@
+{
+  "tool": "built-in image_gen",
+  "generatedOn": "2026-11-26",
+  "asset": "client/public/images/editorial/workshop-natural-v2.jpg",
+  "usage": "首頁生命靈數水晶手鍊體驗課，大圖搭配下緣特色欄。",
+  "sourceType": "AI 生成手作情境示意；非真實師生或教學紀錄。",
+  "original": "exec-05d134eb-b8bc-4450-8f0b-8f396e31b33f.png",
+  "reference": "exec-19db8755-233b-4f5f-a829-89f13f8e059a.png",
+  "prompt": "Use case: precise-object-edit.\nEdit the attached workshop image to remove the overly styled linen aesthetic.\nKeep: one person's two realistic hands, the believable clear crystal bead threading action, the thin elastic cord, modest number of crystal beads, a small simple ceramic dish, soft natural daylight, landscape 3:2 composition, action near the center suitable for square mobile crop.\nChange: REMOVE ALL linen or fabric tabletop covering and replace it with a clean smooth pale oak tabletop with subtle quiet grain, NOT rough rustic wood. REMOVE the voluminous linen sleeves: show bare natural forearms; if any clothing is visible at the extreme top edge it is a simple smooth cotton shirt with no fabric emphasis. Use fresh, clean neutral daylight with balanced whites, less brown/beige overall, gentle natural window shadows. Candid and unforced, like an intimate well-photographed working moment rather than a styled product set. Make the craft itself the focus. Keep original anatomically plausible hands, no jewelry worn on the hands, no additional people, no face.\nAvoid any linen, burlap, gauze, drapes, folded fabric, decorative props, flowers, candles, coffee, visual text, logos, watermarks, artificial glow, extra fingers or fashion-ad styling. This remains an illustrative scene, not a real class documentary. One finished image."
+}

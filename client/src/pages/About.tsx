@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Anchor, Gem, Leaf } from "lucide-react";
 import { Link } from "wouter";
 import ClauseText from "@/components/ClauseText";
+import ResponsiveImage from "@/components/ResponsiveImage";
 
 /** 顧客回饋區塊先隱藏；之後要恢復就改回 true */
 const SHOW_CUSTOMER_REVIEWS = false;
@@ -35,7 +36,7 @@ export default function About() {
   }, []);
 
   return (
-    <div className="bg-sf-cream text-sf-ink min-h-screen font-sans selection:bg-brand-peach selection:text-white">
+    <div className="brand-story-editorial bg-sf-cream text-sf-ink min-h-screen font-sans selection:bg-brand-peach selection:text-white">
       {/* 載入與官網風格一致的字體組合 */}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400&family=Noto+Serif+TC:wght@400;500;700&family=Noto+Sans+TC:wght@300;400&display=swap');
@@ -48,17 +49,25 @@ export default function About() {
         .letter-spacing-wide { letter-spacing: 0.15em; }
       `}</style>
 
-      {/* Hero Section */}
-      <section className="h-[88vh] flex flex-col items-center justify-center px-6 text-center">
-        <div className="fade-in-section opacity-0 translate-y-10 transition-all duration-1000 ease-out">
-          <span className="font-serif-en text-sm tracking-[0.5em] text-sf-accent mb-8 block uppercase font-light">
-            椛 · CRYSTAL
-          </span>
-          <h1 className="text-2xl md:text-4xl font-serif-zh leading-tight letter-spacing-wide mb-6 font-medium">
-            每一顆水晶，都在等一個對的人
-          </h1>
-          <div className="rule-ornament mt-12" aria-hidden="true">✦</div>
+      {/* 光與材質：情境圖與實拍分開呈現。 */}
+      <section className="brand-story-hero">
+        <div className="brand-story-intro">
+          <p className="editorial-kicker">LAFLEUR / OUR STORY</p>
+          <h1>品牌故事</h1>
+          <p className="brand-story-lead">每一顆水晶，都在等一個對的人。</p>
+          <p>我們在意材質的細節，也在意一件飾品如何融入日常。從選材、設計到配戴，希望留下的是適合你的作品。</p>
+          <span className="brand-story-index">01 / 光與材質</span>
         </div>
+        <figure className="brand-story-light-photo">
+          <ResponsiveImage
+            src="/images/editorial/brand-light-v1.jpg"
+            alt="晨光穿過晶體，在亞麻與石面上留下柔和光影的品牌情境圖"
+            sizes="(min-width: 768px) 50vw, 100vw"
+            width={1122}
+            height={1402}
+            fetchPriority="high"
+          />
+        </figure>
       </section>
 
       {/* Philosophy Section */}
@@ -73,19 +82,17 @@ export default function About() {
           </div>
 
           <div className="flex flex-col md:flex-row items-center gap-16 mt-24">
-            {/* 拱形圖：形狀不變，外圍加兩道細線與角落星點 */}
-            <div className="arch-line-frame mx-auto w-[calc(100%-2.5rem)] md:mx-0 md:w-5/12">
-              <span className="arch-corner arch-corner-left" aria-hidden="true">✦</span>
-              <span className="arch-corner arch-corner-right" aria-hidden="true">✦</span>
-              <div className="aspect-[4/5] w-full overflow-hidden rounded-t-full bg-sf-line relative group">
-                <img
-                  src="/images/about-crystal.jpg"
-                  alt="水晶手鍊細節"
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-sf-ink/10 group-hover:bg-transparent transition-colors duration-500" />
-              </div>
-            </div>
+            <figure className="brand-story-product-photo mx-auto md:mx-0 md:w-5/12">
+              <ResponsiveImage
+                src="/hero-cover.jpg"
+                alt="Lafleur 白水晶與銀色配件手鍊作品實拍"
+                sizes="(min-width: 768px) 35vw, 100vw"
+                loading="lazy"
+                width={1280}
+                height={1280}
+              />
+              <figcaption>02 / 作品與配戴</figcaption>
+            </figure>
             <div className="w-full md:w-7/12">
               <p className="text-lg font-sans-zh leading-[2.2] font-light text-sf-text tracking-wide">
                 我們做的不只是手鍊。
@@ -141,6 +148,17 @@ export default function About() {
           </div>
 
           <div className="fade-in-section opacity-0 translate-y-10 transition-all duration-1000 ease-out delay-500">
+            <figure className="brand-story-companion-photo">
+              <ResponsiveImage
+                src="/images/editorial/brand-companionship-v1.jpg"
+                alt="窗邊自然光下，雙手輕放於亞麻衣袖上的日常陪伴情境圖"
+                sizes="(min-width: 768px) 40vw, 100vw"
+                loading="lazy"
+                width={1122}
+                height={1402}
+              />
+              <figcaption>03 / 日常陪伴</figcaption>
+            </figure>
             <p className="text-lg font-serif-zh leading-[2.6] text-sf-text">
               水晶不是魔法，但它是一個錨點，
               <br />
@@ -163,6 +181,17 @@ export default function About() {
           <p className="mb-5 font-serif-en text-[10px] uppercase tracking-[0.4em] text-sf-accent">Energy Bracelet</p>
           <Gem className="mx-auto mb-6 h-5 w-5 text-sf-accent" aria-hidden="true" />
           <h2 className="mb-4 font-serif-zh text-2xl font-medium letter-spacing-wide">水晶品質</h2>
+          <figure className="brand-story-quality-photo">
+            <ResponsiveImage
+              src="/images/about-crystal.jpg"
+              alt="透明晶珠的天然內含物、紋理與切磨細節實拍"
+              sizes="(min-width: 768px) 65vw, 100vw"
+              loading="lazy"
+              width={2560}
+              height={2105}
+            />
+            <figcaption>04 / 晶體、色澤與天然紋理</figcaption>
+          </figure>
           <div className="rule-ornament mb-8" aria-hidden="true">✦</div>
 
           <p className="font-serif-zh text-lg font-light leading-[2.1] text-sf-ink sm:text-xl">

@@ -4,7 +4,7 @@ import { products as staticProducts } from "../client/src/lib/data";
 import { dbProducts } from "../drizzle/schema";
 import { getDb } from "./db";
 
-const SITE_ORIGIN = "https://goodaytarot.com";
+import { journalArticles, SITE_ORIGIN } from "../shared/journal";
 const PUBLIC_PATHS = [
   "/",
   "/products",
@@ -15,6 +15,8 @@ const PUBLIC_PATHS = [
   "/custom/form-c",
   "/custom/form-d",
   "/knowledge",
+  "/journal",
+  ...journalArticles.map(article => `/journal/${article.slug}`),
   "/shopping-guide",
   "/crystal-workshop",
   "/contact",

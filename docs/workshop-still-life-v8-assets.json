@@ -1,0 +1,8 @@
+{
+  "tool": "built-in image_gen",
+  "generatedOn": "2026-11-26",
+  "asset": "client/public/images/editorial/workshop-still-life-v8.jpg",
+  "previousAsset": "client/public/images/editorial/workshop-still-life-v7.jpg",
+  "original": "exec-02a7e3e7-8ac8-47e4-89c5-8e294d22ed66.png",
+  "prompt": "Use case: precise-object-edit. Image1 is the edit target photograph. Image2 is a SHAPE reference ONLY: the square tray in its lower-right corner. Change ONLY the outer silhouette of the CENTER stone beading tray in Image1 from circular to a square with subtly softened corners, like the lower-right tray in Image2. Keep the circular recessed annular channel and the raised central circular ring enclosing a small round well. The exterior should have four clear straight sides with slightly rounded corners, while the carved interior remains concentric circles. Preserve warm ivory fine-grained HONED MATTE LIMESTONE material of Image1, not wood from reference. Preserve roughly the same overall tray width, center position and height; square edges roughly aligned to image with a very slight natural rotation, no large diamond rotation that crowds neighboring objects. Preserve left bracelet exact design, right white saucer and contents, all object spacing, overhead camera, stone table, broad sunlight across center and lower right, original 3:2 landscape canvas. Photorealistic stone craft object with believable gentle edge bevels and natural contact shadows. No additional jewelry in center tray, no text, no arrows, no new objects, no wood grain. Only change center tray outer shape; do not change the surrounding photograph."
+}

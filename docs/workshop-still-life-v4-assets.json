@@ -1,0 +1,29 @@
+{
+  "tool": "built-in image_gen",
+  "generatedOn": "2026-11-26",
+  "asset": "client/public/images/editorial/workshop-still-life-v4.jpg",
+  "previousAsset": "client/public/images/editorial/workshop-still-life-v3.jpg",
+  "sourceType": "依實際商品與配件參考生成的課程情境示意，非商品原始照片。",
+  "original": "exec-de9a69d7-69e7-4828-8499-927348c1e2c9.png",
+  "references": [
+    {
+      "role": "商城手鍊設計",
+      "product": "銀霧之境手鍊",
+      "url": "https://goodaytarot.com/products/prod-1793949979567",
+      "local": "/Users/chun/Downloads/IMG_7690.JPG"
+    },
+    {
+      "role": "木盤造型",
+      "local": "/var/folders/7l/10wtzjkx5jv6qbv5_d8y9_6r0000gn/T/codex-clipboard-27667712-a161-4de3-9e82-92bfca82b8ae.png"
+    },
+    {
+      "role": "客製化銀飾",
+      "local": "client/public/bead-frame-2.jpg"
+    },
+    {
+      "role": "天然晶珠質感",
+      "local": "client/public/images/about-crystal.jpg"
+    }
+  ],
+  "prompt": "Use case: compositing / photorealistic-natural.\nCreate a revised 3:2 landscape still-life photograph for LAFLEUR crystal bracelet workshop website.\nInputs: Image 1 = real store bracelet product reference, preserve its actual bracelet design and material rather than inventing a plain bead bracelet. Image 2 = exact wooden beading tray geometry reference. Image 3 = real custom silver findings reference. Image 4 = real quartz material reference. Image 5 = previous scene edit target; keep its warm ivory stone tabletop and gentle sunlight atmosphere but replace objects/composition as specified below.\nCamera substantially higher, about 80 degrees down toward tabletop, nearly overhead. One coherent real photograph. Three distinct modest sized groups, spaced WIDELY with clear empty tabletop gaps: bracelet center x19%, wooden tray center x50%, small white ceramic dish center x81%. Each group occupies about 20–23% of frame width. Align around y48%; all objects fully in view, bottom20% and top20% mostly empty.\nLEFT: the finished bracelet from Image1 on bare table, no plate under it. Carefully retain alternating clear white quartz, clouded pale gray beads, two small pearls, delicate silver floral bead caps and ribbed spacers, and its single clear orb in a circular rope-edged silver frame. No text from source. Believable actual jewelry scale, no oversized or melted silver.\nCENTER: pale wooden ROUND beading tray matching Image2, outer diameter roughly9.5cm. Raised outer circular rim AND a raised smaller CENTRAL circular ring enclosing a shallow small central well. A wide recessed ANNULAR channel lies between central raised ring and outer raised rim. This is a concentric round bead tray, absolutely not a plain flat bowl or square dish. Fine real wood grain, empty to show geometry clearly. No dimensions, arrows, lettering.\nRIGHT: a small plain WHITE glazed ceramic saucer with a restrained scattering INSIDE it of 6–8 small quartz beads and a few real silver findings inspired by Image3: tiny flower bead caps, ribbed spacers, one curved slim silver tube and one circular bead frame. Beads match natural quartz in Image4: some transparent, some cloudy, fine irregular internal inclusions, drilled narrow straight bores appropriate to elastic thread, physically believable6–8mm jewelry beads. Avoid exaggerated giant holes, perfect hollow glass spheres, identical white dot highlights or repeated black eyes. Holes only show where their orientation naturally allows. All loose components are within white saucer, none on table.\nNatural warm-neutral white light enters upper left, gentle directional shadows, realistic subdued reflections. Understated craft magazine photography, feeling of light, quality and companionship. Neutral ivory matte stone as previous image, no cloth, no people, no hands, no decorative props or flowers. Natural materials in sharp photographic focus, not CGI, no exaggerated caustics, no magic sparkles. No text, logos or watermarks.\nPriorities: exact concentric wooden tray construction; actual store bracelet reference; convincing small quartz beads; wider spacing; higher overhead view."
+}

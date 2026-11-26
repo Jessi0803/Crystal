@@ -8,6 +8,9 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { CartProvider } from "./contexts/CartContext";
 import Home from "./pages/Home";
+import Journal from "./pages/Journal";
+import JournalArticle from "./pages/JournalArticle";
+import RouteMetadata from "./components/RouteMetadata";
 import Products from "./pages/Products";
 import ProductDetail from "./pages/ProductDetail";
 import Quiz from "./pages/Quiz";
@@ -148,6 +151,8 @@ function Router() {
       <Route path="/custom/form-c" component={CustomFormC} />
       <Route path="/custom/form-d" component={CustomFormD} />
       <Route path="/knowledge" component={Knowledge} />
+      <Route path="/journal" component={Journal} />
+      <Route path="/journal/:slug" component={JournalArticle} />
       <Route path="/shopping-guide" component={ShoppingGuide} />
       <Route path="/crystal-workshop" component={CrystalWorkshop} />
       <Route path="/contact" component={Contact} />
@@ -185,7 +190,7 @@ function App() {
   const [location] = useLocation();
   const isAdminPage = location.startsWith("/admin");
 
-  // 前台套用「法式氣質＋溫柔浪漫」風格；掛在 <html> 上，彈窗、抽屜等 portal 內容也吃得到，後台不受影響
+  // 前台套用 LAFLEUR 自然中性色系；掛在 <html> 上，彈窗、抽屜等 portal 內容也吃得到，後台不受影響
   useEffect(() => {
     document.documentElement.classList.toggle("storefront", !isAdminPage);
   }, [isAdminPage]);
@@ -196,6 +201,7 @@ function App() {
         <CartProvider>
           <TooltipProvider>
             <RouteScrollManager />
+            <RouteMetadata />
             <Toaster position="top-right" />
             {isAdminPage ? (
               <AdminLayout><Router /></AdminLayout>

@@ -89,6 +89,30 @@
       "destination": "/api/trpc/sitemap"
     },
     {
+      "source": "/journal",
+      "destination": "/journal/index.html"
+    },
+    {
+      "source": "/journal/choose-your-first-crystal",
+      "destination": "/journal/choose-your-first-crystal/index.html"
+    },
+    {
+      "source": "/journal/crystal-care-everyday",
+      "destination": "/journal/crystal-care-everyday/index.html"
+    },
+    {
+      "source": "/journal/natural-crystal-light-and-texture",
+      "destination": "/journal/natural-crystal-light-and-texture/index.html"
+    },
+    {
+      "source": "/journal/custom-bracelet-before-you-start",
+      "destination": "/journal/custom-bracelet-before-you-start/index.html"
+    },
+    {
+      "source": "/journal/first-crystal-workshop-taoyuan",
+      "destination": "/journal/first-crystal-workshop-taoyuan/index.html"
+    },
+    {
       "source": "/((?!api/|robots\\.txt$).*)",
       "destination": "/index.html"
     }

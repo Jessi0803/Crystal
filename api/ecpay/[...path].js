@@ -55,62 +55,9 @@ function verifyCheckMacValue(params) {
   return expected === CheckMacValue;
 }
 
-// server/ecpayLogistics.ts
-import crypto2 from "crypto";
-var useLogisticsSandbox = process.env.ECPAY_LOGISTICS_SANDBOX === "true";
-var ECPAY_LOGISTICS_CONFIG = {
-  MerchantID: ENV.ecpayLogisticsMerchantId || "2000132",
-  HashKey: ENV.ecpayLogisticsHashKey || "5294y06JbISpM5x9",
-  HashIV: ENV.ecpayLogisticsHashIV || "v77hoKGq4kWxNNIS",
-  // 預設使用正式端點；只有明確設定 ECPAY_LOGISTICS_SANDBOX=true 才用沙盒
-  BaseURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw" : "https://logistics.ecpay.com.tw",
-  MapURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Express/map" : "https://logistics.ecpay.com.tw/Express/map",
-  CreateURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Express/Create" : "https://logistics.ecpay.com.tw/Express/Create",
-  PrintTradeDocumentURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Express/v2/PrintTradeDocument" : "https://logistics.ecpay.com.tw/Express/v2/PrintTradeDocument",
-  QueryURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Helper/QueryLogisticsTradeInfo/V2" : "https://logistics.ecpay.com.tw/Helper/QueryLogisticsTradeInfo/V2"
-};
-function ecpayUrlEncode2(str) {
-  return encodeURIComponent(str).replace(/%20/g, "+").replace(/%2D/gi, "-").replace(/%5F/gi, "_").replace(/%2E/gi, ".").replace(/%21/gi, "!").replace(/%2A/gi, "*").replace(/%28/gi, "(").replace(/%29/gi, ")");
-}
-function generateLogisticsCheckMacValue(params, hashKey = ECPAY_LOGISTICS_CONFIG.HashKey, hashIV = ECPAY_LOGISTICS_CONFIG.HashIV) {
-  const sortedKeys = Object.keys(params).sort(
-    (a, b) => a.toLowerCase().localeCompare(b.toLowerCase())
-  );
-  const raw = `HashKey=${hashKey}&` + sortedKeys.map((k) => `${k}=${params[k]}`).join("&") + `&HashIV=${hashIV}`;
-  const encoded = ecpayUrlEncode2(raw).toLowerCase();
-  return crypto2.createHash("md5").update(encoded).digest("hex").toUpperCase();
-}
-function verifyLogisticsCheckMacValue(params) {
-  const { CheckMacValue, ...rest } = params;
-  if (!CheckMacValue) return false;
-  const expected = generateLogisticsCheckMacValue(rest);
-  return expected === CheckMacValue;
-}
-function buildCVSMapParams(opts) {
-  const params = {
-    MerchantID: ECPAY_LOGISTICS_CONFIG.MerchantID,
-    MerchantTradeNo: opts.logisticsMerchantTradeNo,
-    LogisticsType: "CVS",
-    LogisticsSubType: opts.logisticsSubType,
-    IsCollection: opts.isCollection ?? "N",
-    ServerReplyURL: opts.serverReplyURL,
-    ...opts.clientReplyURL ? { ClientReplyURL: opts.clientReplyURL } : {}
-  };
-  params.CheckMacValue = generateLogisticsCheckMacValue(params);
-  return params;
-}
-
-// server/orderDb.ts
-import { eq as eq3, desc, asc, and as and2, gte, sql as sql3, inArray } from "drizzle-orm";
-import crypto3 from "node:crypto";
-
-// server/_core/emailNormalize.ts
-function normalizeOrderEmail(email) {
-  return email.trim().toLowerCase();
-}
-
-// server/memberOrderAccess.ts
-import { eq as eq2, or, sql as sql2 } from "drizzle-orm";
+// server/ecpayOrderPayments.ts
+import { TRPCError } from "@trpc/server";
+import { and as and3, desc, eq as eq3, inArray, ne } from "drizzle-orm";
 
 // drizzle/schema.ts
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, boolean, index, uniqueIndex, longtext, decimal, smallint, tinyint } from "drizzle-orm/mysql-core";
@@ -177,6 +124,7 @@ var orders = mysqlTable("orders", {
   merchantTradeNo: varchar("merchantTradeNo", { length: 32 }).notNull().unique(),
   // 綠界回傳的交易序號
   tradeNo: varchar("tradeNo", { length: 64 }),
+  paypalOrderId: varchar("paypalOrderId", { length: 64 }),
   // 付款狀態
   paymentStatus: mysqlEnum("paymentStatus", [
     "pending",
@@ -366,6 +314,17 @@ var orderBalancePaymentAttempts = mysqlTable("orderBalancePaymentAttempts", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
 }, (table) => [
   index("order_balance_payment_attempts_balance_id_idx").on(table.balancePaymentId)
+]);
+var orderECPayPayments = mysqlTable("orderECPayPayments", {
+  id: int("id").autoincrement().primaryKey(),
+  orderId: int("orderId").notNull(),
+  merchantTradeNo: varchar("merchantTradeNo", { length: 32 }).notNull().unique(),
+  totalAmount: int("totalAmount").notNull(),
+  status: mysqlEnum("status", ["pending", "failed", "paid", "duplicate_paid", "review_paid"]).default("pending").notNull(),
+  tradeNo: varchar("tradeNo", { length: 64 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull()
+}, (table) => [
+  index("order_ecpay_payments_order_id_idx").on(table.orderId)
 ]);
 var logisticsOrders = mysqlTable("logisticsOrders", {
   id: int("id").autoincrement().primaryKey(),
@@ -637,6 +596,13 @@ var promotions = mysqlTable("promotions", {
 
 // server/db.ts
 import { eq, and, gt, sql } from "drizzle-orm";
+
+// server/_core/emailNormalize.ts
+function normalizeOrderEmail(email) {
+  return email.trim().toLowerCase();
+}
+
+// server/db.ts
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 var ADMIN_EMAIL_ALLOWLIST = new Set(
@@ -690,6 +656,9 @@ async function getDb() {
   return _db;
 }
 
+// server/inventoryDb.ts
+import { eq as eq2, lt, and as and2, sql as sql2 } from "drizzle-orm";
+
 // shared/const.ts
 var ONE_YEAR_MS = 1e3 * 60 * 60 * 24 * 365;
 var CUSTOM_PRODUCT_ID = "custom-deposit-product";
@@ -702,6 +671,241 @@ var CUSTOM_PRODUCT_IDS = [CUSTOM_PRODUCT_ID, CUSTOM_TAROT_PRODUCT_ID, CUSTOM_CHA
 var COUPON_DISCOUNT_PRODUCT_ID = "coupon-discount";
 var NON_PRODUCT_ORDER_ITEM_IDS = ["shipping", "shipping-fee", "payment-fee", COUPON_DISCOUNT_PRODUCT_ID, "promotion-discount"];
 var COUPON_RESERVATION_TTL_MS = 30 * 6e4;
+
+// server/inventoryDb.ts
+var ordersColumnsEnsured = false;
+async function ensureOrdersColumns() {
+  if (ordersColumnsEnsured) return;
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.execute(sql2`ALTER TABLE \`orders\` ADD COLUMN \`inventoryDeducted\` BOOLEAN NOT NULL DEFAULT FALSE`);
+  } catch {
+  }
+  try {
+    await db.execute(sql2`ALTER TABLE \`orders\` ADD COLUMN \`transferReceiptUrl\` text NULL`);
+  } catch {
+  }
+  try {
+    await db.execute(sql2`ALTER TABLE \`orders\` MODIFY COLUMN \`transferReceiptUrl\` longtext NULL`);
+  } catch {
+  }
+  try {
+    await db.execute(sql2`ALTER TABLE \`orders\` ADD COLUMN \`freeShippingOverride\` BOOLEAN NOT NULL DEFAULT FALSE`);
+  } catch {
+  }
+  try {
+    await db.execute(sql2`ALTER TABLE \`orderItems\` ADD COLUMN \`purchaseOptionId\` varchar(64) NULL`);
+  } catch {
+  }
+  ordersColumnsEnsured = true;
+}
+var NON_INVENTORY_PRODUCT_IDS = /* @__PURE__ */ new Set([...NON_PRODUCT_ORDER_ITEM_IDS, ...CUSTOM_PRODUCT_IDS]);
+function shouldSkipInventory(productId) {
+  return NON_INVENTORY_PRODUCT_IDS.has(productId);
+}
+async function adjustPurchaseOptionStock(productId, purchaseOptionId, quantityDelta, transaction) {
+  if (!purchaseOptionId) return false;
+  const db = transaction ?? await getDb();
+  if (!db) return false;
+  const query = db.select({ purchaseOptions: dbProducts.purchaseOptions }).from(dbProducts).where(eq2(dbProducts.id, productId)).limit(1);
+  const [product] = await (transaction ? query.for("update") : query);
+  const options = product?.purchaseOptions;
+  const option = options?.find((candidate) => candidate.id === purchaseOptionId);
+  if (!options || !option || option.stock == null) return false;
+  if (option.stock === -1) return true;
+  const nextOptions = options.map(
+    (candidate) => candidate.id === purchaseOptionId ? { ...candidate, stock: Math.max(0, (candidate.stock ?? 0) + quantityDelta) } : candidate
+  );
+  await db.update(dbProducts).set({ purchaseOptions: nextOptions }).where(eq2(dbProducts.id, productId));
+  return true;
+}
+async function deductInventoryAfterPayment(merchantTradeNo) {
+  const db = await getDb();
+  if (!db) return;
+  await ensureOrdersColumns();
+  const [order] = await db.select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted }).from(orders).where(eq2(orders.merchantTradeNo, merchantTradeNo)).limit(1);
+  if (!order || order.inventoryDeducted) return;
+  await deductOrderInventory(order.id);
+}
+async function deductOrderInventory(orderId, transaction) {
+  const db = transaction ?? await getDb();
+  if (!db) return;
+  const items = await db.select({ productId: orderItems.productId, purchaseOptionId: orderItems.purchaseOptionId, quantity: orderItems.quantity }).from(orderItems).where(eq2(orderItems.orderId, orderId));
+  for (const item of items) {
+    if (shouldSkipInventory(item.productId)) continue;
+    const handledByPurchaseOption = await adjustPurchaseOptionStock(item.productId, item.purchaseOptionId, -item.quantity, transaction);
+    if (handledByPurchaseOption) continue;
+    await db.update(productInventory).set({ stock: sql2`GREATEST(0, ${productInventory.stock} - ${item.quantity})` }).where(
+      and2(
+        eq2(productInventory.productId, item.productId),
+        sql2`${productInventory.stock} != -1`
+      )
+    );
+  }
+  await db.update(orders).set({ inventoryDeducted: true }).where(eq2(orders.id, orderId));
+}
+async function deductInventoryAfterBalancePayment(balanceMerchantTradeNo) {
+  const db = await getDb();
+  if (!db) return;
+  await ensureOrdersColumns();
+  const [balance] = await db.select({ orderId: orderBalancePayments.orderId }).from(orderBalancePayments).where(eq2(orderBalancePayments.merchantTradeNo, balanceMerchantTradeNo)).limit(1);
+  if (!balance) return;
+  const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq2(orders.id, balance.orderId)).limit(1);
+  if (!order) return;
+  await deductInventoryAfterPayment(order.merchantTradeNo);
+}
+
+// server/ecpayOrderPayments.ts
+async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db;
+}
+function lockOrder(tx, orderId) {
+  return tx.select().from(orders).where(eq3(orders.id, orderId)).for("update");
+}
+function replacements(db, orderId, originalTradeNo) {
+  return db.select().from(orderECPayPayments).where(and3(
+    eq3(orderECPayPayments.orderId, orderId),
+    ne(orderECPayPayments.merchantTradeNo, originalTradeNo)
+  )).orderBy(desc(orderECPayPayments.id));
+}
+async function findECPayOrderReplacement(merchantTradeNo) {
+  const db = await requireDb();
+  const [payment] = await db.select({
+    orderId: orders.id,
+    originalTradeNo: orders.merchantTradeNo
+  }).from(orderECPayPayments).innerJoin(orders, eq3(orders.id, orderECPayPayments.orderId)).where(eq3(orderECPayPayments.merchantTradeNo, merchantTradeNo)).limit(1);
+  return payment;
+}
+async function settleECPayOrderPayment(orderId, data) {
+  const db = await requireDb();
+  return db.transaction(async (tx) => {
+    const [order] = await lockOrder(tx, orderId);
+    if (!order || order.paymentMethod !== "credit") return "not_found";
+    const [payment] = await tx.select().from(orderECPayPayments).where(and3(
+      eq3(orderECPayPayments.orderId, order.id),
+      eq3(orderECPayPayments.merchantTradeNo, data.MerchantTradeNo)
+    )).limit(1).for("update");
+    const isOriginal = data.MerchantTradeNo === order.merchantTradeNo;
+    if (!isOriginal && !payment) return "not_found";
+    const totalAmount = payment?.totalAmount ?? order.totalAmount;
+    if (!/^\d+$/.test(data.TradeAmt ?? "") || Number(data.TradeAmt) !== totalAmount) return "amount_mismatch";
+    const paid = data.RtnCode === "1";
+    if (paid && !data.TradeNo) return "not_found";
+    if (payment && (["paid", "duplicate_paid", "review_paid"].includes(payment.status) || payment.status === "failed" && !paid)) return "replayed";
+    const alreadyPaid = order.paymentStatus === "paid" || order.paymentStatus === "confirmed";
+    if (paid && alreadyPaid && order.tradeNo === data.TradeNo) return "replayed";
+    const claimOrder = order.paymentStatus === "pending" && order.orderStatus === "pending_payment";
+    const status2 = paid ? alreadyPaid && order.tradeNo ? "duplicate_paid" : claimOrder ? "paid" : "review_paid" : "failed";
+    const values = {
+      orderId: order.id,
+      merchantTradeNo: data.MerchantTradeNo,
+      totalAmount,
+      status: status2,
+      tradeNo: data.TradeNo || null
+    };
+    if (payment) {
+      await tx.update(orderECPayPayments).set({ status: status2, tradeNo: values.tradeNo }).where(eq3(orderECPayPayments.id, payment.id));
+    } else {
+      await tx.insert(orderECPayPayments).values(values);
+    }
+    if (status2 === "duplicate_paid" || status2 === "review_paid") {
+      await tx.insert(operationAuditEvents).values({
+        source: "ecpay",
+        category: "payment",
+        action: status2 === "duplicate_paid" ? "ecpay.order.duplicate_payment" : "ecpay.order.payment_review",
+        outcome: "failed",
+        severity: "error",
+        orderId: order.id,
+        merchantTradeNo: order.merchantTradeNo,
+        summary: status2 === "duplicate_paid" ? "\u7DA0\u754C\u91CD\u8907\u6536\u6B3E\uFF0C\u8ACB\u6838\u5C0D\u4E26\u8655\u7406\u9000\u6B3E" : "\u7DA0\u754C\u6536\u5230\u975E\u5F85\u4ED8\u6B3E\u8A02\u55AE\u7684\u6B3E\u9805\uFF0C\u8ACB\u6838\u5C0D",
+        details: {
+          originalMerchantTradeNo: order.merchantTradeNo,
+          settledTradeNo: order.tradeNo,
+          merchantTradeNo: data.MerchantTradeNo,
+          tradeNo: data.TradeNo,
+          amount: totalAmount
+        }
+      });
+      return status2;
+    }
+    if (status2 === "paid") {
+      await tx.update(orders).set({
+        paymentStatus: "paid",
+        orderStatus: order.isCustomOrder ? "deposit_paid" : "paid",
+        tradeNo: data.TradeNo,
+        ecpayNotifyData: data,
+        paidAt: /* @__PURE__ */ new Date()
+      }).where(eq3(orders.id, order.id));
+      if (!order.inventoryDeducted) await deductOrderInventory(order.id, tx);
+      return "paid";
+    }
+    if (!claimOrder || !isOriginal || (await replacements(tx, order.id, order.merchantTradeNo).limit(1).for("update")).length) {
+      return "attempt_failed";
+    }
+    await tx.update(orders).set({
+      paymentStatus: "failed",
+      orderStatus: "cancelled",
+      tradeNo: data.TradeNo || null,
+      ecpayNotifyData: data
+    }).where(eq3(orders.id, order.id));
+    return "order_failed";
+  });
+}
+
+// server/ecpayLogistics.ts
+import crypto2 from "crypto";
+var useLogisticsSandbox = process.env.ECPAY_LOGISTICS_SANDBOX === "true";
+var ECPAY_LOGISTICS_CONFIG = {
+  MerchantID: ENV.ecpayLogisticsMerchantId || "2000132",
+  HashKey: ENV.ecpayLogisticsHashKey || "5294y06JbISpM5x9",
+  HashIV: ENV.ecpayLogisticsHashIV || "v77hoKGq4kWxNNIS",
+  // 預設使用正式端點；只有明確設定 ECPAY_LOGISTICS_SANDBOX=true 才用沙盒
+  BaseURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw" : "https://logistics.ecpay.com.tw",
+  MapURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Express/map" : "https://logistics.ecpay.com.tw/Express/map",
+  CreateURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Express/Create" : "https://logistics.ecpay.com.tw/Express/Create",
+  PrintTradeDocumentURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Express/v2/PrintTradeDocument" : "https://logistics.ecpay.com.tw/Express/v2/PrintTradeDocument",
+  QueryURL: useLogisticsSandbox ? "https://logistics-stage.ecpay.com.tw/Helper/QueryLogisticsTradeInfo/V2" : "https://logistics.ecpay.com.tw/Helper/QueryLogisticsTradeInfo/V2"
+};
+function ecpayUrlEncode2(str) {
+  return encodeURIComponent(str).replace(/%20/g, "+").replace(/%2D/gi, "-").replace(/%5F/gi, "_").replace(/%2E/gi, ".").replace(/%21/gi, "!").replace(/%2A/gi, "*").replace(/%28/gi, "(").replace(/%29/gi, ")");
+}
+function generateLogisticsCheckMacValue(params, hashKey = ECPAY_LOGISTICS_CONFIG.HashKey, hashIV = ECPAY_LOGISTICS_CONFIG.HashIV) {
+  const sortedKeys = Object.keys(params).sort(
+    (a, b) => a.toLowerCase().localeCompare(b.toLowerCase())
+  );
+  const raw = `HashKey=${hashKey}&` + sortedKeys.map((k) => `${k}=${params[k]}`).join("&") + `&HashIV=${hashIV}`;
+  const encoded = ecpayUrlEncode2(raw).toLowerCase();
+  return crypto2.createHash("md5").update(encoded).digest("hex").toUpperCase();
+}
+function verifyLogisticsCheckMacValue(params) {
+  const { CheckMacValue, ...rest } = params;
+  if (!CheckMacValue) return false;
+  const expected = generateLogisticsCheckMacValue(rest);
+  return expected === CheckMacValue;
+}
+function buildCVSMapParams(opts) {
+  const params = {
+    MerchantID: ECPAY_LOGISTICS_CONFIG.MerchantID,
+    MerchantTradeNo: opts.logisticsMerchantTradeNo,
+    LogisticsType: "CVS",
+    LogisticsSubType: opts.logisticsSubType,
+    IsCollection: opts.isCollection ?? "N",
+    ServerReplyURL: opts.serverReplyURL,
+    ...opts.clientReplyURL ? { ClientReplyURL: opts.clientReplyURL } : {}
+  };
+  params.CheckMacValue = generateLogisticsCheckMacValue(params);
+  return params;
+}
+
+// server/orderDb.ts
+import { eq as eq5, desc as desc2, asc, and as and4, gte, sql as sql4, inArray as inArray2 } from "drizzle-orm";
+import crypto3 from "node:crypto";
+
+// server/memberOrderAccess.ts
+import { eq as eq4, or, sql as sql3 } from "drizzle-orm";
 
 // server/orderDb.ts
 function getAffectedRows(result) {
@@ -745,7 +949,7 @@ var balancePaymentColumnsEnsured = false;
 async function ensureBalancePaymentColumns(db) {
   if (balancePaymentColumnsEnsured) return;
   try {
-    await db.execute(sql3`ALTER TABLE \`orderBalancePayments\` ADD COLUMN \`transferReceiptUrl\` longtext NULL`);
+    await db.execute(sql4`ALTER TABLE \`orderBalancePayments\` ADD COLUMN \`transferReceiptUrl\` longtext NULL`);
   } catch {
   }
   balancePaymentColumnsEnsured = true;
@@ -753,7 +957,7 @@ async function ensureBalancePaymentColumns(db) {
 var balancePaymentAttemptTableEnsured = false;
 async function ensureBalancePaymentAttemptTable(db) {
   if (balancePaymentAttemptTableEnsured) return;
-  await db.execute(sql3`
+  await db.execute(sql4`
     CREATE TABLE IF NOT EXISTS \`orderBalancePaymentAttempts\` (
       \`id\` int AUTO_INCREMENT NOT NULL,
       \`balancePaymentId\` int NOT NULL,
@@ -780,17 +984,17 @@ async function ensureBalancePaymentAttemptTable(db) {
 async function getOrderByMerchantTradeNo(merchantTradeNo) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const [order] = await db.select().from(orders).where(eq3(orders.merchantTradeNo, merchantTradeNo)).limit(1);
+  const [order] = await db.select().from(orders).where(eq5(orders.merchantTradeNo, merchantTradeNo)).limit(1);
   return order ?? null;
 }
 async function getOrderWithItems(merchantTradeNo) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await ensureBalancePaymentColumns(db);
-  const [order] = await db.select().from(orders).where(eq3(orders.merchantTradeNo, merchantTradeNo)).limit(1);
+  const [order] = await db.select().from(orders).where(eq5(orders.merchantTradeNo, merchantTradeNo)).limit(1);
   if (!order) return null;
-  const items = await db.select().from(orderItems).where(eq3(orderItems.orderId, order.id));
-  const [logistics] = await db.select().from(logisticsOrders).where(eq3(logisticsOrders.orderId, order.id)).limit(1);
+  const items = await db.select().from(orderItems).where(eq5(orderItems.orderId, order.id));
+  const [logistics] = await db.select().from(logisticsOrders).where(eq5(logisticsOrders.orderId, order.id)).limit(1);
   const logisticsEventRows = logistics ? await db.select({
     id: logisticsEvents.id,
     eventKind: logisticsEvents.eventKind,
@@ -799,8 +1003,8 @@ async function getOrderWithItems(merchantTradeNo) {
     message: logisticsEvents.message,
     occurredAt: logisticsEvents.occurredAt,
     receivedAt: logisticsEvents.receivedAt
-  }).from(logisticsEvents).where(eq3(logisticsEvents.logisticsOrderId, logistics.id)).orderBy(asc(logisticsEvents.occurredAt), asc(logisticsEvents.id)) : [];
-  const [balancePayment] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq3(orderBalancePayments.orderId, order.id)).limit(1);
+  }).from(logisticsEvents).where(eq5(logisticsEvents.logisticsOrderId, logistics.id)).orderBy(asc(logisticsEvents.occurredAt), asc(logisticsEvents.id)) : [];
+  const [balancePayment] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq5(orderBalancePayments.orderId, order.id)).limit(1);
   return {
     ...order,
     items,
@@ -811,7 +1015,7 @@ async function getOrderWithItems(merchantTradeNo) {
 async function updateOrderPaymentStatus(merchantTradeNo, status2, tradeNo, notifyData) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const [order] = await db.select({ isCustomOrder: orders.isCustomOrder }).from(orders).where(eq3(orders.merchantTradeNo, merchantTradeNo)).limit(1);
+  const [order] = await db.select({ isCustomOrder: orders.isCustomOrder }).from(orders).where(eq5(orders.merchantTradeNo, merchantTradeNo)).limit(1);
   const result = await db.update(orders).set({
     paymentStatus: status2,
     orderStatus: status2 === "paid" ? order?.isCustomOrder ? "deposit_paid" : "paid" : "cancelled",
@@ -819,9 +1023,9 @@ async function updateOrderPaymentStatus(merchantTradeNo, status2, tradeNo, notif
     ecpayNotifyData: notifyData,
     paidAt: status2 === "paid" ? /* @__PURE__ */ new Date() : void 0
   }).where(
-    and2(
-      eq3(orders.merchantTradeNo, merchantTradeNo),
-      eq3(orders.paymentStatus, "pending")
+    and4(
+      eq5(orders.merchantTradeNo, merchantTradeNo),
+      eq5(orders.paymentStatus, "pending")
     )
   );
   return getAffectedRows(result) > 0;
@@ -885,9 +1089,9 @@ async function updateLogisticsStatus(logisticsMerchantTradeNo, status2, allowedF
     logisticsStatus: status2,
     ...extra
   }).where(
-    and2(
-      eq3(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo),
-      inArray(logisticsOrders.logisticsStatus, allowedFrom)
+    and4(
+      eq5(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo),
+      inArray2(logisticsOrders.logisticsStatus, allowedFrom)
     )
   );
   return getAffectedRows(result) > 0;
@@ -896,16 +1100,16 @@ async function getBalancePaymentByMerchantTradeNo(merchantTradeNo) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await ensureBalancePaymentColumns(db);
-  const [row] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq3(orderBalancePayments.merchantTradeNo, merchantTradeNo)).limit(1);
+  const [row] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq5(orderBalancePayments.merchantTradeNo, merchantTradeNo)).limit(1);
   return hydrateBalancePayment(row);
 }
 async function getBalancePaymentAttemptByMerchantTradeNo(merchantTradeNo) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await ensureBalancePaymentAttemptTable(db);
-  const [attempt] = await db.select().from(orderBalancePaymentAttempts).where(eq3(orderBalancePaymentAttempts.merchantTradeNo, merchantTradeNo)).limit(1);
+  const [attempt] = await db.select().from(orderBalancePaymentAttempts).where(eq5(orderBalancePaymentAttempts.merchantTradeNo, merchantTradeNo)).limit(1);
   if (!attempt) return null;
-  const [balancePayment] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq3(orderBalancePayments.id, attempt.balancePaymentId)).limit(1);
+  const [balancePayment] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq5(orderBalancePayments.id, attempt.balancePaymentId)).limit(1);
   if (!balancePayment) return null;
   return { ...attempt, balancePayment: hydrateBalancePayment(balancePayment) };
 }
@@ -914,50 +1118,50 @@ async function updateBalancePaymentAttemptStatus(merchantTradeNo, status2, trade
   if (!db) throw new Error("Database not available");
   await ensureBalancePaymentAttemptTable(db);
   return db.transaction(async (tx) => {
-    const [attempt] = await tx.select().from(orderBalancePaymentAttempts).where(eq3(orderBalancePaymentAttempts.merchantTradeNo, merchantTradeNo)).limit(1);
+    const [attempt] = await tx.select().from(orderBalancePaymentAttempts).where(eq5(orderBalancePaymentAttempts.merchantTradeNo, merchantTradeNo)).limit(1);
     if (!attempt) return null;
     if (status2 === "failed") {
       const result = await tx.update(orderBalancePaymentAttempts).set({ paymentStatus: "failed", tradeNo, ecpayNotifyData: notifyData }).where(
-        and2(
-          eq3(orderBalancePaymentAttempts.id, attempt.id),
-          sql3`${orderBalancePaymentAttempts.paymentStatus} IN ('pending', 'superseded')`
+        and4(
+          eq5(orderBalancePaymentAttempts.id, attempt.id),
+          sql4`${orderBalancePaymentAttempts.paymentStatus} IN ('pending', 'superseded')`
         )
       );
       if (getAffectedRows(result) === 0) return null;
-      const [balance2] = await tx.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq3(orderBalancePayments.id, attempt.balancePaymentId)).limit(1);
+      const [balance2] = await tx.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq5(orderBalancePayments.id, attempt.balancePaymentId)).limit(1);
       return balance2 ? { ...attempt, balancePayment: hydrateBalancePayment(balance2) } : null;
     }
-    const [balance] = await tx.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq3(orderBalancePayments.id, attempt.balancePaymentId)).limit(1);
+    const [balance] = await tx.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq5(orderBalancePayments.id, attempt.balancePaymentId)).limit(1);
     if (!balance || balance.paymentStatus !== "pending") return null;
     const isPromotionAttempt = attempt.checkoutData?.promotionFlowVersion === 1;
     if (isPromotionAttempt) {
       await tx.execute(
-        sql3`SELECT \`id\` FROM \`orders\` WHERE \`id\` = ${balance.orderId} FOR UPDATE`
+        sql4`SELECT \`id\` FROM \`orders\` WHERE \`id\` = ${balance.orderId} FOR UPDATE`
       );
       await tx.execute(
-        sql3`SELECT \`id\` FROM \`orderBalancePayments\` WHERE \`id\` = ${balance.id} FOR UPDATE`
+        sql4`SELECT \`id\` FROM \`orderBalancePayments\` WHERE \`id\` = ${balance.id} FOR UPDATE`
       );
-      const [lockedBalance] = await tx.select().from(orderBalancePayments).where(eq3(orderBalancePayments.id, balance.id)).limit(1).for("update");
+      const [lockedBalance] = await tx.select().from(orderBalancePayments).where(eq5(orderBalancePayments.id, balance.id)).limit(1).for("update");
       if (!lockedBalance || lockedBalance.paymentStatus !== "pending")
         return null;
       const checkoutDataForCoupon = attempt.checkoutData;
-      const [parentOrder] = await tx.select().from(orders).where(eq3(orders.id, balance.orderId)).limit(1).for("update");
+      const [parentOrder] = await tx.select().from(orders).where(eq5(orders.id, balance.orderId)).limit(1).for("update");
       if (!parentOrder || parentOrder.orderStatus === "cancelled") return null;
       if (checkoutDataForCoupon?.coupon) {
         const coupon = checkoutDataForCoupon.coupon;
         const result = await tx.update(memberCoupons).set({ status: "used", usedAt: /* @__PURE__ */ new Date() }).where(
-          and2(
-            eq3(memberCoupons.id, coupon.id),
-            eq3(memberCoupons.orderId, balance.orderId),
-            eq3(memberCoupons.status, "reserved")
+          and4(
+            eq5(memberCoupons.id, coupon.id),
+            eq5(memberCoupons.orderId, balance.orderId),
+            eq5(memberCoupons.status, "reserved")
           )
         );
         if (getAffectedRows(result) === 0)
           throw new Error("\u5C3E\u6B3E\u512A\u60E0\u5238\u4FDD\u7559\u5DF2\u5931\u6548\uFF0C\u8ACB\u4EBA\u5DE5\u78BA\u8A8D\u4ED8\u6B3E");
         await tx.delete(orderItems).where(
-          and2(
-            eq3(orderItems.orderId, balance.orderId),
-            eq3(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)
+          and4(
+            eq5(orderItems.orderId, balance.orderId),
+            eq5(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)
           )
         );
         await tx.insert(orderItems).values({
@@ -982,9 +1186,9 @@ async function updateBalancePaymentAttemptStatus(merchantTradeNo, status2, trade
       ecpayNotifyData: notifyData,
       paidAt: now
     }).where(
-      and2(
-        eq3(orderBalancePayments.id, balance.id),
-        eq3(orderBalancePayments.paymentStatus, "pending")
+      and4(
+        eq5(orderBalancePayments.id, balance.id),
+        eq5(orderBalancePayments.paymentStatus, "pending")
       )
     );
     if (getAffectedRows(balanceResult) === 0) {
@@ -992,18 +1196,18 @@ async function updateBalancePaymentAttemptStatus(merchantTradeNo, status2, trade
       return null;
     }
     const checkoutData = attempt.checkoutData;
-    const [order] = await tx.select().from(orders).where(eq3(orders.id, balance.orderId)).limit(1);
+    const [order] = await tx.select().from(orders).where(eq5(orders.id, balance.orderId)).limit(1);
     if (!order) throw new Error("Balance payment parent order not found");
     if (checkoutData?.clearQuartzChipsAddOn) {
       const addOn = checkoutData.clearQuartzChipsAddOn;
       const [existingItem] = await tx.select({ id: orderItems.id }).from(orderItems).where(
-        and2(
-          eq3(orderItems.orderId, order.id),
-          eq3(orderItems.productId, addOn.productId)
+        and4(
+          eq5(orderItems.orderId, order.id),
+          eq5(orderItems.productId, addOn.productId)
         )
       ).limit(1);
       if (existingItem) {
-        await tx.update(orderItems).set(addOn).where(eq3(orderItems.id, existingItem.id));
+        await tx.update(orderItems).set(addOn).where(eq5(orderItems.id, existingItem.id));
       } else {
         await tx.insert(orderItems).values({ orderId: order.id, ...addOn, isPreorder: false });
       }
@@ -1019,13 +1223,13 @@ async function updateBalancePaymentAttemptStatus(merchantTradeNo, status2, trade
       paymentStatus: "paid",
       paidAt: now,
       ...checkoutData?.clearQuartzChipsAddOn ? { inventoryDeducted: false } : {}
-    }).where(eq3(orders.id, balance.orderId));
+    }).where(eq5(orders.id, balance.orderId));
     await tx.update(orderBalancePaymentAttempts).set({
       paymentStatus: "paid",
       tradeNo,
       ecpayNotifyData: notifyData,
       paidAt: now
-    }).where(eq3(orderBalancePaymentAttempts.id, attempt.id));
+    }).where(eq5(orderBalancePaymentAttempts.id, attempt.id));
     return { ...attempt, balancePayment: hydrateBalancePayment(balance) };
   });
 }
@@ -1034,7 +1238,7 @@ async function updateBalancePaymentStatus(merchantTradeNo, status2, tradeNo, not
   if (!db) throw new Error("Database not available");
   await ensureBalancePaymentColumns(db);
   return db.transaction(async (tx) => {
-    const [balance] = await tx.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq3(orderBalancePayments.merchantTradeNo, merchantTradeNo)).limit(1);
+    const [balance] = await tx.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq5(orderBalancePayments.merchantTradeNo, merchantTradeNo)).limit(1);
     if (!balance) return null;
     const paidAt = status2 === "paid" ? /* @__PURE__ */ new Date() : null;
     const result = await tx.update(orderBalancePayments).set({
@@ -1043,14 +1247,14 @@ async function updateBalancePaymentStatus(merchantTradeNo, status2, tradeNo, not
       ecpayNotifyData: notifyData,
       paidAt
     }).where(
-      and2(
-        eq3(orderBalancePayments.id, balance.id),
-        eq3(orderBalancePayments.paymentStatus, "pending")
+      and4(
+        eq5(orderBalancePayments.id, balance.id),
+        eq5(orderBalancePayments.paymentStatus, "pending")
       )
     );
     if (getAffectedRows(result) === 0) return null;
     if (status2 === "paid") {
-      const parentResult = await tx.update(orders).set({ orderStatus: "paid", paymentStatus: "paid", paidAt }).where(eq3(orders.id, balance.orderId));
+      const parentResult = await tx.update(orders).set({ orderStatus: "paid", paymentStatus: "paid", paidAt }).where(eq5(orders.id, balance.orderId));
       if (getAffectedRows(parentResult) === 0) {
         throw new Error("Balance payment parent order not found");
       }
@@ -1059,87 +1263,8 @@ async function updateBalancePaymentStatus(merchantTradeNo, status2, tradeNo, not
   });
 }
 
-// server/inventoryDb.ts
-import { eq as eq4, lt, and as and3, sql as sql4 } from "drizzle-orm";
-var ordersColumnsEnsured = false;
-async function ensureOrdersColumns() {
-  if (ordersColumnsEnsured) return;
-  const db = await getDb();
-  if (!db) return;
-  try {
-    await db.execute(sql4`ALTER TABLE \`orders\` ADD COLUMN \`inventoryDeducted\` BOOLEAN NOT NULL DEFAULT FALSE`);
-  } catch {
-  }
-  try {
-    await db.execute(sql4`ALTER TABLE \`orders\` ADD COLUMN \`transferReceiptUrl\` text NULL`);
-  } catch {
-  }
-  try {
-    await db.execute(sql4`ALTER TABLE \`orders\` MODIFY COLUMN \`transferReceiptUrl\` longtext NULL`);
-  } catch {
-  }
-  try {
-    await db.execute(sql4`ALTER TABLE \`orders\` ADD COLUMN \`freeShippingOverride\` BOOLEAN NOT NULL DEFAULT FALSE`);
-  } catch {
-  }
-  try {
-    await db.execute(sql4`ALTER TABLE \`orderItems\` ADD COLUMN \`purchaseOptionId\` varchar(64) NULL`);
-  } catch {
-  }
-  ordersColumnsEnsured = true;
-}
-var NON_INVENTORY_PRODUCT_IDS = /* @__PURE__ */ new Set([...NON_PRODUCT_ORDER_ITEM_IDS, ...CUSTOM_PRODUCT_IDS]);
-function shouldSkipInventory(productId) {
-  return NON_INVENTORY_PRODUCT_IDS.has(productId);
-}
-async function adjustPurchaseOptionStock(productId, purchaseOptionId, quantityDelta) {
-  if (!purchaseOptionId) return false;
-  const db = await getDb();
-  if (!db) return false;
-  const [product] = await db.select({ purchaseOptions: dbProducts.purchaseOptions }).from(dbProducts).where(eq4(dbProducts.id, productId)).limit(1);
-  const options = product?.purchaseOptions;
-  const option = options?.find((candidate) => candidate.id === purchaseOptionId);
-  if (!options || !option || option.stock == null) return false;
-  if (option.stock === -1) return true;
-  const nextOptions = options.map(
-    (candidate) => candidate.id === purchaseOptionId ? { ...candidate, stock: Math.max(0, (candidate.stock ?? 0) + quantityDelta) } : candidate
-  );
-  await db.update(dbProducts).set({ purchaseOptions: nextOptions }).where(eq4(dbProducts.id, productId));
-  return true;
-}
-async function deductInventoryAfterPayment(merchantTradeNo) {
-  const db = await getDb();
-  if (!db) return;
-  await ensureOrdersColumns();
-  const [order] = await db.select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted }).from(orders).where(eq4(orders.merchantTradeNo, merchantTradeNo)).limit(1);
-  if (!order || order.inventoryDeducted) return;
-  const items = await db.select({ productId: orderItems.productId, purchaseOptionId: orderItems.purchaseOptionId, quantity: orderItems.quantity }).from(orderItems).where(eq4(orderItems.orderId, order.id));
-  for (const item of items) {
-    if (shouldSkipInventory(item.productId)) continue;
-    const handledByPurchaseOption = await adjustPurchaseOptionStock(item.productId, item.purchaseOptionId, -item.quantity);
-    if (handledByPurchaseOption) continue;
-    await db.update(productInventory).set({ stock: sql4`GREATEST(0, ${productInventory.stock} - ${item.quantity})` }).where(
-      and3(
-        eq4(productInventory.productId, item.productId),
-        sql4`${productInventory.stock} != -1`
-      )
-    );
-  }
-  await db.update(orders).set({ inventoryDeducted: true }).where(eq4(orders.merchantTradeNo, merchantTradeNo));
-}
-async function deductInventoryAfterBalancePayment(balanceMerchantTradeNo) {
-  const db = await getDb();
-  if (!db) return;
-  await ensureOrdersColumns();
-  const [balance] = await db.select({ orderId: orderBalancePayments.orderId }).from(orderBalancePayments).where(eq4(orderBalancePayments.merchantTradeNo, balanceMerchantTradeNo)).limit(1);
-  if (!balance) return;
-  const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq4(orders.id, balance.orderId)).limit(1);
-  if (!order) return;
-  await deductInventoryAfterPayment(order.merchantTradeNo);
-}
-
 // server/customerOrderNotification.ts
-import { eq as eq6 } from "drizzle-orm";
+import { eq as eq7 } from "drizzle-orm";
 
 // server/email.ts
 import { Resend } from "resend";
@@ -1305,7 +1430,7 @@ async function sendOrderConfirmEmail(payload) {
 }
 
 // server/lineMessage.ts
-import { eq as eq5 } from "drizzle-orm";
+import { eq as eq6 } from "drizzle-orm";
 function getLineAccessToken() {
   return process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim() || process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN?.trim();
 }
@@ -1346,9 +1471,9 @@ async function pushLineTextMessage(to, text2) {
 async function getLineUserIdForOrder(orderId) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const [order] = await db.select({ userId: orders.userId }).from(orders).where(eq5(orders.id, orderId)).limit(1);
+  const [order] = await db.select({ userId: orders.userId }).from(orders).where(eq6(orders.id, orderId)).limit(1);
   if (!order?.userId) return null;
-  const [user] = await db.select({ openId: users.openId }).from(users).where(eq5(users.id, order.userId)).limit(1);
+  const [user] = await db.select({ openId: users.openId }).from(users).where(eq6(users.id, order.userId)).limit(1);
   return extractLineUserId(user?.openId);
 }
 async function notifyLineOrderPlaced(orderId) {
@@ -1356,9 +1481,9 @@ async function notifyLineOrderPlaced(orderId) {
   if (!db) throw new Error("Database not available");
   const lineUserId = await getLineUserIdForOrder(orderId);
   if (!lineUserId) return { sent: false, reason: "missing_line_user" };
-  const [order] = await db.select().from(orders).where(eq5(orders.id, orderId)).limit(1);
+  const [order] = await db.select().from(orders).where(eq6(orders.id, orderId)).limit(1);
   if (!order) return { sent: false, reason: "missing_order" };
-  const items = await db.select().from(orderItems).where(eq5(orderItems.orderId, orderId));
+  const items = await db.select().from(orderItems).where(eq6(orderItems.orderId, orderId));
   const productLines = items.filter((item) => !NON_PRODUCT_ORDER_ITEM_IDS.includes(item.productId)).slice(0, 6).map((item) => `\u30FB${item.productName} x${item.quantity}`).join("\n");
   const paymentLabel = order.paymentMethod === "atm" ? "\u9280\u884C\u8F49\u5E33" : order.paymentMethod === "paypal" ? "PayPal" : "\u4FE1\u7528\u5361";
   const text2 = [
@@ -1379,7 +1504,7 @@ ${productLines}` : "",
 async function getMerchantTradeNoByOrderId(orderId) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq6(orders.id, orderId)).limit(1);
+  const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq7(orders.id, orderId)).limit(1);
   return order?.merchantTradeNo ?? null;
 }
 async function getOrderEmailPayload(orderId) {
@@ -1419,7 +1544,7 @@ async function notifyCustomerOrderPlacedSafely(orderId) {
 }
 
 // server/ecpayRoutes.ts
-import { and as and6, eq as eq9, inArray as inArray3 } from "drizzle-orm";
+import { and as and7, eq as eq10, inArray as inArray4 } from "drizzle-orm";
 
 // server/logisticsStatus.ts
 var TCAT_DELIVERED = /* @__PURE__ */ new Set(["3003"]);
@@ -1492,7 +1617,7 @@ function parseECPayStatusDate(value) {
 }
 
 // server/auditDb.ts
-import { and as and4, desc as desc2, eq as eq7, gte as gte2, sql as sql5 } from "drizzle-orm";
+import { and as and5, desc as desc3, eq as eq8, gte as gte2, sql as sql5 } from "drizzle-orm";
 var ensurePromise = null;
 async function ensureAuditTable() {
   const db = await getDb();
@@ -1575,9 +1700,9 @@ async function recordAuditEventSafely(event) {
 }
 
 // server/couponDb.ts
-import { and as and5, count, desc as desc3, eq as eq8, gt as gt2, inArray as inArray2, isNull, lt as lt2, or as or3, sql as sql6 } from "drizzle-orm";
+import { and as and6, count, desc as desc4, eq as eq9, gt as gt2, inArray as inArray3, isNull, lt as lt2, or as or3, sql as sql6 } from "drizzle-orm";
 var DAY_MS = 24 * 60 * 60 * 1e3;
-async function requireDb() {
+async function requireDb2() {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   return db;
@@ -1599,13 +1724,13 @@ var reservationOrderReleasableSql = sql6`(
   )
 )`;
 async function markCouponUsedForOrder(orderId, context = {}) {
-  const db = await requireDb();
-  const result = await db.update(memberCoupons).set({ status: "used", usedAt: nowInSeconds() }).where(and5(eq8(memberCoupons.orderId, orderId), eq8(memberCoupons.status, "reserved")));
+  const db = await requireDb2();
+  const result = await db.update(memberCoupons).set({ status: "used", usedAt: nowInSeconds() }).where(and6(eq9(memberCoupons.orderId, orderId), eq9(memberCoupons.status, "reserved")));
   const affected = getAffectedRows2(result);
   if (affected > 0) return affected;
-  const [discountRow] = await db.select({ id: orderItems.id }).from(orderItems).where(and5(eq8(orderItems.orderId, orderId), eq8(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID))).limit(1);
+  const [discountRow] = await db.select({ id: orderItems.id }).from(orderItems).where(and6(eq9(orderItems.orderId, orderId), eq9(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID))).limit(1);
   if (!discountRow) return 0;
-  const [usedCoupon] = await db.select({ id: memberCoupons.id }).from(memberCoupons).where(and5(eq8(memberCoupons.orderId, orderId), eq8(memberCoupons.status, "used"))).limit(1);
+  const [usedCoupon] = await db.select({ id: memberCoupons.id }).from(memberCoupons).where(and6(eq9(memberCoupons.orderId, orderId), eq9(memberCoupons.status, "used"))).limit(1);
   if (!usedCoupon) {
     await recordAuditEventSafely({
       source: "coupon",
@@ -1622,11 +1747,11 @@ async function markCouponUsedForOrder(orderId, context = {}) {
 }
 async function releaseCouponsForOrders(orderIds, opts) {
   if (orderIds.length === 0) return 0;
-  const db = await requireDb();
+  const db = await requireDb2();
   const statuses = opts.includeUsed ? ["reserved", "used"] : ["reserved"];
-  const affectedCoupons = await db.select({ id: memberCoupons.id, orderId: memberCoupons.orderId, status: memberCoupons.status }).from(memberCoupons).where(and5(inArray2(memberCoupons.orderId, orderIds), inArray2(memberCoupons.status, statuses)));
+  const affectedCoupons = await db.select({ id: memberCoupons.id, orderId: memberCoupons.orderId, status: memberCoupons.status }).from(memberCoupons).where(and6(inArray3(memberCoupons.orderId, orderIds), inArray3(memberCoupons.status, statuses)));
   if (affectedCoupons.length === 0) return 0;
-  const result = await db.update(memberCoupons).set({ status: "available", orderId: null, reservedAt: null, usedAt: null }).where(and5(inArray2(memberCoupons.orderId, orderIds), inArray2(memberCoupons.status, statuses)));
+  const result = await db.update(memberCoupons).set({ status: "available", orderId: null, reservedAt: null, usedAt: null }).where(and6(inArray3(memberCoupons.orderId, orderIds), inArray3(memberCoupons.status, statuses)));
   await recordAuditEventSafely({
     source: "coupon",
     category: "coupon",
@@ -1726,6 +1851,46 @@ async function handleECPayPaymentNotify(notifyData) {
   const tradeNo = notifyData.TradeNo ?? "";
   const status2 = rtnCode === "1" ? "paid" : "failed";
   const order = await getOrderByMerchantTradeNo(merchantTradeNo);
+  const replacement = !order ? await findECPayOrderReplacement(merchantTradeNo) : void 0;
+  if (order?.paymentMethod === "credit" || replacement) {
+    const orderId = order?.id ?? replacement.orderId;
+    const originalTradeNo = order?.merchantTradeNo ?? replacement.originalTradeNo;
+    const result = await settleECPayOrderPayment(orderId, notifyData);
+    if (result === "amount_mismatch" || result === "not_found") {
+      await recordAuditEventSafely({
+        source: "ecpay",
+        category: "payment",
+        action: "ecpay.order.callback",
+        outcome: "rejected",
+        severity: "error",
+        orderId,
+        merchantTradeNo,
+        summary: result === "amount_mismatch" ? "\u7DA0\u754C\u8A02\u55AE\u56DE\u547C\u91D1\u984D\u8207\u8A02\u55AE\u4E0D\u7B26" : "\u7DA0\u754C\u8A02\u55AE\u56DE\u547C\u7F3A\u5C11\u6709\u6548\u4EA4\u6613\u8CC7\u6599",
+        details: callbackDetails
+      });
+      return result === "amount_mismatch" ? "0|TradeAmt Error" : "0|Order Not Found";
+    }
+    if (result === "paid") {
+      await markCouponUsedForOrderSafely(orderId, { merchantTradeNo: originalTradeNo });
+      await notifyCustomerOrderPlacedSafely(orderId);
+    }
+    if (result === "order_failed") {
+      await releaseCouponsForOrdersSafely([orderId], { includeUsed: false, reason: "\u7DA0\u754C\u56DE\u5831\u4ED8\u6B3E\u5931\u6557" });
+    }
+    if (result !== "duplicate_paid" && result !== "review_paid") {
+      await recordAuditEventSafely({
+        source: "ecpay",
+        category: "payment",
+        action: "ecpay.order.callback",
+        outcome: result === "paid" ? "success" : result === "replayed" ? "duplicate" : "failed",
+        orderId,
+        merchantTradeNo,
+        summary: result === "paid" ? "\u7DA0\u754C\u8A02\u55AE\u4ED8\u6B3E\u6210\u529F" : result === "replayed" ? "\u5DF2\u8655\u7406\u904E\u7684\u7DA0\u754C\u8A02\u55AE\u56DE\u547C\u5DF2\u5FFD\u7565" : "\u7DA0\u754C\u56DE\u5831\u4ED8\u6B3E\u5931\u6557",
+        details: callbackDetails
+      });
+    }
+    return "1|OK";
+  }
   if (order) {
     if (!matchesECPayAmount(notifyData.TradeAmt, order.totalAmount)) {
       console.error(`[ECPay Notify] TradeAmt mismatch for ${merchantTradeNo}`);
@@ -1890,7 +2055,7 @@ async function handleECPayLogisticsNotify(data) {
     logisticsType: logisticsOrders.logisticsType,
     logisticsSubType: logisticsOrders.logisticsSubType,
     logisticsStatus: logisticsOrders.logisticsStatus
-  }).from(logisticsOrders).where(eq9(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo)).limit(1);
+  }).from(logisticsOrders).where(eq10(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo)).limit(1);
   if (!logistics) {
     await recordAuditEventSafely({
       source: "logistics",
@@ -1952,7 +2117,7 @@ async function handleECPayLogisticsNotify(data) {
   let orderUpdated = false;
   const orderStatus = logisticsUpdated ? orderStatusForLogistics(newStatus) : null;
   if (orderStatus) {
-    const result = await db.update(orders).set({ orderStatus }).where(and6(eq9(orders.id, logistics.orderId), inArray3(orders.orderStatus, ORDER_STATUS_ALLOWED_FROM[orderStatus])));
+    const result = await db.update(orders).set({ orderStatus }).where(and7(eq10(orders.id, logistics.orderId), inArray4(orders.orderStatus, ORDER_STATUS_ALLOWED_FROM[orderStatus])));
     const candidate = Array.isArray(result) ? result[0] : result;
     orderUpdated = Boolean(candidate?.affectedRows);
   }
@@ -1997,7 +2162,7 @@ function registerECPayRoutes(app2) {
       res.send("0|Server Error");
     }
   });
-  app2.post("/api/ecpay/order-result", (req, res) => {
+  app2.post("/api/ecpay/order-result", async (req, res) => {
     try {
       const data = req.body;
       const merchantTradeNo = data?.MerchantTradeNo ?? "";
@@ -2006,7 +2171,8 @@ function registerECPayRoutes(app2) {
         res.redirect(302, "/");
         return;
       }
-      res.redirect(302, `/order/${encodeURIComponent(merchantTradeNo)}`);
+      const replacement = await findECPayOrderReplacement(merchantTradeNo);
+      res.redirect(302, `/order/${encodeURIComponent(replacement?.originalTradeNo ?? merchantTradeNo)}`);
     } catch (err) {
       console.error("[ECPay OrderResult] Error:", err);
       res.redirect(302, "/");

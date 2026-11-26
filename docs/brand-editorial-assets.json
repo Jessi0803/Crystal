@@ -1,0 +1,29 @@
+{
+  "tool": "built-in image_gen",
+  "generatedOn": "2026-11-25",
+  "purpose": "LAFLEUR 品牌情境素材；不是商品實拍、鑑定依據、品牌創辦人或顧客照片。",
+  "assets": [
+    {
+      "path": "client/public/images/editorial/brand-light-v1.jpg",
+      "original": "exec-ff457b2e-867e-4491-8dcd-939bac6c8645.png",
+      "usage": "品牌故事主視覺",
+      "prompt": "Use case: photorealistic-natural.\nAsset type: original editorial atmosphere photograph for LAFLEUR crystal jewelry website, not a catalog photograph of a sellable SKU.\nCreate a refined magazine photograph, portrait 4:5 composition. A small naturally irregular transparent quartz point rests near the lower LEFT on a warm pale limestone surface with a little unbleached linen entering from the left. Gentle morning sunlight from a nearby window passes through the quartz, producing very subtle real optical highlights and elongated soft shadows. Show natural inclusions, tactile stone and linen, quiet restrained warmth, premium craftsmanship mood without staged luxury props.\nComposition: the TOP HALF and especially RIGHT half must remain clean, softly lit warm ivory/stone negative space suitable for dark text overlay. Subject modestly sized in lower-left third. Camera slightly above tabletop, sophisticated restrained still life, real photography with subtle grain, realistic optics, warm whites not yellow, neutral shadows not orange.\nPalette: vanilla #F8F4EE, pale warm stone, muted taupe #AA9E90, very small dark brown accents. No pink.\nNo text, no letters, no logos, no watermark, no border, no collage, no bracelet, no beads, no hands, no sparkles, no magical aura, no exaggerated rainbow, no dramatic artificial blur. Output one finished photograph."
+    },
+    {
+      "path": "client/public/images/editorial/brand-companionship-v1.jpg",
+      "original": "exec-d540dc04-42cf-4df6-926f-7d4b35255331.png",
+      "usage": "品牌故事陪伴感圖文",
+      "prompt": "Use case: photorealistic-natural.\nAsset type: original premium editorial lifestyle photograph for LAFLEUR crystal jewelry brand story, a quiet sense of everyday companionship and self-care.\nPortrait 4:5 composition, candid close-up at a sunlit window: cropped torso and lap of an adult East Asian woman in a natural ivory linen long-sleeved shirt, seated calmly on a muted warm taupe chair. One relaxed hand rests naturally over the other forearm on her lap, gently conveying comfort and presence. Only torso, forearms, hands and folds of cloth; NO face, no head. Anatomically natural hands, realistic skin pores, slight natural skin tone variation, no retouched plastic skin. No jewelry at all: no rings, bracelet, necklace or watch, no products or stones. No claim to depict the real founder, teacher or a customer.\nComposition: asymmetrical, hands in lower middle-right, linen folds lead the eye, softly lit negative space on left. Soft window light from left, gentle warm highlights and deep but soft neutral shadows. Quiet real editorial photography, subtle analog grain, restrained shallow depth of field, not a beauty commercial. Warm ivory #F8F4EE, muted stone #AA9E90, small mocha #3E2614 tones. Honest tactile linen and calm everyday intimacy. No staged pose, no glamour, no pink, no flowers, no coffee cup, no text, logos, watermark, collage or border. Output one finished photograph."
+    }
+  ],
+  "retainedPhotos": [
+    {
+      "path": "client/public/hero-cover.jpg",
+      "usage": "品牌故事作品實拍"
+    },
+    {
+      "path": "client/public/images/about-crystal.jpg",
+      "usage": "品牌故事選材細節實拍"
+    }
+  ]
+}

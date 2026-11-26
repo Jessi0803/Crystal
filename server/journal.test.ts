@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { getJournalArticle, journalArticles, journalSeo, SITE_ORIGIN } from '../shared/journal';
+import { entrepreneurModules, experienceFeatures } from '../shared/workshopContent';
+import vercel from '../vercel.json';
+
+describe('static journal publishing contract', () => {
+  it('has five unique complete articles with local images and working production rewrites', () => {
+    expect(journalArticles).toHaveLength(5);
+    expect(new Set(journalArticles.map(a => a.slug)).size).toBe(5);
+    for (const article of journalArticles) {
+      expect(getJournalArticle(article.slug)).toBe(article);
+      expect(existsSync(`client/public${article.image}`)).toBe(true);
+      expect(article.sections.length).toBeGreaterThanOrEqual(3);
+      expect(vercel.rewrites).toContainEqual({ source: `/journal/${article.slug}`, destination: `/journal/${article.slug}/index.html` });
+      const seo = journalSeo(article);
+      expect(seo.image.startsWith(SITE_ORIGIN)).toBe(true);
+      expect(seo.jsonLd.find(item => item['@type'] === 'Article')).toMatchObject({ headline: article.title, mainEntityOfPage: SITE_ORIGIN + seo.path });
+    }
+    expect(getJournalArticle('missing-article')).toBeUndefined();
+  });
+  it('keeps the homepage and course page content assets available', () => {
+    expect(experienceFeatures).toHaveLength(3);
+    expect(entrepreneurModules).toHaveLength(4);
+    for (const module of entrepreneurModules) {
+      expect(existsSync(`client/public${module.image}`)).toBe(true);
+      expect(module.paragraphs.length).toBeGreaterThan(0);
+    }
+  });
+});

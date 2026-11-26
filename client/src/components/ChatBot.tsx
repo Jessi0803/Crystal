@@ -56,7 +56,7 @@ function renderWithLinks(text: string) {
         href={part}
         target="_blank"
         rel="noopener noreferrer"
-        style={{ color: "#9c7164", textDecoration: "underline", wordBreak: "break-all" }}
+        style={{ color: "var(--sf-accent)", textDecoration: "underline", wordBreak: "break-all" }}
       >
         {part}
       </a>
@@ -260,7 +260,7 @@ export default function ChatBot() {
             <span
               className="text-xs leading-snug text-left"
               style={{
-                color: "#9c7164",
+                color: "var(--sf-accent)",
                 fontFamily: "'Noto Sans TC', sans-serif",
                 fontWeight: 500,
               }}
@@ -298,7 +298,7 @@ export default function ChatBot() {
             }}
             className="relative w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95"
             style={{
-              background: "linear-gradient(135deg, #d8b69f 0%, #c38380 50%, #9c7164 100%)",
+              background: "linear-gradient(135deg, var(--brand-peach) 0%, var(--sf-accent-hover) 50%, var(--sf-accent) 100%)",
               boxShadow: isOpen
                 ? "0 4px 16px rgba(156, 113, 100, 0.5)"
                 : "0 4px 20px rgba(156, 113, 100, 0.45)",
@@ -320,7 +320,7 @@ export default function ChatBot() {
           className="chatbot-panel fixed bottom-24 right-6 z-50 w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
           style={{
             height: "520px",
-            background: "#fdfaf8",
+            background: "var(--sf-cream)",
             border: "1px solid rgba(195, 131, 128, 0.2)",
             boxShadow: "0 8px 40px rgba(156, 113, 100, 0.15)",
           }}
@@ -329,14 +329,14 @@ export default function ChatBot() {
           <div
             className="flex items-center justify-between px-4 py-3 flex-shrink-0"
             style={{
-              background: "linear-gradient(135deg, #fbf7f2 0%, #f2eae2 100%)",
+              background: "linear-gradient(135deg, var(--sf-cream) 0%, var(--sf-cream-deep) 100%)",
               borderBottom: "1px solid rgba(195, 131, 128, 0.2)",
             }}
           >
             <div className="flex items-center gap-2.5">
               <div
                 className="w-8 h-8 rounded-full flex items-center justify-center"
-                style={{ background: "linear-gradient(135deg, #d8b69f, #c38380)" }}
+                style={{ background: "linear-gradient(135deg, var(--brand-peach), var(--sf-accent-hover))" }}
               >
                 <CrystalChatIcon className="w-5 h-5" />
               </div>
@@ -376,7 +376,7 @@ export default function ChatBot() {
                     style={
                       msg.role === "user"
                         ? {
-                            background: "linear-gradient(135deg, #c38380, #9c7164)",
+                            background: "linear-gradient(135deg, var(--sf-accent-hover), var(--sf-accent))",
                             color: "white",
                             fontFamily: "'Noto Sans TC', sans-serif",
                           }
@@ -421,7 +421,7 @@ export default function ChatBot() {
                             </p>
                             <p
                               className="text-[0.65rem] mt-1 font-medium"
-                              style={{ color: "#9c7164" }}
+                              style={{ color: "var(--sf-accent)" }}
                             >
                               NT$ {p.price.toLocaleString()}
                             </p>
@@ -446,7 +446,7 @@ export default function ChatBot() {
                 >
                   <Loader2
                     className="w-3.5 h-3.5 animate-spin"
-                    style={{ color: "#c38380" }}
+                    style={{ color: "var(--sf-accent-hover)" }}
                   />
                   <span className="text-xs" style={{ color: "oklch(0.55 0 0)" }}>
                     椛小助思考中…
@@ -478,7 +478,7 @@ export default function ChatBot() {
                     className="text-[0.65rem] px-2.5 py-1 rounded-full transition-all hover:scale-105 active:scale-95"
                     style={{
                       background: "rgba(195, 131, 128, 0.1)",
-                      color: "#9c7164",
+                      color: "var(--sf-accent)",
                       border: "1px solid rgba(195, 131, 128, 0.3)",
                       fontFamily: "'Noto Sans TC', sans-serif",
                     }}
@@ -526,7 +526,7 @@ export default function ChatBot() {
                 disabled={!input.trim() || chatMutation.isPending}
                 className="w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
                 style={{
-                  background: "linear-gradient(135deg, #c38380, #9c7164)",
+                  background: "linear-gradient(135deg, var(--sf-accent-hover), var(--sf-accent))",
                 }}
               >
                 <Send className="w-4 h-4 text-white" />

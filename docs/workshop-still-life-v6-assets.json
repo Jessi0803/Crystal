@@ -1,0 +1,12 @@
+{
+  "tool": "built-in image_gen",
+  "generatedOn": "2026-11-26",
+  "asset": "client/public/images/editorial/workshop-still-life-v6.jpg",
+  "previousAsset": "client/public/images/editorial/workshop-still-life-v5.jpg",
+  "references": [
+    "client/public/images/editorial/workshop-still-life-v5.jpg",
+    "client/public/images/editorial/workshop-still-life-v4.jpg"
+  ],
+  "original": "exec-e4a9bc44-9f4e-4cbf-b382-08e4b7f1a753.png",
+  "prompt": "Use case: precise-object-edit / lighting-weather. Revise Image1 (current photograph) using Image2 ONLY as reference for the previous LARGE wooden tray size. Keep the exact bracelet, saucer contents, tray's raised outer and central rings, ivory stone table and elevated camera angle.\nRestore center wood tray to the LARGE size of Image2, about32% of canvas width, centered x50%, y49%. Do not keep Image1's tiny tray. Increase actual empty gaps between three objects by shifting bracelet left and white saucer right: bracelet center x14%, white saucer center x86%, both about22% canvas width. Fully visible with modest side margins. Empty tabletop edge-to-edge gap about9% canvas width between each group. Same 3:2 landscape photograph.\nLIGHTING CHANGE IMPORTANT: broad natural sunlight should sweep diagonally from upper left through the CENTER tray and continue ALL THE WAY into the LOWER RIGHT foreground. Current sunlight stays in upper left and leaves central/lower-right scene dull. Make the center wood and right dish receive clear soft warm sun, with a broad luminous swath of sunlit tabletop continuing to the right lower edge. Airy, bright but retain detail, realistic shadows falling lower-right and subtle crystal refractions. No hard spotlight circles, no overexposure. Keep understated natural photographic mood. No new objects, text or people. Preserve actual bracelet design, natural bead materials and silver details."
+}
