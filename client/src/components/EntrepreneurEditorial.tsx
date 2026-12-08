@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft } from "lucide-react";
 import { entrepreneurModules } from "@shared/workshopContent";
 
 const details = [
@@ -82,10 +81,6 @@ export default function EntrepreneurEditorial() {
           </div>
           <p className="course-scroll-hint">
             四個章節，認識課程
-            <span className="course-scroll-direction">
-              <ArrowLeft size={16} strokeWidth={1} aria-hidden="true" />
-              向左滑動，或選擇章節
-            </span>
           </p>
         </header>
         <div className="course-window" ref={viewport} onScroll={updateActive} tabIndex={0} role="region" aria-label="創業班四個章節，可橫向滑動">
