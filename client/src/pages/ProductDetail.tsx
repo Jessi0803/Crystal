@@ -825,7 +825,7 @@ export default function ProductDetail() {
               )}
             </div>
 
-            {product.category !== "custom" && (
+            {product.category !== "custom" && (purchaseOptions.length > 0 || hasWristSizeOption || hasClaspOption || hasFitPreferenceOption) && (
               <div className="mb-8 pb-8 border-b border-sf-line space-y-5">
                 {purchaseOptions.length > 0 && (
                   <div>
