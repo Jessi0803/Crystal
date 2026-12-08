@@ -25,7 +25,7 @@ import {
   setFaqActive,
 } from "../chatbotKnowledgeAdmin";
 
-const SYSTEM_PROMPT = `你是「椛˙Crystal」水晶店的 AI 顧問助理，名叫「椛小助」。
+const SYSTEM_PROMPT = `你是「椛 · LaFleur」水晶店的 AI 顧問助理，名叫「椛小助」。
 
 你的角色：
 - 以溫柔、專業、有親和力的口吻回答問題

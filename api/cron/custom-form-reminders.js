@@ -630,12 +630,22 @@ async function getDb() {
   return _db;
 }
 
+// shared/branding.ts
+var BRAND_LOGO_PATH = "/lafleur-brand-logo-v7.png";
+
 // server/email.ts
 import { Resend } from "resend";
 var FROM_ADDRESS = "service@goodaytarot.com";
-var BRAND_NAME = "\u691B \xB7 Crystal";
+var BRAND_NAME = "\u691B \xB7 LaFleur";
 var ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
 var OPS_ALERT_EMAIL = process.env.CERT_ALERT_EMAIL?.trim() || ADMIN_ORDER_NOTIFICATION_EMAIL;
+function getSiteUrl() {
+  return process.env.SITE_URL?.trim().replace(/\/$/, "") || "https://goodaytarot.com";
+}
+function renderCustomerEmailBrand() {
+  const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
+  return `<img src="${src}" alt="\u691B \xB7 LaFleur \xB7 CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+}
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");
   return new Resend(ENV.resendApiKey);
@@ -657,8 +667,7 @@ async function sendCustomFormReminderEmail(payload) {
       <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Custom Design</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">LAFLEUR</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <tr>
@@ -719,7 +728,7 @@ var COUPON_RESERVATION_TTL_MS = 30 * 6e4;
 function getLineAccessToken() {
   return process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim() || process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN?.trim();
 }
-function getSiteUrl() {
+function getSiteUrl2() {
   return process.env.SITE_URL?.trim().replace(/\/$/, "") || "https://goodaytarot.com";
 }
 function extractLineUserId(openId) {
@@ -771,7 +780,7 @@ async function notifyLineCustomFormReminder(orderId, reminderStage) {
     `\u8A02\u55AE\u7DE8\u865F\uFF1A${order.merchantTradeNo}`,
     reminderStage === "72h" ? "\u9019\u662F\u6211\u5011\u518D\u4E00\u6B21\u6EAB\u67D4\u63D0\u9192\u4F60\u5B8C\u6210\u8868\u55AE\u3002" : "",
     "",
-    `\u586B\u5BEB\u5BA2\u88FD\u8CC7\u6599\uFF1A${getSiteUrl()}/order/${encodeURIComponent(order.merchantTradeNo)}`
+    `\u586B\u5BEB\u5BA2\u88FD\u8CC7\u6599\uFF1A${getSiteUrl2()}/order/${encodeURIComponent(order.merchantTradeNo)}`
   ].filter(Boolean).join("\n");
   return pushLineTextMessage(lineUserId, text2);
 }
@@ -850,7 +859,7 @@ async function getOrderWithItems(merchantTradeNo) {
 }
 
 // server/customFormReminders.ts
-function getSiteUrl2() {
+function getSiteUrl3() {
   return process.env.SITE_URL?.trim().replace(/\/$/, "") || "https://goodaytarot.com";
 }
 function hoursAgo(hours) {
@@ -948,7 +957,7 @@ async function sendReminder(candidate, reminderStage) {
       buyerName: candidate.buyerName,
       merchantTradeNo: candidate.merchantTradeNo,
       reminderStage,
-      formUrl: `${getSiteUrl2()}/order/${encodeURIComponent(candidate.merchantTradeNo)}`
+      formUrl: `${getSiteUrl3()}/order/${encodeURIComponent(candidate.merchantTradeNo)}`
     });
   }
   if (lineResult.reason === "missing_order") return false;

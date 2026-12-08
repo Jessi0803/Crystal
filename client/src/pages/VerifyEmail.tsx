@@ -1,3 +1,4 @@
+import { BrandImageMark } from "@/components/BrandMark";
 import { useEffect, useState } from "react";
 import { IconBadge } from "@/components/LineIcon";
 import { CircleCheck, CircleX } from "lucide-react";
@@ -34,16 +35,10 @@ export default function VerifyEmail() {
     <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md">
         {/* Logo */}
-        <div className="text-center mb-10">
-          <Link href="/">
-            <span
-              className="text-2xl tracking-[0.12em] cursor-pointer"
-              style={{ fontFamily: "'Noto Serif TC', serif", color: "var(--sf-ink)" }}
-            >
-              椛 · Crystal
-            </span>
+        <div className="auth-brand mb-10 flex justify-center">
+          <Link href="/" className="inline-flex">
+            <BrandImageMark />
           </Link>
-          <p className="text-xs tracking-[0.2em] text-sf-muted mt-1 font-body">CRYSTAL ENERGY</p>
         </div>
 
         <div className="rounded-lg bg-white border border-sf-line p-8 sm:p-10 text-center">

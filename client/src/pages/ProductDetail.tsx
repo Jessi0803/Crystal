@@ -460,7 +460,7 @@ export default function ProductDetail() {
     : product.crystalType.split("、");
 
   return (
-    <div className={`min-h-screen paper-surface page-enter ${hasStickyBuyBar ? "pb-20 lg:pb-0" : ""}`}>
+    <div className={`product-detail-page min-h-screen paper-surface page-enter ${hasStickyBuyBar ? "pb-20 lg:pb-0" : ""}`}>
 
       {/* Breadcrumb */}
       <div className="border-b border-sf-line px-4 sm:px-6 lg:px-8 py-3">
@@ -634,7 +634,7 @@ export default function ProductDetail() {
                               客製水晶搭配塔羅解析時，以下價格依原價 9 折計算
                             </p>
                           </div>
-                          <span className="rounded-full text-xs font-body text-sf-rose bg-sf-rose-bg px-2.5 py-1">
+                          <span className="tarot-discount-badge rounded-full text-xs font-body text-sf-rose bg-sf-rose-bg px-2.5 py-1">
                             9 折優惠
                           </span>
                         </div>
@@ -645,6 +645,7 @@ export default function ProductDetail() {
                               <button
                                 key={category.id}
                                 type="button"
+                                aria-pressed={isActive}
                                 onClick={() => {
                                   setActiveTarotCategory(category.id);
                                   setSelectedTarotReadingName("");
@@ -665,6 +666,7 @@ export default function ProductDetail() {
                             <button
                               key={item.name}
                               type="button"
+                              aria-pressed={selectedTarotReading?.name === item.name}
                               onClick={() => setSelectedTarotReadingName(item.name)}
                               className={`flex items-center justify-between gap-3 rounded-md border px-3.5 py-3 text-left transition-colors ${
                                 selectedTarotReading?.name === item.name

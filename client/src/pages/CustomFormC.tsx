@@ -1,4 +1,4 @@
-// 椛˙Crystal — 脈輪檢測 × 水晶飾品報名表單
+// 椛 · LaFleur — 脈輪檢測 × 水晶飾品報名表單
 import { useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { Link } from "wouter";
@@ -343,7 +343,7 @@ export default function CustomFormC() {
   };
 
   return (
-    <div className="min-h-screen bg-sf-cream page-enter">
+    <div className="custom-form-page min-h-screen bg-sf-cream page-enter">
       {/* Header */}
       <div className="border-b border-sf-line bg-white">
         <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-4">

@@ -1266,14 +1266,21 @@ async function updateBalancePaymentStatus(merchantTradeNo, status2, tradeNo, not
 // server/customerOrderNotification.ts
 import { eq as eq7 } from "drizzle-orm";
 
+// shared/branding.ts
+var BRAND_LOGO_PATH = "/lafleur-brand-logo-v7.png";
+
 // server/email.ts
 import { Resend } from "resend";
 var FROM_ADDRESS = "service@goodaytarot.com";
-var BRAND_NAME = "\u691B \xB7 Crystal";
+var BRAND_NAME = "\u691B \xB7 LaFleur";
 var ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
 var OPS_ALERT_EMAIL = process.env.CERT_ALERT_EMAIL?.trim() || ADMIN_ORDER_NOTIFICATION_EMAIL;
 function getSiteUrl() {
   return process.env.SITE_URL?.trim().replace(/\/$/, "") || "https://goodaytarot.com";
+}
+function renderCustomerEmailBrand() {
+  const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
+  return `<img src="${src}" alt="\u691B \xB7 LaFleur \xB7 CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");
@@ -1348,8 +1355,7 @@ async function sendOrderConfirmEmail(payload) {
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->

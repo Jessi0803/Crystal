@@ -11,7 +11,7 @@ export default function TermsOfService() {
       updatedAt={UPDATED_AT}
       intro={(
         <p>
-          歡迎使用椛・Crystal／Gooday 水晶網站（以下稱「本網站」）。當您瀏覽、註冊、下單或使用本網站服務，即表示您已閱讀並同意本條款。本條款如有未盡事宜，仍依中華民國相關法令及雙方另行約定辦理。
+          歡迎使用椛 · LaFleur／Gooday 水晶網站（以下稱「本網站」）。當您瀏覽、註冊、下單或使用本網站服務，即表示您已閱讀並同意本條款。本條款如有未盡事宜，仍依中華民國相關法令及雙方另行約定辦理。
         </p>
       )}
       sections={[

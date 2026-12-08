@@ -33,7 +33,9 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
   const search = useSearch();
   const [, setLocation] = useLocation();
   const params = new URLSearchParams(search);
-  const merchantTradeNo = params.get("order")?.trim() ?? "";
+  // 本機視覺驗收：不查訂單、不送出，也不包含在正式版入口。
+  const designPreview = import.meta.env.DEV && params.get("designPreview") === "1";
+  const merchantTradeNo = designPreview ? "design-preview" : params.get("order")?.trim() ?? "";
   const orderItemId = Number(params.get("orderItemId") ?? "");
   const itemIndex = Number(params.get("itemIndex") ?? "");
   const hasItemInstance = Number.isInteger(orderItemId) && orderItemId > 0 && Number.isInteger(itemIndex) && itemIndex > 0;
@@ -43,7 +45,7 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
 
   const orderQuery = trpc.order.getOrder.useQuery(
     { merchantTradeNo, ...orderAccess },
-    { enabled: merchantTradeNo.length > 0 }
+    { enabled: !designPreview && merchantTradeNo.length > 0 }
   );
   const submitMutation = trpc.order.submitCustomConsultation.useMutation();
 
@@ -57,7 +59,7 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
     order?.paymentStatus === "paid" ||
     order?.paymentStatus === "confirmed" ||
     order?.paymentStatus === "transfer_pending";
-  const canFillForm = Boolean(order?.isCustomOrder && hasMatchingProduct && isPaymentReady);
+  const canFillForm = designPreview || Boolean(order?.isCustomOrder && hasMatchingProduct && isPaymentReady);
 
   const existingNote = extractCustomConsultationNote(order?.customerNote, {
     productId,
@@ -65,6 +67,10 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
   });
 
   const submitCustomNote = async (customerNote: string) => {
+    if (designPreview) {
+      toast.info("此為本機設計預覽，不會送出資料");
+      return;
+    }
     if (!merchantTradeNo) {
       toast.error("請先完成訂金付款後再填寫客製需求");
       return;
@@ -104,7 +110,7 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
     order,
     matchingOrderItem,
     spec,
-    isLoading: orderQuery.isLoading,
+    isLoading: !designPreview && orderQuery.isLoading,
     isError: orderQuery.isError,
     canFillForm,
     // 已送出的內容：用來讓客人先看到自己填過什麼，而不是直接看到一張空白表單

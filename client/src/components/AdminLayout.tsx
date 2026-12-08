@@ -1,3 +1,4 @@
+import { BrandImageMark } from "./BrandMark";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -80,9 +81,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-[oklch(0.97_0_0)] lg:flex">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-[oklch(0.91_0_0)] bg-white lg:flex">
         <div className="border-b border-[oklch(0.93_0_0)] px-6 py-5">
-          <p className="text-lg text-[oklch(0.12_0_0)]" style={{ fontFamily: "'Noto Serif TC', serif", fontWeight: 300 }}>
-            椛・Crystal
-          </p>
+          <div className="admin-brand"><BrandImageMark /></div>
           <p className="mt-1 text-[10px] tracking-[0.22em] text-[oklch(0.58_0_0)]">ADMIN CONSOLE</p>
         </div>
         <AdminNavigation />

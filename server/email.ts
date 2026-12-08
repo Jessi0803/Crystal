@@ -1,3 +1,4 @@
+import { BRAND_LOGO_PATH } from "../shared/branding";
 /**
  * email.ts — Resend 發信 helper
  * 包含：忘記密碼重設信、訂單確認信
@@ -7,7 +8,7 @@ import { ENV } from "./_core/env";
 import { formatCustomConsultationNoteForDisplay } from "../shared/customConsultationNote";
 
 const FROM_ADDRESS = "service@goodaytarot.com";
-const BRAND_NAME = "椛 · Crystal";
+const BRAND_NAME = "椛 · LaFleur";
 const ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
 /**
  * 維運類告警（例如網域憑證快到期）的收件人。
@@ -22,6 +23,12 @@ const OPS_ALERT_EMAIL = process.env.CERT_ALERT_EMAIL?.trim() || ADMIN_ORDER_NOTI
 
 function getSiteUrl() {
   return process.env.SITE_URL?.trim().replace(/\/$/, "") || "https://goodaytarot.com";
+}
+
+/** 郵件以完整網址載入品牌圖，不依賴網站 CSS 或裁切。 */
+function renderCustomerEmailBrand() {
+  const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
+  return `<img src="${src}" alt="椛 · LaFleur · CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 
 function getResend() {
@@ -53,8 +60,7 @@ export async function sendVerificationEmail({
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -130,8 +136,7 @@ export async function sendPasswordResetEmail({
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -454,8 +459,7 @@ export async function sendOrderConfirmEmail(payload: OrderConfirmPayload) {
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -551,8 +555,7 @@ export async function sendCustomFormReminderEmail(payload: CustomFormReminderEma
       <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Custom Design</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">LAFLEUR</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <tr>
@@ -637,8 +640,7 @@ export async function sendOrderShippedEmail(payload: OrderConfirmPayload) {
       <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <tr>

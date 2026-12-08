@@ -29,7 +29,7 @@ export default function JournalArticle() {
           <p className="editorial-kicker">{article.category}</p>
           <h1>{article.title}</h1>
           <p>{article.excerpt}</p>
-          <small>椛 LAFLEUR 編輯室</small>
+          <small>椛 · LaFleur 編輯室</small>
         </header>
         <div className="editorial-section journal-cover">
           <img

@@ -1,4 +1,4 @@
-// 椛˙Crystal — 純客製水晶飾品報名表單頁面
+// 椛 · LaFleur — 純客製水晶飾品報名表單頁面
 import { useState } from "react";
 import { Check, ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
@@ -294,7 +294,7 @@ export default function CustomForm() {
   };
 
   return (
-    <div className="min-h-screen bg-sf-cream page-enter">
+    <div className="custom-form-page min-h-screen bg-sf-cream page-enter">
       {/* Header */}
       <div className="border-b border-sf-line bg-white">
         <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-4">

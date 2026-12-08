@@ -62,7 +62,7 @@ export default function PageMeta({
       url,
       image: img,
       type: article ? "article" : "website",
-      site_name: "椛 LAFLEUR",
+      site_name: "椛 · LaFleur",
     }).forEach(([key, value]) =>
       set(`meta[property="og:${key}"]`, "meta", {
         property: `og:${key}`,

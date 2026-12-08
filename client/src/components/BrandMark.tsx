@@ -1,8 +1,10 @@
+import { BRAND_LOGO_PATH } from "@shared/branding";
+
 /**
  * 全站品牌：Logo 圖檔路徑 + 文字標誌（圖載入失敗時使用）
- * 換 Logo：替換 `client/public/logo.png`（路徑見 BRAND_LOGO_SRC）
+ * 換 Logo：更新 shared/branding.ts 的共用圖檔路徑
  */
-export const BRAND_LOGO_SRC = "/logo.png";
+export const BRAND_LOGO_SRC = BRAND_LOGO_PATH;
 
 export function BrandTextMark({
   variant = "dark",
@@ -45,7 +47,7 @@ export function BrandTextMark({
             letterSpacing: "0.08em",
           }}
         >
-          Crystal
+          LaFleur
         </span>
       </div>
       <span
@@ -55,5 +57,14 @@ export function BrandTextMark({
         CRYSTAL ENERGY
       </span>
     </div>
+  );
+}
+
+/** 保留原始圖檔，以容器裁去透明留白，避免縮小真正的標誌。 */
+export function BrandImageMark({ variant = "dark" }: { variant?: "dark" | "light" }) {
+  return (
+    <span className={`brand-image-mark${variant === "light" ? " brand-image-mark-light" : ""}`}>
+      <img src={BRAND_LOGO_PATH} alt="椛 · LaFleur · CRYSTAL ENERGY" width={2172} height={724} draggable={false} />
+    </span>
   );
 }

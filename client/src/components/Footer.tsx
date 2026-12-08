@@ -2,7 +2,7 @@
 // Design: 法式氣質＋溫柔浪漫 — 深棕底頁尾，品牌與聯絡資訊
 import { Link } from "wouter";
 import { Instagram } from "lucide-react";
-import { BrandTextMark } from "./BrandMark";
+import { BrandImageMark } from "./BrandMark";
 import LineLogo from "./LineLogo";
 
 export default function Footer() {
@@ -15,7 +15,7 @@ export default function Footer() {
           {/* Brand */}
           <div>
             <div className="mb-4">
-              <BrandTextMark variant="light" align="start" />
+              <BrandImageMark variant="light" />
             </div>
             <p className="text-xs font-body font-light leading-relaxed text-white/60 max-w-[260px]">
               結合能量水晶 × 情緒療癒 × 個人轉運，讓每一天都成為好日子。
@@ -24,6 +24,7 @@ export default function Footer() {
 
           {/* Right: links + social */}
           <div className="flex flex-col items-start sm:items-end gap-5">
+            <Link href="/custom" className="text-xs tracking-widest text-white/80 hover:text-white transition-colors">客製化方案</Link>
             <Link href="/journal" className="text-xs tracking-widest text-white/80 hover:text-white">水晶專欄</Link>
             <Link href="/contact">
               <span className="text-xs font-body tracking-[0.12em] text-white/70 hover:text-white transition-colors cursor-pointer">

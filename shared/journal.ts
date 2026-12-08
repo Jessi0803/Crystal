@@ -172,11 +172,11 @@ export const getJournalArticle = (slug: string) =>
 export function journalSeo(article?: JournalArticle) {
   const path = article ? `/journal/${article.slug}` : "/journal";
   const title = article
-    ? `${article.title}｜椛 LAFLEUR 水晶專欄`
-    : "水晶專欄｜椛 LAFLEUR・選晶、保養與手作日常";
+    ? `${article.title}｜椛 · LaFleur 水晶專欄`
+    : "水晶專欄｜椛 · LaFleur・選晶、保養與手作日常";
   const description =
     article?.excerpt ??
-    "從選晶筆記、天然石知識到日常保養與手作靈感，閱讀椛 LAFLEUR 的水晶生活專欄。";
+    "從選晶筆記、天然石知識到日常保養與手作靈感，閱讀椛 · LaFleur 的水晶生活專欄。";
   const image = new URL(article?.image ?? "/hero-cover.jpg", SITE_ORIGIN).href;
   const breadcrumbs = [
     { name: "首頁", path: "/" },
@@ -207,8 +207,8 @@ export function journalSeo(article?: JournalArticle) {
             description,
             image,
             mainEntityOfPage: SITE_ORIGIN + path,
-            author: { "@type": "Organization", name: "椛 LAFLEUR" },
-            publisher: { "@type": "Organization", name: "椛 LAFLEUR" },
+            author: { "@type": "Organization", name: "椛 · LaFleur" },
+            publisher: { "@type": "Organization", name: "椛 · LaFleur" },
           }
         : {
             "@context": "https://schema.org",

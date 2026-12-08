@@ -4046,14 +4046,21 @@ async function capturePayPalOrder(paypalOrderId) {
 init_schema();
 import { eq as eq11 } from "drizzle-orm";
 
+// shared/branding.ts
+var BRAND_LOGO_PATH = "/lafleur-brand-logo-v7.png";
+
 // server/email.ts
 import { Resend } from "resend";
 var FROM_ADDRESS = "service@goodaytarot.com";
-var BRAND_NAME = "\u691B \xB7 Crystal";
+var BRAND_NAME = "\u691B \xB7 LaFleur";
 var ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
 var OPS_ALERT_EMAIL = process.env.CERT_ALERT_EMAIL?.trim() || ADMIN_ORDER_NOTIFICATION_EMAIL;
 function getSiteUrl() {
   return process.env.SITE_URL?.trim().replace(/\/$/, "") || "https://goodaytarot.com";
+}
+function renderCustomerEmailBrand() {
+  const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
+  return `<img src="${src}" alt="\u691B \xB7 LaFleur \xB7 CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");
@@ -4076,8 +4083,7 @@ async function sendVerificationEmail({
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -4144,8 +4150,7 @@ async function sendPasswordResetEmail({
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -4264,8 +4269,7 @@ async function sendOrderConfirmEmail(payload) {
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -4369,8 +4373,7 @@ async function sendOrderShippedEmail(payload) {
       <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <tr>
@@ -8003,7 +8006,7 @@ async function refreshKnowledgeVector(id) {
 }
 
 // server/routers/chatbot.ts
-var SYSTEM_PROMPT = `\u4F60\u662F\u300C\u691B\u02D9Crystal\u300D\u6C34\u6676\u5E97\u7684 AI \u9867\u554F\u52A9\u7406\uFF0C\u540D\u53EB\u300C\u691B\u5C0F\u52A9\u300D\u3002
+var SYSTEM_PROMPT = `\u4F60\u662F\u300C\u691B \xB7 LaFleur\u300D\u6C34\u6676\u5E97\u7684 AI \u9867\u554F\u52A9\u7406\uFF0C\u540D\u53EB\u300C\u691B\u5C0F\u52A9\u300D\u3002
 
 \u4F60\u7684\u89D2\u8272\uFF1A
 - \u4EE5\u6EAB\u67D4\u3001\u5C08\u696D\u3001\u6709\u89AA\u548C\u529B\u7684\u53E3\u543B\u56DE\u7B54\u554F\u984C

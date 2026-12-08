@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { products as staticProducts, type Product } from "@/lib/data";
 import { trpc } from "@/lib/trpc";
 import ResponsiveImage from "@/components/ResponsiveImage";
@@ -74,8 +74,6 @@ export default function Home() {
   const carousel = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
   const [autoEnabled, setAutoEnabled] = useState(true);
-  const [carouselHovered, setCarouselHovered] = useState(false);
-  const [carouselFocused, setCarouselFocused] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const quote = dailyQuotes[new Date().getDay()];
   const move = useCallback((next: number) => {
@@ -103,8 +101,6 @@ export default function Home() {
     if (
       monthly.length < 2 ||
       !autoEnabled ||
-      carouselHovered ||
-      carouselFocused ||
       reduceMotion
     )
       return;
@@ -120,8 +116,6 @@ export default function Home() {
   }, [
     monthly.length,
     autoEnabled,
-    carouselHovered,
-    carouselFocused,
     reduceMotion,
     slide,
     move,
@@ -184,23 +178,12 @@ export default function Home() {
             查看每月限量 →
           </Link>
         </div>
-        <div
-          className="monthly-gallery"
-          onMouseEnter={() => setCarouselHovered(true)}
-          onMouseLeave={() => setCarouselHovered(false)}
-          onFocusCapture={() => setCarouselFocused(true)}
-          onBlurCapture={event => {
-            if (!event.currentTarget.contains(event.relatedTarget))
-              setCarouselFocused(false);
-          }}
-        >
+        <div className="monthly-gallery">
           {monthly.length ? (
             <>
               <div
                 ref={carousel}
                 className="monthly-track"
-                onPointerDown={() => setAutoEnabled(false)}
-                onWheel={() => setAutoEnabled(false)}
                 onScroll={() => {
                   const track = carousel.current;
                   if (track)
@@ -243,17 +226,7 @@ export default function Home() {
                   >
                     <ArrowRight size={17} />
                   </button>
-                  {monthly.length > 1 && !reduceMotion && (
-                    <button
-                      aria-label={autoEnabled ? "暫停自動輪播" : "開始自動輪播"}
-                      onClick={() => {
-                        setAutoEnabled(enabled => !enabled);
-                        setCarouselFocused(false);
-                      }}
-                    >
-                      {autoEnabled ? <Pause size={15} /> : <Play size={15} />}
-                    </button>
-                  )}
+
                 </div>
               </div>
             </>

@@ -42,13 +42,13 @@ export default function JournalSection() {
         <JournalCard article={journalArticles[0]} className="journal-lead" />
         <div className="journal-side">
           {journalArticles.slice(1, 3).map(article => (
-            <JournalCard key={article.slug} article={article} />
+            <JournalCard key={article.slug} article={article} className="journal-compact" />
           ))}
         </div>
       </div>
       <div className="journal-bottom">
-        {journalArticles.slice(3).map(article => (
-          <JournalCard key={article.slug} article={article} />
+        {journalArticles.slice(3).map((article, index) => (
+          <JournalCard key={article.slug} article={article} className={index === 1 ? "journal-compact" : ""} />
         ))}
       </div>
     </section>

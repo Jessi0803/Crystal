@@ -29,7 +29,7 @@ const MAX_CHATBOT_MESSAGE_LENGTH = 500;
 const WELCOME_MESSAGE: Message = {
   role: "assistant",
   content:
-    "你好！我是椛小助 ✨\n\n我是椛˙Crystal 的 AI 水晶顧問，可以幫你解答水晶相關問題、推薦適合你的水晶，或介紹客製化方案。\n\n有什麼想問的嗎？",
+    "你好！我是椛小助 ✨\n\n我是椛 · LaFleur 的 AI 水晶顧問，可以幫你解答水晶相關問題、推薦適合你的水晶，或介紹客製化方案。\n\n有什麼想問的嗎？",
 };
 
 const CHATBOT_SESSION_ID_KEY = "crystal-chatbot-session-id";

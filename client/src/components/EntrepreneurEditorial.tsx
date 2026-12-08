@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowDown } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { entrepreneurModules } from "@shared/workshopContent";
 
 const details = [
@@ -30,96 +30,48 @@ const imagery = [
 ];
 
 export default function EntrepreneurEditorial() {
-  const root = useRef<HTMLElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const progress = useRef<HTMLSpanElement>(null);
   const [active, setActive] = useState(0);
-  const [animated, setAnimated] = useState(false);
+
+  const updateActive = () => {
+    const scroller = viewport.current;
+    const pages = track.current?.querySelectorAll<HTMLElement>(".course-spread");
+    if (!scroller || !pages?.length) return;
+    if (scroller.scrollWidth > scroller.clientWidth && scroller.scrollLeft >= scroller.scrollWidth - scroller.clientWidth - 2) {
+      setActive(pages.length - 1);
+      return;
+    }
+    const first = pages[0].offsetLeft;
+    let nearest = 0;
+    let distance = Infinity;
+    pages.forEach((page, index) => {
+      const delta = Math.abs(page.offsetLeft - first - scroller.scrollLeft);
+      if (delta < distance) { distance = delta; nearest = index; }
+    });
+    setActive(nearest);
+  };
 
   useEffect(() => {
-    const section = root.current;
-    if (!section) return;
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const header = document.querySelector("header");
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const top = header?.getBoundingClientRect().height ?? 56;
-      section.style.setProperty("--course-header", `${top}px`);
-      // 矮視窗（例如手機橫向）改回直排，避免固定舞台裁掉內容。
-      const enabled = !preference.matches && window.innerHeight - top >= 600;
-      setAnimated(enabled);
-      if (!enabled) {
-        track.current?.style.removeProperty("transform");
-        return;
-      }
-      const stage = section.querySelector<HTMLElement>(".course-sticky");
-      const distance = section.offsetHeight - (stage?.offsetHeight ?? 0);
-      const value = Math.min(
-        1,
-        Math.max(
-          0,
-          (top - section.getBoundingClientRect().top) / Math.max(1, distance)
-        )
-      );
-      // 首尾各留一小段閱讀時間，再自然接回首頁後續內容。
-      const position = Math.min(1, Math.max(0, (value - 0.06) / 0.88));
-      if (track.current) {
-        const pages =
-          track.current.querySelectorAll<HTMLElement>(".course-spread");
-        const first = pages[0];
-        const last = pages[pages.length - 1];
-        const viewport = track.current.parentElement;
-        if (first && last && viewport) {
-          const inset = (viewport.clientWidth - first.offsetWidth) / 2;
-          const travel = last.offsetLeft - first.offsetLeft;
-          track.current.style.transform = `translate3d(${inset - position * travel}px, 0, 0)`;
-        }
-      }
-      if (progress.current)
-        progress.current.style.transform = `scaleX(${(1 + position * 3) / 4})`;
-      setActive(Math.round(position * 3));
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    const observer = new ResizeObserver(schedule);
-    observer.observe(section);
-    if (header) observer.observe(header);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    preference.addEventListener("change", schedule);
-    update();
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      preference.removeEventListener("change", schedule);
-    };
+    const scroller = viewport.current;
+    if (!scroller) return;
+    const observer = new ResizeObserver(updateActive);
+    observer.observe(scroller);
+    return () => observer.disconnect();
   }, []);
 
   const goTo = (index: number, smooth = true) => {
-    const section = root.current;
-    const stage = section?.querySelector<HTMLElement>(".course-sticky");
-    if (!animated || !section || !stage) return;
-    const top =
-      parseFloat(section.style.getPropertyValue("--course-header")) || 56;
-    const fraction = 0.06 + (index / 3) * 0.88;
-    window.scrollTo({
-      top:
-        window.scrollY +
-        section.getBoundingClientRect().top -
-        top +
-        fraction * (section.offsetHeight - stage.offsetHeight),
-      behavior: smooth ? "smooth" : "instant",
+    const pages = track.current?.querySelectorAll<HTMLElement>(".course-spread");
+    if (!viewport.current || !pages?.[index]) return;
+    viewport.current.scrollTo({
+      left: pages[index].offsetLeft - pages[0].offsetLeft,
+      behavior: smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant",
     });
   };
 
   return (
     <section
-      ref={root}
-      className={`course-editorial${animated ? " course-animated" : ""}`}
+      className="course-editorial course-manual"
       aria-labelledby="entrepreneur-heading"
     >
       <div className="course-sticky">
@@ -131,12 +83,12 @@ export default function EntrepreneurEditorial() {
           <p className="course-scroll-hint">
             四個章節，認識課程
             <span className="course-scroll-direction">
-              <ArrowDown size={16} strokeWidth={1} aria-hidden="true" />
-              向下捲動，橫向翻閱
+              <ArrowLeft size={16} strokeWidth={1} aria-hidden="true" />
+              向左滑動，或選擇章節
             </span>
           </p>
         </header>
-        <div className="course-window">
+        <div className="course-window" ref={viewport} onScroll={updateActive} tabIndex={0} role="region" aria-label="創業班四個章節，可橫向滑動">
           <div className="course-track" ref={track}>
             {entrepreneurModules.map((module, index) => (
               <article
@@ -201,7 +153,7 @@ export default function EntrepreneurEditorial() {
             0{active + 1} <span>/ 04</span>
           </span>
           <div className="course-progress" aria-hidden="true">
-            <span ref={progress} />
+            <span style={{ transform: `scaleX(${(active + 1) / entrepreneurModules.length})` }} />
           </div>
           <div className="course-page-links">
             {entrepreneurModules.map((module, index) => (

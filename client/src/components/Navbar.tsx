@@ -6,7 +6,7 @@ import { LayoutDashboard, ShoppingBag, User, Menu, X, ChevronDown, Heart, Coins,
 import { useCart } from "@/contexts/CartContext";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { BrandTextMark } from "./BrandMark";
+import { BrandImageMark } from "./BrandMark";
 
 // 功效分類圖示：Lucide 細線圖示（ISC 授權，可免費商用），風格與導覽列其他圖示一致
 const effectSeriesLinks: { label: string; href: string; desc: string; icon: LucideIcon }[] = [
@@ -293,7 +293,7 @@ export default function Navbar() {
             <div className="flex items-center gap-8">
               {/* Left: Logo */}
               <Link href="/" className="flex items-center shrink-0">
-                <BrandTextMark />
+                <BrandImageMark />
               </Link>
 
               {/* Left nav: 每月限量、商品分類、購物說明 */}

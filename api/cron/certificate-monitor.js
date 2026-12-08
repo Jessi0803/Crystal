@@ -8,6 +8,15 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// shared/branding.ts
+var BRAND_LOGO_PATH;
+var init_branding = __esm({
+  "shared/branding.ts"() {
+    "use strict";
+    BRAND_LOGO_PATH = "/lafleur-brand-logo-v7.png";
+  }
+});
+
 // server/_core/env.ts
 var ENV;
 var init_env = __esm({
@@ -65,6 +74,10 @@ import { Resend } from "resend";
 function getSiteUrl() {
   return process.env.SITE_URL?.trim().replace(/\/$/, "") || "https://goodaytarot.com";
 }
+function renderCustomerEmailBrand() {
+  const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
+  return `<img src="${src}" alt="\u691B \xB7 LaFleur \xB7 CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+}
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");
   return new Resend(ENV.resendApiKey);
@@ -86,8 +99,7 @@ async function sendVerificationEmail({
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -154,8 +166,7 @@ async function sendPasswordResetEmail({
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -362,8 +373,7 @@ async function sendOrderConfirmEmail(payload) {
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <!-- Body -->
@@ -456,8 +466,7 @@ async function sendCustomFormReminderEmail(payload) {
       <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Custom Design</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">LAFLEUR</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <tr>
@@ -532,8 +541,7 @@ async function sendOrderShippedEmail(payload) {
       <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
-            <p style="margin:0;font-size:11px;letter-spacing:0.2em;color:#999;text-transform:uppercase;">Crystal Energy</p>
-            <h1 style="margin:8px 0 0;font-size:22px;font-weight:300;color:#1a1a1a;letter-spacing:0.08em;">${BRAND_NAME}</h1>
+            ${renderCustomerEmailBrand()}
           </td>
         </tr>
         <tr>
@@ -589,10 +597,11 @@ var FROM_ADDRESS, BRAND_NAME, ADMIN_ORDER_NOTIFICATION_EMAIL, OPS_ALERT_EMAIL, S
 var init_email = __esm({
   "server/email.ts"() {
     "use strict";
+    init_branding();
     init_env();
     init_customConsultationNote();
     FROM_ADDRESS = "service@goodaytarot.com";
-    BRAND_NAME = "\u691B \xB7 Crystal";
+    BRAND_NAME = "\u691B \xB7 LaFleur";
     ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
     OPS_ALERT_EMAIL = process.env.CERT_ALERT_EMAIL?.trim() || ADMIN_ORDER_NOTIFICATION_EMAIL;
     SHIPPING_LABEL = {

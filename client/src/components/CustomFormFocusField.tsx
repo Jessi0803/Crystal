@@ -1,4 +1,4 @@
-// 椛˙Crystal — 客製化表單「想調整的面向 / 額外指定功效」選擇題
+// 椛 · LaFleur — 客製化表單「想調整的面向 / 額外指定功效」選擇題
 
 export const CUSTOM_FOCUS_OPTIONS = [
   { id: "love", label: "感情" },
