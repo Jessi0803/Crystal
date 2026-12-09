@@ -56,7 +56,7 @@ function writeToLogFile(source: LogSource, entries: unknown[]) {
   const logPath = path.join(LOG_DIR, `${source}.log`);
 
   // Format entries with timestamps
-  const lines = entries.map((entry) => {
+  const lines = entries.map(entry => {
     const ts = new Date().toISOString();
     return `[${ts}] ${JSON.stringify(entry)}`;
   });
@@ -132,7 +132,7 @@ function vitePluginManusDebugCollector(): Plugin {
         }
 
         let body = "";
-        req.on("data", (chunk) => {
+        req.on("data", chunk => {
           body += chunk.toString();
         });
 
@@ -150,9 +150,41 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+// The local Express server denies all framing by default. Only same-origin demo
+// documents may be embedded in the review workspace; normal pages stay DENY.
+const reviewFrames: Plugin = {
+  name: "local-customer-review-frames",
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (
+        new URL(req.url ?? "/", "http://localhost").searchParams.get(
+          "review"
+        ) === "demo"
+      ) {
+        res.setHeader("X-Frame-Options", "SAMEORIGIN");
+      }
+      next();
+    });
+  },
+};
+const plugins = [
+  reviewFrames,
+  react(),
+  tailwindcss(),
+  jsxLocPlugin(),
+  vitePluginManusRuntime(),
+  vitePluginManusDebugCollector(),
+];
 
 export default defineConfig({
+  define: {
+    "import.meta.env.VITE_CUSTOMER_REVIEW": JSON.stringify(
+      String(
+        process.env.NODE_ENV !== "production" ||
+          process.env.VERCEL_ENV === "preview"
+      )
+    ),
+  },
   plugins,
   resolve: {
     alias: {

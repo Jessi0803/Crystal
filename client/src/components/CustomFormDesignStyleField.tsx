@@ -1,9 +1,9 @@
 export const CUSTOM_DESIGN_STYLE_OPTIONS = [
-  { id: "understated", label: "低調耐看" },
-  { id: "gentle", label: "溫柔" },
-  { id: "bold", label: "個性" },
-  { id: "clear", label: "清透" },
-  { id: "ornate", label: "華麗" },
+  { id: "understated", label: "低調耐看", image: "/images/form-styles/understated-7232409.jpg" },
+  { id: "gentle", label: "溫柔", image: "/images/form-styles/gentle-16085366.jpg" },
+  { id: "bold", label: "個性", image: "/images/form-styles/bold-7676886.jpg" },
+  { id: "clear", label: "清透", image: "/images/form-styles/clear-3054292.jpg" },
+  { id: "ornate", label: "華麗", image: "/images/form-styles/ornate-36299798.jpg" },
   { id: "designer", label: "沒有想法，交給設計師" },
 ] as const;
 
@@ -37,13 +37,14 @@ export default function CustomFormDesignStyleField({
   onChange,
 }: CustomFormDesignStyleFieldProps) {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+    <div className="custom-form-style-options grid grid-cols-2 sm:grid-cols-3 gap-3">
       {CUSTOM_DESIGN_STYLE_OPTIONS.map(opt => (
         <button
           key={opt.id}
           type="button"
+          aria-pressed={value === opt.id}
           onClick={() => onChange(opt.id)}
-          className={`px-4 py-3.5 text-sm font-body border transition-colors rounded-md ${
+          className={`custom-form-style-option ${"image" in opt ? "has-image" : ""} px-4 py-3.5 text-sm font-body border transition-colors rounded-md ${
             opt.id === "designer" ? "col-span-2 sm:col-span-3" : ""
           } ${
             value === opt.id
@@ -51,7 +52,8 @@ export default function CustomFormDesignStyleField({
               : "border-sf-line-strong text-sf-text hover:border-sf-accent/50"
           }`}
         >
-          {opt.label}
+          {"image" in opt && <img src={opt.image} alt="" aria-hidden="true" loading="lazy" />}
+          <span>{opt.label}</span>
         </button>
       ))}
     </div>

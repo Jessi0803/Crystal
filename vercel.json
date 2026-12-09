@@ -93,28 +93,55 @@
       "destination": "/journal/index.html"
     },
     {
-      "source": "/journal/choose-your-first-crystal",
-      "destination": "/journal/choose-your-first-crystal/index.html"
+      "source": "/journal/wealth-crystals-guide",
+      "destination": "/journal/wealth-crystals-guide/index.html"
     },
     {
-      "source": "/journal/crystal-care-everyday",
-      "destination": "/journal/crystal-care-everyday/index.html"
+      "source": "/journal/cats-eye-and-moonstone",
+      "destination": "/journal/cats-eye-and-moonstone/index.html"
     },
     {
-      "source": "/journal/natural-crystal-light-and-texture",
-      "destination": "/journal/natural-crystal-light-and-texture/index.html"
+      "source": "/journal/crystal-price-and-quality",
+      "destination": "/journal/crystal-price-and-quality/index.html"
     },
     {
-      "source": "/journal/custom-bracelet-before-you-start",
-      "destination": "/journal/custom-bracelet-before-you-start/index.html"
+      "source": "/journal/protection-grey-moonstone",
+      "destination": "/journal/protection-grey-moonstone/index.html"
     },
     {
-      "source": "/journal/first-crystal-workshop-taoyuan",
-      "destination": "/journal/first-crystal-workshop-taoyuan/index.html"
+      "source": "/journal/phantom-quartz-guide",
+      "destination": "/journal/phantom-quartz-guide/index.html"
     },
     {
       "source": "/((?!api/|robots\\.txt$).*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/journal/choose-your-first-crystal",
+      "destination": "/journal/wealth-crystals-guide",
+      "permanent": true
+    },
+    {
+      "source": "/journal/crystal-care-everyday",
+      "destination": "/journal/cats-eye-and-moonstone",
+      "permanent": true
+    },
+    {
+      "source": "/journal/natural-crystal-light-and-texture",
+      "destination": "/journal/crystal-price-and-quality",
+      "permanent": true
+    },
+    {
+      "source": "/journal/custom-bracelet-before-you-start",
+      "destination": "/journal/protection-grey-moonstone",
+      "permanent": true
+    },
+    {
+      "source": "/journal/first-crystal-workshop-taoyuan",
+      "destination": "/journal/phantom-quartz-guide",
+      "permanent": true
     }
   ]
 }

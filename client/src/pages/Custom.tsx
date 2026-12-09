@@ -1,4 +1,4 @@
-import { Sparkles, Fingerprint, MessageCircle, ArrowRight, Gem, Zap } from "lucide-react";
+import { MessageCircle, ArrowRight } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { CUSTOM_LINE_URL, type CustomDepositProductId } from "@/lib/customOrderingContent";
 import { CUSTOM_SPEC_PRICE_SUMMARY } from "@shared/customSpecs";
@@ -12,7 +12,10 @@ const plans = [
     id: "A",
     title: "純客製水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY],
-    icon: <Gem className="w-5 h-5" />,
+    image: "/images/editorial/custom-plan-a-v1.jpg",
+    imageAlt: "自然光下，白水晶手鍊與陶盤的配色情境",
+    caption: "COLOUR & DETAILS",
+    introduction: "已經有喜歡的色彩或款式，從你的想法開始，一起確認晶石、配色與細節。",
     features: [
       "依照喜歡的色系、款式與配戴習慣，討論適合的水晶搭配。",
       "可提供參考圖片，或讓設計師協助整理想法。",
@@ -25,7 +28,10 @@ const plans = [
     title: "塔羅 × 水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "塔羅價格：依價目表 9 折"],
     priceNote: "占卜主題與費用於商品頁選擇",
-    icon: <Sparkles className="w-5 h-5" />,
+    image: "/images/editorial/custom-plan-b-v1.jpg",
+    imageAlt: "暖色自然光下，塔羅牌與水晶的靜物情境",
+    caption: "TAROT & INTENTION",
+    introduction: "想先聊聊此刻在意的事，透過塔羅解析整理方向，再把想法帶進水晶設計。",
     features: [
       "選擇塔羅主題，透過解析討論當下在意的面向，再進行水晶搭配。",
       "解析以文字訊息提供，無需同時在線上，方便日後回看。",
@@ -37,7 +43,10 @@ const plans = [
     id: "C",
     title: "脈輪檢測 × 水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "脈輪檢測價格：NT$500"],
-    icon: <Zap className="w-5 h-5" />,
+    image: "/images/editorial/custom-plan-c-v1.jpg",
+    imageAlt: "燭光下的天然晶簇與水晶靈擺情境",
+    caption: "BALANCE & CONNECTION",
+    introduction: "從七脈輪探索認識當下的自己，將解析與配戴偏好，一起作為設計的參考。",
     features: [
       "以塔羅與靈擺進行七脈輪探索，作為水晶搭配的參考。",
       "提供文字解析報告，無需同時在線上。",
@@ -49,7 +58,10 @@ const plans = [
     id: "D",
     title: "生命靈數 × 水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "生命靈數解析價格：NT$500"],
-    icon: <Fingerprint className="w-5 h-5" />,
+    image: "/images/editorial/custom-plan-d-v1.jpg",
+    imageAlt: "窗邊光線下的靈數筆記、鉛筆與淡色水晶",
+    caption: "NUMBERS & NATURE",
+    introduction: "從出生資訊與生命靈數出發，認識自己的特質，再找到喜歡的水晶搭配。",
     features: [
       "從出生資訊探索生命靈數與缺數，討論個人特質與水晶搭配。",
       "解析以文字訊息提供，方便保存與回看。",
@@ -69,7 +81,7 @@ export default function Custom() {
     if (!root || !("IntersectionObserver" in window)) return;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const elements = root.querySelectorAll<HTMLElement>(
-      ".custom-service-intro > *, .custom-service-section-heading, .custom-service-plan, .custom-service-process li, .custom-service-contact"
+      ".custom-service-intro-copy > *, .custom-service-intro-visual, .custom-service-section-heading, .custom-service-plan-visual, .custom-service-plan-body, .custom-service-process li, .custom-service-contact"
     );
     let observer: IntersectionObserver | undefined;
     const configure = () => {
@@ -113,10 +125,16 @@ export default function Custom() {
   return (
     <div ref={page} className="custom-service-page">
       <section className="custom-service-intro">
+        <div className="custom-service-intro-copy">
         <p className="editorial-kicker">MADE FOR YOU / LAFLEUR</p>
         <h1>客製化水晶飾品</h1>
         <p className="custom-service-lead">從喜歡的色彩、日常配戴，到此刻在意的事，<br className="hidden sm:block" />一起整理成適合你的水晶設計。</p>
         <a className="custom-service-text-link" href="#custom-plans">瀏覽客製方案 <ArrowRight size={16} strokeWidth={1} /></a>
+        </div>
+        <figure className="custom-service-intro-visual">
+          <img src="/images/editorial/custom-hero-material-pexels-8356248.jpg" alt="暖色日光下，天然石材與米灰布料的材質靜物" fetchPriority="high" />
+          <figcaption><span>色彩・材質・你的日常</span><span>A PERSONAL PIECE</span></figcaption>
+        </figure>
       </section>
 
       <section id="custom-plans" className="custom-service-plans" aria-labelledby="custom-plans-title">
@@ -126,9 +144,15 @@ export default function Custom() {
         </div>
         <div className="custom-service-grid">
           {plans.map(plan => (
-            <article key={plan.id} className="custom-service-plan">
-              <div className="custom-service-plan-index"><span>PLAN / {plan.id}</span>{plan.icon}</div>
+            <article key={plan.id} className={`custom-service-plan custom-service-plan-${plan.id.toLowerCase()}`}>
+              <figure className="custom-service-plan-visual">
+                <img src={plan.image} alt={plan.imageAlt} loading="lazy" />
+                <figcaption>{plan.caption}</figcaption>
+              </figure>
+              <div className="custom-service-plan-body">
+              <div className="custom-service-plan-index"><span>PLAN / {plan.id}</span></div>
               <h3>{plan.title}</h3>
+              <p className="custom-service-plan-introduction">{plan.introduction}</p>
               <div className="custom-service-price">
                 <span>參考費用</span>
                 {plan.priceLines.map(line => <p key={line}>{line}</p>)}
@@ -141,13 +165,19 @@ export default function Custom() {
                   <span>{plan.id === "B" ? "選擇占卜主題" : "支付訂金，開始客製"}</span><ArrowRight size={16} strokeWidth={1} />
                 </button>
               </div>
+              </div>
             </article>
           ))}
         </div>
       </section>
 
-      <section className="custom-service-process" aria-labelledby="custom-process-title">
+      <section id="custom-process" className="custom-service-process" aria-labelledby="custom-process-title">
         <div className="custom-service-section-heading"><div><p className="editorial-kicker">02 / THE PROCESS</p><h2 id="custom-process-title">客製流程</h2></div><p>從需求確認到完成交付，讓每一步都清楚。</p></div>
+        <div className="custom-service-process-layout">
+          <figure className="custom-service-process-visual">
+            <img src="/images/editorial/custom-process-design-pexels-37401984.jpg" alt="暖灰棕色紙張上的飾品設計草稿情境" loading="lazy" />
+            <figcaption>從一個想法，到每天想戴的飾品。</figcaption>
+          </figure>
         <ol>
           {[
             { title: "選擇方案與支付訂金", text: "確認飾品規格與服務內容；塔羅方案請先選擇占卜主題，再完成付款。" },
@@ -156,6 +186,7 @@ export default function Custom() {
             { title: "完成尾款與安排出貨", text: "設計與報價確認後支付尾款，完成製作並安排寄送。" },
           ].map((step, index) => <li key={step.title}><span>0{index + 1}</span><div><h3>{step.title}</h3><p>{step.text}</p></div></li>)}
         </ol>
+        </div>
       </section>
 
       <section className="custom-service-contact">

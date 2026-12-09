@@ -1,0 +1,30 @@
+{
+  "license": "Pexels License",
+  "licenseUrl": "https://www.pexels.com/license/",
+  "photos": [
+    {
+      "usage": "intro",
+      "file": "client/public/images/editorial/quiz-intro-pexels-6806695.jpg",
+      "photographer": "RDNE Stock project",
+      "source": "https://www.pexels.com/photo/close-up-shot-of-a-gemstone-6806695/"
+    },
+    {
+      "usage": "feeling",
+      "file": "client/public/images/editorial/quiz-feeling-pexels-16076258.jpg",
+      "photographer": "Aljona Ovtšinnikova",
+      "source": "https://www.pexels.com/photo/hand-and-coffee-cup-16076258/"
+    },
+    {
+      "usage": "wishes",
+      "file": "client/public/images/editorial/quiz-wishes-pexels-13580662.jpg",
+      "photographer": "Bruno Silva",
+      "source": "https://www.pexels.com/photo/natural-light-casting-shadows-on-wall-13580662/"
+    },
+    {
+      "usage": "colour",
+      "file": "client/public/images/editorial/quiz-colour-pexels-4040640.jpg",
+      "photographer": "Kaboompics",
+      "source": "https://www.pexels.com/photo/photo-of-assorted-crystals-4040640/"
+    }
+  ]
+}

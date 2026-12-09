@@ -32,7 +32,7 @@ export default function VerifyEmail() {
   }, [token]);
 
   return (
-    <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
+    <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="auth-brand mb-10 flex justify-center">
@@ -41,7 +41,8 @@ export default function VerifyEmail() {
           </Link>
         </div>
 
-        <div className="rounded-lg bg-white border border-sf-line p-8 sm:p-10 text-center">
+        <div className="auth-card rounded-lg bg-white border border-sf-line p-8 sm:p-10 text-center">
+          <p className="auth-kicker">EMAIL VERIFICATION</p>
           {status === "loading" && (
             <>
               <div className="w-8 h-8 border-2 border-sf-line-strong border-t-sf-line-strong rounded-full animate-spin mx-auto mb-4" />
@@ -56,7 +57,7 @@ export default function VerifyEmail() {
                 className="text-lg font-medium text-sf-ink mb-3"
                 style={{ fontFamily: "'Noto Sans TC', sans-serif" }}
               >
-                Email 驗證成功！
+                Email 驗證成功
               </h2>
               <p className="text-sm text-sf-muted font-body mb-6">
                 您的帳號已完成驗證，現在可以享受完整的會員服務。

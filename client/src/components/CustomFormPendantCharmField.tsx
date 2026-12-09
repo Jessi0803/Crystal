@@ -1,4 +1,5 @@
 import { CUSTOM_PENDANT_CHARM_SCHEMATIC_URL } from "@/lib/customOrderingContent";
+import { Check } from "lucide-react";
 
 export type PendantCharmChoice = "" | "yes" | "no";
 
@@ -15,18 +16,16 @@ export default function CustomFormPendantCharmField({
   itemLabel = "吊飾",
 }: CustomFormPendantCharmFieldProps) {
   return (
-    <div className="space-y-5">
-      <div>
+    <div className="custom-form-charm-layout">
+      <figure className="custom-form-charm-visual">
         <img
           src={CUSTOM_PENDANT_CHARM_SCHEMATIC_URL}
           alt={`${itemLabel}示意`}
-          className="w-full max-h-72 object-contain rounded-md bg-sf-cream border border-sf-line"
+          className="w-full object-contain"
         />
-        <p className="mt-3 text-xs font-body text-sf-muted leading-relaxed">
-          此為示意圖，實際的款式由店家搭配。
-        </p>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
+      </figure>
+      <div className="custom-form-charm-selection">
+      <div className="custom-form-charm-options" role="group" aria-label={`${itemLabel}偏好`}>
         {[
           { id: "yes" as const, label: `要加${itemLabel}` },
           { id: "no" as const, label: `不要${itemLabel}` },
@@ -34,6 +33,7 @@ export default function CustomFormPendantCharmField({
           <button
             key={opt.id}
             type="button"
+            aria-pressed={value === opt.id}
             onClick={() => onChange(opt.id)}
             className={`px-4 py-4 text-base font-body border transition-colors rounded-md ${
               value === opt.id
@@ -42,8 +42,11 @@ export default function CustomFormPendantCharmField({
             }`}
           >
             {opt.label}
+            {value === opt.id && <Check size={15} strokeWidth={1.4} aria-hidden="true" />}
           </button>
         ))}
+      </div>
+      <p className="custom-form-charm-note">此為示意圖，實際的款式由店家搭配。</p>
       </div>
     </div>
   );

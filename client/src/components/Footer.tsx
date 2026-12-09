@@ -24,13 +24,12 @@ export default function Footer() {
 
           {/* Right: links + social */}
           <div className="flex flex-col items-start sm:items-end gap-5">
-            <Link href="/custom" className="text-xs tracking-widest text-white/80 hover:text-white transition-colors">客製化方案</Link>
-            <Link href="/journal" className="text-xs tracking-widest text-white/80 hover:text-white">水晶專欄</Link>
-            <Link href="/contact">
-              <span className="text-xs font-body tracking-[0.12em] text-white/70 hover:text-white transition-colors cursor-pointer">
-                聯絡我們
-              </span>
-            </Link>
+            <nav aria-label="頁尾連結" className="footer-text-links">
+              <Link href="/custom">客製化方案</Link>
+              <Link href="/journal">水晶專欄</Link>
+              <Link href="/knowledge">水晶知識庫</Link>
+              <Link href="/contact">聯絡我們</Link>
+            </nav>
             <div className="flex items-center gap-3">
               <a
                 href="https://www.instagram.com/gooday_tarot_"

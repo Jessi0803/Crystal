@@ -57,7 +57,7 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
+    <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="auth-brand mb-10 flex justify-center">
@@ -66,7 +66,8 @@ export default function Register() {
           </Link>
         </div>
 
-        <div className="rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+        <div className="auth-card rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+          <p className="auth-kicker">JOIN LAFLEUR</p>
           <h1
             className="text-xl font-light tracking-[0.08em] text-sf-ink mb-1"
             style={{ fontFamily: "\'Noto Serif TC\', serif" }}
@@ -85,11 +86,12 @@ export default function Register() {
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* 姓名 */}
             <div>
-              <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+              <label htmlFor="auth-name" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                 姓名
               </label>
               <input
                 type="text"
+                id="auth-name" autoComplete="name" aria-invalid={Boolean(errors.name)}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="請輸入您的姓名"
@@ -102,11 +104,12 @@ export default function Register() {
 
             {/* Email */}
             <div>
-              <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+              <label htmlFor="auth-email" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                 EMAIL
               </label>
               <input
                 type="email"
+                id="auth-email" autoComplete="email" aria-invalid={Boolean(errors.email)}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 placeholder="your@email.com"
@@ -119,11 +122,12 @@ export default function Register() {
 
             {/* 密碼 */}
             <div>
-              <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+              <label htmlFor="auth-password" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                 密碼
               </label>
               <input
                 type="password"
+                id="auth-password" autoComplete="new-password" aria-invalid={Boolean(errors.password)}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 placeholder="至少 8 個字元"
@@ -136,11 +140,12 @@ export default function Register() {
 
             {/* 確認密碼 */}
             <div>
-              <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+              <label htmlFor="auth-confirmPassword" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                 確認密碼
               </label>
               <input
                 type="password"
+                id="auth-confirmPassword" autoComplete="new-password" aria-invalid={Boolean(errors.confirmPassword)}
                 value={form.confirmPassword}
                 onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
                 placeholder="再次輸入密碼"
@@ -162,13 +167,13 @@ export default function Register() {
               {registerMutation.isPending ? "建立帳號並寄送驗證信..." : "建立帳號"}
             </button>
 
-            <p className="text-center text-[10px] text-sf-muted font-body pt-1">或</p>
+            <p className="auth-divider text-center text-[10px] text-sf-muted font-body pt-1">或</p>
             <button
               type="button"
               onClick={() => {
                 window.location.href = `${window.location.origin}/api/trpc/line-oauth-start`;
               }}
-              className="w-full flex items-center justify-center gap-2 rounded-full py-3 text-sm font-body border border-[#06C755] text-[#06C755] hover:bg-[#06C755]/10 transition-colors"
+              className="auth-line-button w-full flex items-center justify-center gap-2 py-3 text-sm font-body border border-sf-line-strong text-sf-accent hover:bg-sf-selected transition-colors"
             >
               使用 LINE 註冊／登入
             </button>

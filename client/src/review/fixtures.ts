@@ -1,0 +1,158 @@
+import { products } from "@/lib/data";
+import { reviewBankInfo as bankInfo } from "./config";
+
+const item = {
+  id: 1,
+  productId: "preview-bracelet",
+  productName: "月光・天然水晶手鍊",
+  productImage: "/images/best-sellers.jpg",
+  quantity: 1,
+  subtotal: 1680,
+  price: 1680,
+};
+function orderFor(number: string, spec = "bracelet") {
+  const state = number.split("-").at(-1) ?? "pending";
+  const deposit = state === "deposit";
+  return {
+    id: 1,
+    merchantTradeNo: number,
+    paymentStatus: ["paid", "shipped", "deposit"].includes(state)
+      ? "paid"
+      : state === "atm"
+        ? "transfer_pending"
+        : state === "failed"
+          ? "failed"
+          : "pending",
+    orderStatus: deposit
+      ? "deposit_paid"
+      : state === "shipped"
+        ? "shipped"
+        : state === "paid"
+          ? "paid"
+          : "pending_payment",
+    paymentMethod: state === "atm" ? "atm" : "credit",
+    deliveryRegion: "domestic",
+    shippingMethod: "home",
+    totalAmount: deposit ? 2000 : 1680,
+    buyerName: "林小姐（示範）",
+    buyerEmail: "preview@example.com",
+    buyerPhone: "0900000000",
+    shippingAddress: "台北市・示範地址",
+    paidAt: ["paid", "shipped", "deposit"].includes(state)
+      ? "2026-12-08T04:00:00Z"
+      : null,
+    isCustomOrder: deposit,
+    bankInfo,
+    transferLastFive: state === "atm" ? "12345" : null,
+    customerNote: null,
+    promotion: null,
+    customQuote: null,
+    paymentSandbox: false,
+    items: deposit
+      ? products
+          .filter(product => product.category === "custom")
+          .map((product, index) => ({
+            ...item,
+            id: index + 1,
+            productId: product.id,
+            productName: product.name,
+            subtotal: product.price,
+            price: product.price,
+            configurationSnapshot: { spec: { code: spec } },
+          }))
+      : [item],
+  };
+}
+export function reviewFixture(name: string, input?: any, spec = "bracelet") {
+  const number = input?.merchantTradeNo || "REVIEW-paid";
+  if (name === "auth.me")
+    return {
+      id: 1,
+      name: "林小姐",
+      email: "preview@example.com",
+      role: "user",
+      loginMethod: "email",
+      emailVerified: true,
+      openId: "preview-member",
+      birthdayYear: null,
+      birthdayMonth: null,
+      birthdayDay: null,
+    };
+  if (name === "member.myOrders")
+    return ["deposit", "shipped", "pending", "paid"].map((state, index) => ({
+      ...orderFor(`REVIEW-${state}`),
+      id: index + 1,
+      createdAt: `2026-12-0${8 - index}T04:00:00Z`,
+      canResumePayment: state === "pending",
+      logistics: null,
+    }));
+  if (name === "reviews.statusByOrder") return [];
+  if (name === "coupons.lineRewardStatus")
+    return { offer: { discountAmount: 100 }, lineBound: false, claimed: false };
+  if (name === "coupons.mine")
+    return ["available", "used", "expired"].map((displayStatus, index) => ({
+      id: index + 1,
+      name: ["日常陪伴・會員禮", "秋日選物優惠", "新會員迎新禮"][index],
+      displayStatus,
+      discountAmount: 100,
+      minOrderAmount: 1000,
+      expiresAt: "2027-01-31T15:59:00Z",
+      usedAt: displayStatus === "used" ? "2026-12-01T04:00:00Z" : null,
+    }));
+  if (name === "order.getOrder") return orderFor(number, spec);
+  if (name === "order.getBalancePayment") {
+    const state = number.split("-").at(-1) ?? "pending";
+    return {
+      id: 1,
+      merchantTradeNo: number,
+      orderId: 1,
+      amount: 1180,
+      shippingFee: 130,
+      paymentFee: 0,
+      totalAmount: 1310,
+      paymentMethod: ["atm", "transfer"].includes(state) ? "atm" : "credit",
+      paymentStatus:
+        state === "atm"
+          ? "transfer_pending"
+          : state === "transfer"
+            ? "pending"
+            : state,
+      transferLastFive: state === "atm" ? "12345" : null,
+      bankInfo,
+      originalDomesticFreeShipping: false,
+      latestAttempt: null,
+      coupon: null,
+      couponItem: null,
+      clearQuartzChipsItem: null,
+      promotionOrders: [],
+      quote: null,
+      order: orderFor("REVIEW-deposit"),
+    };
+  }
+
+  if (name === "siteSettings.public")
+    return { announcementText: "", announcementEnabled: false };
+  if (name === "product.list")
+    return products.filter(product => product.category !== "test");
+  if (name === "product.getById")
+    return products.find(product => product.id === input?.id) ?? null;
+  if (name === "inventory.getAvailability")
+    return {
+      productId: input?.productId,
+      inStock: true,
+      canOrder: true,
+      stock: 20,
+      availableQty: 20,
+    };
+  if (name === "inventory.getBatchAvailability")
+    return (input?.productIds ?? []).map((id: string) => ({
+      productId: id,
+      inStock: true,
+      canOrder: true,
+      stock: 20,
+      availableQty: 20,
+    }));
+  if (name === "order.getProductSalesTotals") return [];
+  if (name === "promotions.active") return null;
+  return null;
+}

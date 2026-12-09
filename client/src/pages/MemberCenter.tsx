@@ -3,7 +3,7 @@ import { submitECPayPayment } from "@/lib/ecpayPayment";
 import OrderPromotionSummary from "@/components/OrderPromotionSummary";
 import { useEffect, useRef, useState } from "react";
 import { IconBadge } from "@/components/LineIcon";
-import { ShoppingBag } from "lucide-react";
+import { ShoppingBag, ChevronDown } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import OrderItemReviews from "@/components/OrderItemReviews";
@@ -81,7 +81,8 @@ function StatusBadge({ status }: { status: string }) {
   };
   return (
     <span
-      className={`inline-block text-[0.65rem] px-2 py-0.5 border rounded-full font-body ${
+      data-status={status}
+      className={`member-status-badge inline-block text-[0.65rem] px-2 py-0.5 border rounded-full font-body ${
         colorMap[status] ?? "bg-gray-50 text-gray-500 border-gray-200"
       }`}
     >
@@ -283,17 +284,17 @@ export default function MemberCenter() {
   const savedBirthday = birthdayFromUser(user);
 
   return (
-    <div className="min-h-screen bg-sf-cream">
+    <div className="member-page min-h-screen bg-sf-cream">
       {/* 頁首 */}
-      <div className="bg-white border-b border-sf-line py-8 px-4">
-        <div className="max-w-3xl mx-auto flex items-center justify-between">
+      <div className="member-heading bg-white border-b border-sf-line py-8 px-4">
+        <div className="member-content max-w-3xl mx-auto flex items-center justify-between">
           <div>
             <p className="eyebrow mb-1">MEMBER CENTER</p>
             <h1
               className="text-xl font-light tracking-[0.08em] text-sf-ink"
               style={{ fontFamily: "'Noto Serif TC', serif" }}
             >
-              歡迎回來，{user?.name ?? "會員"}
+              歡迎回來，<span className="member-greeting-name">{user?.name ?? "會員"}</span>
             </h1>
             <p className="text-xs text-sf-muted font-body mt-0.5">{user?.email}</p>
           </div>
@@ -306,7 +307,7 @@ export default function MemberCenter() {
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 py-8">
+      <div className="member-content max-w-3xl mx-auto px-4 py-8">
         {/* Email 驗證提示（僅 Email+密碼註冊；LINE 登入不要求站內驗證信） */}
         {user &&
           (user as unknown as { loginMethod?: string | null }).loginMethod === "email" &&
@@ -332,7 +333,7 @@ export default function MemberCenter() {
         )}
 
         {/* Tab 切換 */}
-        <div className="flex gap-0 border-b border-sf-line mb-8">
+        <div className="member-tabs flex gap-0 border-b border-sf-line mb-8" aria-label="會員中心選單">
           {[
             { key: "orders", label: "我的訂單" },
             { key: "coupons", label: "我的優惠券" },
@@ -340,6 +341,8 @@ export default function MemberCenter() {
           ].map((tab) => (
             <button
               key={tab.key}
+              type="button"
+              aria-pressed={activeTab === tab.key}
               onClick={() => setActiveTab(tab.key as typeof activeTab)}
               className={`px-4 sm:px-6 py-3 text-sm font-body tracking-[0.05em] border-b-2 transition-colors ${
                 activeTab === tab.key
@@ -377,14 +380,18 @@ export default function MemberCenter() {
                 {orders.map((order) => (
                   <div
                     key={order.id}
-                    className="bg-white border border-sf-line overflow-hidden"
+                    className="member-order bg-white border border-sf-line overflow-hidden"
                   >
                     {/* 訂單標頭 */}
-                    <div
-                      className="flex items-center justify-between px-5 py-4 cursor-pointer hover:bg-sf-selected transition-colors"
+                    <button
+                      type="button"
+                      className="member-order-toggle flex items-center justify-between px-5 py-4 cursor-pointer hover:bg-sf-selected transition-colors"
+                      aria-expanded={expandedOrder === order.id}
+                      aria-controls={`member-order-${order.id}`}
+                      aria-label={`查看訂單 ${order.merchantTradeNo}`}
                       onClick={() => setExpandedOrder(expandedOrder === order.id ? null : order.id)}
                     >
-                      <div className="flex items-center gap-4">
+                      <div className="member-order-meta flex items-center gap-4">
                         <div>
                           <p className="text-xs text-sf-muted font-body">
                             {new Date(order.createdAt).toLocaleDateString("zh-TW")}
@@ -395,19 +402,17 @@ export default function MemberCenter() {
                         </div>
                         <StatusBadge status={order.orderStatus} />
                       </div>
-                      <div className="flex items-center gap-4">
+                      <div className="member-order-amount flex items-center gap-4">
                         <p className="text-sm font-medium text-sf-ink font-body">
                           NT$ {order.totalAmount.toLocaleString()}
                         </p>
-                        <span className="text-sf-muted text-xs">
-                          {expandedOrder === order.id ? "▲" : "▼"}
-                        </span>
+                        <ChevronDown size={15} strokeWidth={1.2} className={expandedOrder === order.id ? "rotate-180" : ""} aria-hidden="true" />
                       </div>
-                    </div>
+                    </button>
 
                     {/* 展開的訂單詳情 */}
                     {expandedOrder === order.id && (
-                      <div className="border-t border-sf-line px-5 py-4 bg-sf-cream">
+                      <div id={`member-order-${order.id}`} className="member-order-detail border-t border-sf-line px-5 py-4 bg-sf-cream">
                         {/* 商品明細 + 每個品項的評價入口 */}
                         <OrderItemReviews order={order} />
 
@@ -463,7 +468,7 @@ export default function MemberCenter() {
         <Dialog open={paymentConfirmation !== null} onOpenChange={open => {
           if (!open && resumingOrderId === null) setPaymentConfirmation(null);
         }}>
-          <DialogContent className="border-sf-line bg-sf-cream text-sf-ink">
+          <DialogContent className="storefront-dialog border-sf-line bg-sf-cream text-sf-ink">
             <DialogHeader>
               <DialogTitle>要重新付款嗎？</DialogTitle>
               <DialogDescription asChild>
@@ -490,11 +495,12 @@ export default function MemberCenter() {
           </DialogContent>
         </Dialog>
 
-        {activeTab === "coupons" && <MemberCouponList />}
+        {activeTab === "coupons" && <div className="member-coupons"><MemberCouponList /></div>}
 
         {/* 帳號設定 */}
         {activeTab === "profile" && (
-          <div className="rounded-lg bg-white border border-sf-line p-6 sm:p-8 max-w-md">
+          <div className="member-profile">
+            <div className="member-profile-main">
             <h2
               className="text-base font-light tracking-[0.08em] text-sf-ink mb-6"
               style={{ fontFamily: "'Noto Serif TC', serif" }}
@@ -543,6 +549,7 @@ export default function MemberCenter() {
                 ) : (
                   <>
                     <BirthdayFields
+                      className="member-birthday-fields"
                       value={birthdayDraft}
                       onChange={setBirthdayDraft}
                       disabled={updateProfileMutation.isPending}
@@ -581,7 +588,8 @@ export default function MemberCenter() {
               </button>
             </div>
 
-            <div className="mt-8 pt-6 border-t border-sf-line">
+            </div>
+            <div className="member-profile-line">
               <p className="text-xs tracking-[0.08em] text-sf-text mb-2 font-body">LINE 帳號</p>
               {user.openId?.startsWith("line:") ? (
                 <p className="text-sm font-body text-sf-text">已綁定 LINE</p>
@@ -590,7 +598,7 @@ export default function MemberCenter() {
                   <p className="text-sm font-body text-sf-muted">尚未綁定</p>
                   <a
                     href={lineLinkUrl("/member?tab=profile")}
-                    className="rounded-full text-xs font-body bg-[#06C755] text-white px-4 py-2 hover:opacity-90"
+                    className="member-line-link text-xs font-body border border-sf-line-strong text-sf-accent px-4 py-2 hover:bg-sf-selected transition-colors"
                   >
                     綁定 LINE
                   </a>

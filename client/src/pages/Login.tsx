@@ -45,7 +45,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
+    <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="auth-brand mb-10 flex justify-center">
@@ -54,7 +54,8 @@ export default function Login() {
           </Link>
         </div>
 
-        <div className="rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+        <div className="auth-card rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+          <p className="auth-kicker">WELCOME BACK</p>
           <h1
             className="text-xl font-light tracking-[0.08em] text-sf-ink mb-1"
             style={{ fontFamily: "\'Noto Serif TC\', serif" }}
@@ -73,11 +74,12 @@ export default function Login() {
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email */}
             <div>
-              <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+              <label htmlFor="auth-email" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                 EMAIL
               </label>
               <input
                 type="email"
+                id="auth-email" autoComplete="email" aria-invalid={Boolean(errors.email)}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 placeholder="your@email.com"
@@ -92,11 +94,12 @@ export default function Login() {
 
             {/* 密碼 */}
             <div>
-              <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+              <label htmlFor="auth-password" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                 密碼
               </label>
               <input
                 type="password"
+                id="auth-password" autoComplete="current-password" aria-invalid={Boolean(errors.password)}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 placeholder="請輸入密碼"
@@ -127,7 +130,7 @@ export default function Login() {
               {loginMutation.isPending ? "登入中..." : "登入"}
             </button>
 
-            <p className="text-center text-[10px] text-sf-muted font-body pt-1">或</p>
+            <p className="auth-divider text-center text-[10px] text-sf-muted font-body pt-1">或</p>
             <button
               type="button"
               onClick={() => {
@@ -135,7 +138,7 @@ export default function Login() {
                 const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : "";
                 window.location.href = `${window.location.origin}/api/trpc/line-oauth-start${query}`;
               }}
-              className="w-full flex items-center justify-center gap-2 rounded-full py-3 text-sm font-body border border-[#06C755] text-[#06C755] hover:bg-[#06C755]/10 transition-colors"
+              className="auth-line-button w-full flex items-center justify-center gap-2 py-3 text-sm font-body border border-sf-line-strong text-sf-accent hover:bg-sf-selected transition-colors"
             >
               使用 LINE 登入
             </button>

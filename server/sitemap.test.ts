@@ -33,7 +33,7 @@ describe("sitemap", () => {
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     expect(xml).toContain("<loc>https://goodaytarot.com/knowledge</loc>");
     expect(xml).toContain("<loc>https://goodaytarot.com/journal</loc>");
-    expect(xml).toContain("<loc>https://goodaytarot.com/journal/choose-your-first-crystal</loc>");
+    expect(xml).toContain("<loc>https://goodaytarot.com/journal/wealth-crystals-guide</loc>");
     expect(xml).toContain("/products/%E5%95%86%E5%93%81%261</loc>");
     expect(xml).toContain("/products/custom-deposit-product</loc>");
     expect(xml).not.toMatch(/d001-moon-secret|test-product|test-credit-5|\.com\/(admin|member|checkout|order|balance)/);

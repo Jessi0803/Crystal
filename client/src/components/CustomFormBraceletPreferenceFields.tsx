@@ -276,9 +276,10 @@ export default function CustomFormBraceletPreferenceFields<
                   key={opt.id}
                   type="button"
                   onClick={() => update({ metalPreference: opt.id })}
+                  aria-pressed={v.metalPreference === opt.id}
                   className={`border rounded-md overflow-hidden text-left transition-colors ${
                     v.metalPreference === opt.id
-                      ? "border-sf-accent"
+                      ? "border-sf-accent bg-sf-selected text-sf-ink"
                       : "border-sf-line-strong hover:border-sf-accent/50"
                   }`}
                 >
@@ -290,7 +291,7 @@ export default function CustomFormBraceletPreferenceFields<
                   <p
                     className={`text-sm font-body text-center py-2.5 ${
                       v.metalPreference === opt.id
-                        ? "bg-sf-cream font-semibold"
+                        ? "font-medium"
                         : "text-sf-text"
                     }`}
                   >
@@ -302,6 +303,7 @@ export default function CustomFormBraceletPreferenceFields<
             <button
               type="button"
               onClick={() => update({ metalPreference: "either" })}
+              aria-pressed={v.metalPreference === "either"}
               className={`w-full px-4 py-3 text-sm font-body border transition-colors rounded-md ${
                 v.metalPreference === "either"
                   ? "border-sf-accent bg-sf-selected text-sf-ink font-medium"
@@ -414,9 +416,10 @@ export default function CustomFormBraceletPreferenceFields<
                   key={opt.id}
                   type="button"
                   onClick={() => update({ claspType: opt.id })}
+                  aria-pressed={v.claspType === opt.id}
                   className={`border rounded-md overflow-hidden text-center transition-colors ${
                     v.claspType === opt.id
-                      ? "border-sf-accent"
+                      ? "border-sf-accent bg-sf-selected text-sf-ink"
                       : "border-sf-line-strong hover:border-sf-accent/50"
                   }`}
                 >
@@ -428,7 +431,7 @@ export default function CustomFormBraceletPreferenceFields<
                     />
                   </div>
                   <p
-                    className={`text-xs font-body py-2 ${v.claspType === opt.id ? "bg-sf-cream font-semibold" : "text-sf-text"}`}
+                    className={`text-xs font-body py-2 ${v.claspType === opt.id ? "font-medium" : "text-sf-text"}`}
                   >
                     {opt.label}
                     <br />

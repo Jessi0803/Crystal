@@ -19,7 +19,7 @@ export default function CheckoutStart() {
   // 載入中 / 已登入（等待轉址）：只顯示 spinner，避免閃一下選擇頁
   if (isLoading || sessionUser) {
     return (
-      <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
+      <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
         <div className="w-8 h-8 border-2 border-sf-line-strong border-t-sf-line-strong rounded-full animate-spin" />
       </div>
     );
@@ -29,7 +29,7 @@ export default function CheckoutStart() {
   const registerHref = `/register?returnTo=${encodeURIComponent(CHECKOUT_PATH)}`;
 
   return (
-    <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
+    <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="auth-brand mb-10 flex justify-center">
@@ -38,7 +38,8 @@ export default function CheckoutStart() {
           </Link>
         </div>
 
-        <div className="bg-white border border-sf-line p-8 sm:p-10">
+        <div className="auth-card bg-white border border-sf-line p-8 sm:p-10">
+          <p className="auth-kicker">YOUR SELECTION</p>
           <h1
             className="text-xl font-medium text-sf-ink mb-1"
             style={{ fontFamily: "'Noto Sans TC', sans-serif" }}

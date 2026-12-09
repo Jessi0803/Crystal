@@ -1,3 +1,4 @@
+import { isReviewDemo } from "@/review/config";
 import { useEffect } from "react";
 import { SITE_ORIGIN } from "@shared/journal";
 
@@ -53,7 +54,7 @@ export default function PageMeta({
     });
     set('meta[name="robots"]', "meta", {
       name: "robots",
-      content: noindex ? "noindex,follow" : "index,follow",
+      content: isReviewDemo ? "noindex,nofollow" : noindex ? "noindex,follow" : "index,follow",
     });
     set('link[rel="canonical"]', "link", { rel: "canonical", href: url });
     Object.entries({

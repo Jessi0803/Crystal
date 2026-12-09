@@ -1,3 +1,4 @@
+import { isReviewDemo } from "@/review/config";
 import { usesPromotionFlow, promotionProductSubtotal } from "@shared/promotions";
 import OrderPromotionSummary from "@/components/OrderPromotionSummary";
 import { balancePromotionTotal } from "@shared/promotions";
@@ -39,7 +40,7 @@ import {
   OVERSEAS_SHIPPING_FEES,
   type CheckoutFeeItem,
 } from "@shared/checkoutFees";
-import { STORE_BANK_INFO } from "@shared/bankAccount";
+import { STORE_BANK_INFO } from "@/lib/storeBankInfo";
 
 type PaymentMethod = "credit" | "atm";
 type ShippingMethod = "cvs_711" | "home";
@@ -328,7 +329,7 @@ export default function BalancePayment() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center">
+      <div className="transaction-empty min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-sf-accent border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-sm font-body text-sf-muted">
@@ -341,7 +342,7 @@ export default function BalancePayment() {
 
   if (!data) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
+      <div className="transaction-empty min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
         <XCircle className="w-12 h-12 text-red-400 mb-4" />
         <p
           className="text-xl mb-2"
@@ -493,6 +494,10 @@ export default function BalancePayment() {
   // 同分頁整頁跳轉去綠界選店（取代彈出視窗），桌機/手機/LINE 內建瀏覽器都能用。
   // 跳轉前暫存表單，選完門市由 cvs-map-reply 302 導回本頁（?to= 帶本頁路徑）後還原。
   const handleSelectCvsStore = () => {
+    if (isReviewDemo) {
+      toast.info("示範模式不開啟實際超商選店服務");
+      return;
+    }
     try {
       sessionStorage.setItem(
         BALANCE_FORM_KEY,
@@ -551,11 +556,11 @@ export default function BalancePayment() {
   };
 
   return (
-    <div className="min-h-screen bg-sf-cream">
-      <div className="max-w-2xl mx-auto px-4 sm:px-8 py-12">
-        <div className="bg-white border border-sf-line p-8 sm:p-10">
+    <div className="transaction-page balance-payment-page min-h-screen bg-sf-cream">
+      <div className="transaction-content max-w-2xl mx-auto px-4 sm:px-8 py-12">
+        <div className="balance-sheet bg-white border border-sf-line p-8 sm:p-10">
           {/* Header */}
-          <div className="text-center mb-8">
+          <div className="transaction-status text-center mb-8">
             {isPaid ? (
               <CheckCircle className="w-14 h-14 text-green-500 mx-auto mb-4" />
             ) : isTransferPending ? (
@@ -566,7 +571,7 @@ export default function BalancePayment() {
               <CreditCard className="w-14 h-14 text-rose-500 mx-auto mb-4" />
             )}
             <p className="text-xs tracking-[0.16em] text-sf-muted font-body mb-2">
-              客製化尾款
+              CUSTOM ORDER / 客製化尾款
             </p>
             <h1
               className="text-2xl text-sf-ink"
@@ -590,19 +595,19 @@ export default function BalancePayment() {
               {isPaid
                 ? data.totalAmount === 0
                   ? "已完成配送資料確認，訂單將進入出貨流程。"
-                  : "感謝您的付款，訂單已轉為已付款並會進入出貨流程。"
+                  : "尾款已收妥，我們將依訂單資訊安排後續出貨。"
                 : isTransferPending
                   ? "設計師確認收款後將更新訂單狀態，請耐心等候。"
                   : isCancelled
                     ? "此連結已取消，如仍需付款請聯繫客服。"
                     : latestCreditFailed
                       ? "您的尾款尚未扣款，可使用原連結重新嘗試信用卡，或改用 ATM 轉帳。"
-                      : "這是設計師為您的客製化訂單產生的尾款付款連結。"}
+                      : "確認設計與金額後，請選擇配送及付款方式。"}
             </p>
           </div>
 
           {/* 訂單摘要 */}
-          <div className="space-y-3 border border-sf-line bg-sf-cream p-5 mb-6">
+          <div className="balance-summary space-y-3 border border-sf-line bg-sf-cream p-5 mb-6">
             <div className="flex justify-between gap-4 text-sm font-body">
               <span className="text-sf-muted">原始訂單編號</span>
               <span className="text-sf-ink font-mono">
@@ -671,7 +676,7 @@ export default function BalancePayment() {
                   <span className="text-sf-ink font-medium">
                     應付總額
                   </span>
-                  <span className="text-sf-ink font-semibold">
+                  <span className="transaction-total text-sf-ink font-semibold">
                     NT$ {payableAmount.toLocaleString()}
                   </span>
                 </div>
@@ -1148,7 +1153,7 @@ export default function BalancePayment() {
             <div className="border border-blue-200 bg-blue-50 p-5">
               <div className="flex items-start gap-3">
                 <Banknote className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-                <div className="w-full">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-body font-medium text-blue-800 mb-3">
                     轉帳資訊
                   </p>

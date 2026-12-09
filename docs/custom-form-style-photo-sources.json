@@ -1,0 +1,32 @@
+{
+  "license": "https://www.pexels.com/license/",
+  "retrieved": "2026-12-08",
+  "usage": "設計風格選項的抽象材質小圖，提供氛圍方向，不代表固定色彩或成品。",
+  "assets": [
+    {
+      "style": "understated",
+      "asset": "client/public/images/form-styles/understated-7232409.jpg",
+      "source": "https://www.pexels.com/photo/7232409/"
+    },
+    {
+      "style": "gentle",
+      "asset": "client/public/images/form-styles/gentle-16085366.jpg",
+      "source": "https://www.pexels.com/photo/16085366/"
+    },
+    {
+      "style": "bold",
+      "asset": "client/public/images/form-styles/bold-7676886.jpg",
+      "source": "https://www.pexels.com/photo/7676886/"
+    },
+    {
+      "style": "clear",
+      "asset": "client/public/images/form-styles/clear-3054292.jpg",
+      "source": "https://www.pexels.com/photo/3054292/"
+    },
+    {
+      "style": "ornate",
+      "asset": "client/public/images/form-styles/ornate-36299798.jpg",
+      "source": "https://www.pexels.com/photo/36299798/"
+    }
+  ]
+}

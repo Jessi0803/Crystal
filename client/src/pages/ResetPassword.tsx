@@ -40,11 +40,13 @@ export default function ResetPassword() {
 
   if (!token) {
     return (
-      <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4">
-        <div className="text-center">
-          <p className="text-sm text-sf-muted font-body mb-4">無效的重設連結</p>
+      <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4">
+        <div className="auth-card auth-invalid text-center">
+          <p className="auth-kicker">RESET PASSWORD</p>
+          <h1>重設連結無效</h1>
+          <p className="text-sm text-sf-muted font-body mb-6">請重新申請密碼重設連結，再從信件開啟。</p>
           <Link href="/forgot-password">
-            <button className="text-sm text-sf-accent underline font-body">重新申請</button>
+            <button className="btn-primary">重新申請</button>
           </Link>
         </div>
       </div>
@@ -52,7 +54,7 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
+    <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="auth-brand mb-10 flex justify-center">
@@ -61,7 +63,8 @@ export default function ResetPassword() {
           </Link>
         </div>
 
-        <div className="rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+        <div className="auth-card rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+          <p className="auth-kicker">RESET PASSWORD</p>
           {done ? (
             <div className="text-center py-4">
               <IconBadge icon={CircleCheck} tone="success" />
@@ -94,12 +97,13 @@ export default function ResetPassword() {
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div>
-                  <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+                  <label htmlFor="auth-password" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                     新密碼
                   </label>
                   <input
                     type="password"
-                    value={form.password}
+                    id="auth-password" autoComplete="new-password" aria-invalid={Boolean(errors.password)}
+                value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                     placeholder="至少 8 個字元"
                     className={`w-full border px-4 py-3 text-sm font-body outline-none transition-colors focus:border-sf-accent ${
@@ -112,12 +116,13 @@ export default function ResetPassword() {
                 </div>
 
                 <div>
-                  <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+                  <label htmlFor="auth-confirmPassword" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                     確認新密碼
                   </label>
                   <input
                     type="password"
-                    value={form.confirmPassword}
+                    id="auth-confirmPassword" autoComplete="new-password" aria-invalid={Boolean(errors.confirmPassword)}
+                value={form.confirmPassword}
                     onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
                     placeholder="再次輸入新密碼"
                     className={`w-full border px-4 py-3 text-sm font-body outline-none transition-colors focus:border-sf-accent ${

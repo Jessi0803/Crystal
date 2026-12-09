@@ -100,7 +100,7 @@ function LineWelcomeModal() {
       onClick={() => setShow(false)}
     >
       <div
-        className="bg-white rounded-2xl p-8 max-w-sm w-full shadow-2xl text-center"
+        className="storefront-welcome bg-white rounded-2xl p-8 max-w-sm w-full shadow-2xl text-center"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-14 h-14 rounded-full mx-auto mb-4 flex items-center justify-center"
@@ -189,6 +189,11 @@ function Router() {
 function App() {
   const [location] = useLocation();
   const isAdminPage = location.startsWith("/admin");
+  const isUtilityPage = [
+    "/login", "/register", "/forgot-password", "/reset-password", "/verify-email",
+    "/member", "/checkout", "/quiz", "/knowledge", "/contact", "/shopping-guide",
+    "/terms", "/privacy", "/404", "/order", "/balance",
+  ].some(path => location === path || location.startsWith(`${path}/`));
 
   // 前台套用 LAFLEUR 自然中性色系；掛在 <html> 上，彈窗、抽屜等 portal 內容也吃得到，後台不受影響
   useEffect(() => {
@@ -208,7 +213,7 @@ function App() {
             ) : (
               <div className="flex flex-col min-h-screen">
                 <Navbar />
-                <main className="flex-1">
+                <main className={`flex-1${isUtilityPage ? " storefront-utility" : ""}`}>
                   <Router />
                 </main>
                 <Footer />

@@ -16,27 +16,31 @@ export default function JournalArticle() {
   const index = journalArticles.indexOf(article);
   const previous = journalArticles[index - 1];
   const next = journalArticles[index + 1];
+  const readingMinutes = Math.max(1, Math.ceil(article.sections.reduce((count, section) => count + section.heading.length + section.paragraphs.join("").length + (section.points?.reduce((n, point) => n + point.title.length + point.body.length, 0) ?? 0), 0) / 400));
   return (
-    <div className="editorial-page">
+    <div className="editorial-page journal-article-page">
       <article>
+        <div className="journal-article-opening">
         <header className="journal-article-head editorial-section">
           <nav aria-label="麵包屑">
             <Link href="/">首頁</Link>
             <span> / </span>
             <Link href="/journal">水晶專欄</Link>
-            <span> / {article.category}</span>
+            <span aria-current="page"> / {article.category}</span>
           </nav>
           <p className="editorial-kicker">{article.category}</p>
           <h1>{article.title}</h1>
           <p>{article.excerpt}</p>
-          <small>椛 · LaFleur 編輯室</small>
+          <div className="journal-article-meta"><small>椛 · LaFleur 編輯室</small><small>約 {readingMinutes} 分鐘閱讀</small></div>
         </header>
-        <div className="editorial-section journal-cover">
+        <figure className="editorial-section journal-cover">
           <img
             src={article.image}
             alt={article.imageAlt}
             fetchPriority="high"
           />
+          <figcaption>LAFLEUR / JOURNAL {String(index + 1).padStart(2, "0")}</figcaption>
+        </figure>
         </div>
         <div className="journal-reading-layout">
           <aside className="journal-toc">
@@ -52,21 +56,28 @@ export default function JournalArticle() {
           <div className="journal-body">
             {article.sections.map((section, i) => (
               <section id={`section-${i + 1}`} key={section.heading}>
+                <p className="journal-section-number" aria-hidden="true">{String(i + 1).padStart(2, "0")}</p>
                 <h2>{section.heading}</h2>
                 {section.paragraphs.map(p => (
                   <p key={p}>{p}</p>
                 ))}
+                {section.points && <dl className="journal-facts">{section.points.map(point => <div key={point.title}><dt>{point.title}</dt><dd>{point.body}</dd></div>)}</dl>}
+                {section.figure && <figure className="journal-inline-figure"><img src={section.figure.src} alt={section.figure.alt} loading="lazy" /><figcaption>{section.figure.caption}</figcaption></figure>}
               </section>
             ))}
-            <aside className="journal-note">
-              <p>讓喜歡，成為日常的陪伴。</p>
-              <Link href="/products" className="editorial-text-link">
-                探索水晶飾品 →
-              </Link>
-              <Link href="/custom" className="editorial-text-link">
-                認識客製化 →
-              </Link>
-            </aside>
+            <p className="journal-editorial-note">{article.note}</p>
+            <section className="journal-product-selection" aria-labelledby="journal-selection-title">
+              <p className="editorial-kicker">FROM OUR COLLECTION</p>
+              <h2 id="journal-selection-title">把喜歡，戴進日常</h2>
+              <div className="journal-product-grid">
+                {article.recommendations.map(product => <Link href={`/products/${product.id}`} key={product.id} className="journal-product-link">
+                  <img src={product.image} alt={product.name} loading="lazy" />
+                  <h3>{product.name}</h3><p>{product.detail}</p><span className="editorial-text-link">看看這件作品 ↗</span>
+                </Link>)}
+              </div>
+            </section>
+            {article.consultation && <aside className="journal-note"><p>{article.consultation.text}</p><Link href={article.consultation.href} className="editorial-text-link">{article.consultation.label} →</Link></aside>}
+            <details className="journal-sources"><summary>延伸資料與知識來源</summary><ul>{article.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.title} ↗</a></li>)}</ul></details>
           </div>
         </div>
       </article>
@@ -91,9 +102,9 @@ export default function JournalArticle() {
           )}
         </div>
       </nav>
-      <section className="editorial-section">
+      <section className="editorial-section journal-related" aria-labelledby="journal-related-title">
         <div className="editorial-section-head">
-          <h2>延伸閱讀</h2>
+          <h2 id="journal-related-title">延伸閱讀</h2>
           <Link href="/journal" className="editorial-text-link">
             全部文章 →
           </Link>

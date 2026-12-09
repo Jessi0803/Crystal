@@ -6,7 +6,7 @@ const routes = [
   ["/custom", /客製|專屬能量|四大客製方案/],
   ["/knowledge", /水晶/],
   ["/journal", /水晶專欄/],
-  ["/journal/choose-your-first-crystal", /第一條水晶手鍊/],
+  ["/journal/wealth-crystals-guide", /常見招財水晶/],
   ["/shopping-guide", /購物|配送|付款/],
   ["/contact", /LINE|Instagram|聯絡/],
   ["/about", /品牌|Crystal|椛/],

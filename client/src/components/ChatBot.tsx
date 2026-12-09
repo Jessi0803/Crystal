@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { X, Send, Loader2 } from "lucide-react";
 import { Link } from "wouter";
+import { useCart } from "@/contexts/CartContext";
 
 interface Message {
   role: "user" | "assistant";
@@ -102,6 +103,7 @@ function CrystalChatIcon({ className }: { className?: string }) {
 }
 
 export default function ChatBot() {
+  const { isOpen: isCartOpen } = useCart();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
@@ -237,6 +239,8 @@ export default function ChatBot() {
   const handleQuickQuestion = (q: string) => {
     sendMessage(q);
   };
+
+  if (isCartOpen) return null;
 
   return (
     <>

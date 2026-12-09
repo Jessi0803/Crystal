@@ -9,10 +9,10 @@ export default function CrystalWorkshop() {
   const params = new URLSearchParams(useSearch());
   const experience = params.get("tab") === "experience";
   return (
-    <div className="editorial-page workshop-editorial">
+    <div className={`editorial-page workshop-editorial workshop-refined ${experience ? "workshop-experience" : "workshop-entrepreneur"}`}>
       <header className="editorial-section workshop-head">
         <p className="editorial-kicker">LAFLEUR / WORKSHOP & COURSE</p>
-        <h1>水晶課程</h1>
+        <h1>{experience ? "生命靈數體驗課" : "水晶創業全能班"}</h1>
         <p>
           一段留給自己的手作時光，或是一份事業的開始。
           <br />
@@ -124,15 +124,15 @@ export default function CrystalWorkshop() {
       ) : (
         <>
           <section className="editorial-section workshop-intro">
-            <img
-              src="/images/workshop-products.jpg"
-              alt="創業班手鍊、項鍊與吊飾作品"
-            />
+            <figure className="workshop-course-photo">
+              <img src="/images/workshop-products.jpg" alt="創業班手鍊、項鍊與吊飾作品" fetchPriority="high" />
+              <figcaption>OUR CREATIONS / 手鍊・項鍊・吊飾</figcaption>
+            </figure>
             <div>
               <p className="editorial-kicker">
                 ENTREPRENEUR COURSE
               </p>
-              <h2>水晶創業全能班</h2>
+              <h2>把喜歡的事，<br />練習成自己的事業</h2>
               <p>
                 不只是學會串手鍊，更是練習選材、設計、表達與經營。從你的目標出發，把起步時的疑問，一個一個整理清楚。
               </p>
@@ -147,7 +147,11 @@ export default function CrystalWorkshop() {
               </a>
             </div>
           </section>
-          <section className="editorial-section workshop-modules">
+          <div className="editorial-section workshop-at-a-glance">
+            <dl><div><dt>COURSE DURATION</dt><dd>約 <span>6</span> 小時</dd></div><div><dt>TAKE HOME</dt><dd><span>3</span> 件作品</dd></div><div><dt>HANDS-ON PRACTICE</dt><dd><span>6</span> 種製作方法</dd></div></dl>
+            <nav aria-label="創業班章節"><a href="#course-content">課程內容 ↓</a><a href="#course-schedule">上課安排 ↓</a><a href="#enrollment">費用與諮詢 ↓</a></nav>
+          </div>
+          <section id="course-content" className="editorial-section workshop-modules">
             <div className="editorial-section-head">
               <div>
                 <p className="editorial-kicker">
@@ -156,21 +160,18 @@ export default function CrystalWorkshop() {
                 <h2>四項核心課程</h2>
               </div>
             </div>
-            {entrepreneurModules.map((m, i) => (
-              <article key={m.title}>
-                <div>
-                  <p className="editorial-kicker">CHAPTER 0{i + 1}</p>
-                  <h3>{m.title}</h3>
-                  {m.paragraphs.map(p => (
-                    <p key={p}>{p}</p>
-                  ))}
-                </div>
-                <img src={m.image} alt={m.alt} loading="lazy" />
-              </article>
-            ))}
+            <div className="workshop-module-grid">
+              {entrepreneurModules.map((m, i) => (
+                <article key={m.title} className={`workshop-module workshop-module-${i + 1}`}>
+                  <div className="workshop-module-heading"><p className="editorial-kicker">CHAPTER / 0{i + 1}</p><h3>{m.title}</h3></div>
+                  <figure><img src={m.image} alt={m.alt} loading="lazy" /></figure>
+                  <div className="workshop-module-copy">{m.paragraphs.map(p => <p key={p}>{p}</p>)}</div>
+                </article>
+              ))}
+            </div>
           </section>
-          <section className="editorial-section workshop-flow">
-            <p className="editorial-kicker">SYLLABUS</p>
+          <section id="course-schedule" className="editorial-section workshop-flow workshop-syllabus">
+            <p className="editorial-kicker">A DAY OF LEARNING</p>
             <h2>課程安排</h2>
             <p>
               課程共約 6
@@ -210,9 +211,10 @@ export default function CrystalWorkshop() {
         </>
       )}
       <section className="workshop-enrollment" id="enrollment">
-        <div>
-          <p className="editorial-kicker">ENROLLMENT</p>
-          <h2>課程費用與報名</h2>
+        <div className="workshop-enrollment-layout">
+          <div className="workshop-enrollment-intro"><p className="editorial-kicker">YOUR NEXT CHAPTER</p><h2>留一段時間，<br />開始你的下一步</h2><p>透過官方 LINE，和我們聊聊你的學習目標，<br />一起確認適合的日期與課程安排。</p></div>
+          <div className="workshop-enrollment-details">
+          <p className="editorial-kicker">課程費用與報名</p>
           <p className="workshop-price">
             {experience ? "NT$ 2,500" : "早鳥 NT$ 12,888"}{" "}
             <small>/ {experience ? "含所有材料費" : "共約 6 小時"}</small>
@@ -231,6 +233,7 @@ export default function CrystalWorkshop() {
           >
             聯繫 LINE 諮詢課程 ↗
           </a>
+          </div>
         </div>
       </section>
     </div>

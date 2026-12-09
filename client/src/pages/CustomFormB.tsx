@@ -1,3 +1,4 @@
+import CustomFormHeader from "@/components/CustomFormHeader";
 // 椛 · LaFleur — 塔羅 × 水晶飾品報名表單
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, ExternalLink } from "lucide-react";
@@ -638,25 +639,7 @@ export default function CustomFormB() {
 
   return (
     <div className="custom-form-page min-h-screen bg-sf-cream page-enter">
-      {/* Header */}
-      <div className="border-b border-sf-line bg-white">
-        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-4">
-          <Link href="/custom">
-            <button className="flex items-center gap-1.5 text-sm font-body text-sf-muted hover:text-sf-ink transition-colors">
-              <ArrowLeft className="w-4 h-4" />
-              返回
-            </button>
-          </Link>
-          <div>
-            <p className="text-[0.6rem] tracking-[0.2em] text-sf-muted uppercase">
-              塔羅 × 水晶{spec.label}
-            </p>
-            <p className="text-sm font-body font-medium text-sf-ink">
-              報名表單
-            </p>
-          </div>
-        </div>
-      </div>
+      <CustomFormHeader planLabel={`塔羅 × 水晶${spec.label}`} />
 
       <CustomFormAccessGate
         merchantTradeNo={formSubmission.merchantTradeNo}
@@ -667,7 +650,7 @@ export default function CustomFormB() {
         existingNote={formSubmission.existingNote}
         allowRewrite={formSubmission.allowRewrite}
       >
-        <div className="max-w-2xl mx-auto px-4 py-8">
+        <div className="custom-form-content max-w-2xl mx-auto px-4 py-8">
           <div className="space-y-5 mb-8">
             <CustomFormOrderingIntro
               itemLabel={spec.label}
@@ -675,7 +658,7 @@ export default function CustomFormB() {
               formStepDescription={spec.formStepDescription}
               showClaspRules={asksClasp}
             />
-            <section className="bg-white border border-sf-line rounded-md p-6 sm:p-8">
+            <section className="custom-form-question bg-white border border-sf-line rounded-md p-6 sm:p-8">
               <h2
                 className="text-xl font-medium text-sf-ink mb-3"
                 style={{ fontFamily: "'Noto Sans TC', sans-serif" }}
@@ -801,7 +784,7 @@ export default function CustomFormB() {
             </section>
 
             {canShowDetails && (
-              <section className="bg-white border border-sf-line rounded-md p-6 sm:p-8">
+              <section className="custom-form-question bg-white border border-sf-line rounded-md p-6 sm:p-8">
                 <h2
                   className="text-xl font-medium text-sf-ink mb-1"
                   style={{ fontFamily: "'Noto Sans TC', sans-serif" }}
@@ -819,7 +802,7 @@ export default function CustomFormB() {
               braceletSteps.map((item, index) => (
                 <section
                   key={item.title}
-                  className="bg-white border border-sf-line rounded-md p-6 sm:p-8"
+                  className="custom-form-question bg-white border border-sf-line rounded-md p-6 sm:p-8"
                 >
                   <p className="text-[0.6rem] tracking-[0.2em] text-sf-muted uppercase mb-2">
                     水晶{spec.label}偏好

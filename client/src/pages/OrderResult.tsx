@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { STORE_BANK_INFO } from "@shared/bankAccount";
+import { STORE_BANK_INFO } from "@/lib/storeBankInfo";
 import { canFillCustomForm, getCustomFormEntries } from "@/lib/customFormEntries";
 import {
   Dialog,
@@ -141,7 +141,9 @@ export default function OrderResult() {
       return {
         icon: <Banknote className="w-12 h-12 text-sf-accent" />,
         title: "等待轉帳確認",
-        desc: "我們已收到您的匯款末五碼，設計師確認收款後將為您處理出貨。",
+        desc: order.transferLastFive
+          ? "我們已收到您的匯款資訊，確認收款後將更新訂單狀態。"
+          : "請依照下方資訊完成匯款，確認收款後將更新訂單狀態。",
         color: "text-sf-accent",
         bg: "bg-sf-cream",
       };
@@ -153,7 +155,7 @@ export default function OrderResult() {
       return {
         icon: <CheckCircle className="w-12 h-12 text-rose-500" />,
         title: "訂金付款成功",
-        desc: "我們已收到您的訂金，接下來會由設計師建立尾款付款連結給您。",
+        desc: "訂金已收妥，請確認下方客製需求表單，後續由設計師與你聯繫。",
         color: "text-rose-600",
         bg: "bg-rose-50",
       };
@@ -162,7 +164,7 @@ export default function OrderResult() {
       return {
         icon: <Truck className="w-12 h-12 text-purple-500" />,
         title: "已出貨",
-        desc: "您的水晶寶貝已出發，請耐心等候。",
+        desc: "您的飾品已安排寄送，請留意配送與取件通知。",
         color: "text-purple-600",
         bg: "bg-purple-50",
       };
@@ -206,7 +208,7 @@ export default function OrderResult() {
     if (order.paymentStatus === "confirmed" || order.paymentStatus === "paid") {
       return {
         icon: <CheckCircle className="w-12 h-12 text-green-500" />,
-        title: "付款成功！",
+        title: "付款完成",
         desc: "感謝您的購買，我們將盡快為您處理出貨事宜。",
         color: "text-green-600",
         bg: "bg-green-50",
@@ -279,7 +281,7 @@ export default function OrderResult() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center">
+      <div className="transaction-empty min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-sf-accent border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-sm font-body text-sf-muted">
@@ -293,7 +295,7 @@ export default function OrderResult() {
   if (isError) {
     const requiresVerification = error?.data?.code === "UNAUTHORIZED";
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
+      <div className="transaction-empty min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
         {/* 需要驗證不是錯誤，用紅色叉叉會讓客人誤以為訂單不存在 */}
         {requiresVerification ? (
           <ShieldCheck className="w-12 h-12 text-sf-accent mb-4" />
@@ -353,7 +355,7 @@ export default function OrderResult() {
 
   if (!order) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
+      <div className="transaction-empty min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
         <XCircle className="w-12 h-12 text-red-400 mb-4" />
         <p
           className="text-xl mb-2"
@@ -374,27 +376,28 @@ export default function OrderResult() {
   const statusConfig = getStatusConfig()!;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="transaction-page order-result-page min-h-screen bg-white">
       {/* Header */}
-      <div className="border-b border-sf-line py-4 px-4 sm:px-8">
+      <div className="transaction-page-label border-b border-sf-line py-4 px-4 sm:px-8">
         <div className="max-w-2xl mx-auto">
           <span className="text-xs tracking-widest font-body text-sf-muted">
-            訂單確認
+            ORDER DETAILS / 訂單確認
           </span>
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 sm:px-8 py-12">
+      <div className="transaction-content max-w-2xl mx-auto px-4 sm:px-8 py-12">
         {capturePayPal.isPending && (
           <div className="mb-6 p-4 border border-amber-200 bg-amber-50 text-sm font-body text-amber-900 text-center">
             正在完成 PayPal 扣款，請勿關閉此頁面…
           </div>
         )}
         {/* Status Card */}
-        <div className={`${statusConfig.bg} p-8 text-center mb-8`}>
-          <div className="flex justify-center mb-4">{statusConfig.icon}</div>
+        <div className="transaction-status p-8 text-center mb-8">
+          <div className="transaction-status-icon flex justify-center mb-4">{statusConfig.icon}</div>
+          <p className="editorial-kicker">YOUR ORDER / LAFLEUR</p>
           <h1
-            className={`text-2xl mb-2 ${statusConfig.color}`}
+            className="text-2xl mb-2 text-sf-ink"
             style={{ fontFamily: "'Noto Serif TC', serif", fontWeight: 300 }}
           >
             {statusConfig.title}
@@ -414,13 +417,13 @@ export default function OrderResult() {
           open={isCustomReminderOpen && shouldPromptForCustomForm}
           onOpenChange={handleCustomReminderOpenChange}
         >
-          <DialogContent className="max-w-2xl border border-sf-line bg-sf-cream p-0 shadow-2xl shadow-[rgb(75_52_44/0.12)]">
+              <DialogContent className="storefront-dialog max-w-2xl border border-sf-line bg-sf-cream p-0 shadow-2xl shadow-[rgb(75_52_44/0.12)]">
             <div className="border-b border-sf-line px-6 pb-5 pt-7 sm:px-8 sm:pt-8">
               <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-white text-sf-accent shadow-sm ring-1 ring-sf-line">
                 <Sparkles className="h-5 w-5" />
               </div>
               <DialogTitle className="text-2xl font-body font-medium leading-snug tracking-wide text-sf-ink">
-                接下來，告訴我們你的故事。
+                接下來，告訴我們你的故事
               </DialogTitle>
               <DialogDescription className="mt-3 text-sm font-body leading-relaxed text-sf-text">
                 大約需要 3–5 分鐘，我們會根據你提供的內容開始專屬設計。
@@ -462,7 +465,7 @@ export default function OrderResult() {
           客人填到一半離開會找不到路回來，所以這裡一定要有一個不會消失的入口。
         */}
         {showCustomFormSection && (
-          <div className="rounded-md border border-sf-line bg-white p-5 mb-6">
+          <div className="transaction-next-step rounded-md border border-sf-line bg-white p-5 mb-6">
             <div className="flex items-start gap-3">
               <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-sf-accent" strokeWidth={1.5} />
               <div className="w-full min-w-0">
@@ -516,7 +519,7 @@ export default function OrderResult() {
             <div className="rounded-md border border-sf-line bg-sf-cream p-5 mb-6">
               <div className="flex items-start gap-3">
                 <Banknote className="w-5 h-5 text-sf-accent shrink-0 mt-0.5" />
-                <div className="w-full">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-body font-medium text-sf-ink mb-3">
                     轉帳資訊
                   </p>
@@ -566,7 +569,8 @@ export default function OrderResult() {
           )}
 
         {/* Order Info */}
-        <div className="border border-sf-line p-6 mb-6">
+        <div className="transaction-details">
+        <div className="transaction-card border border-sf-line p-6 mb-6">
           <h2 className="text-xs tracking-[0.2em] font-body mb-4 pb-3 border-b border-sf-line">
             訂單資訊
           </h2>
@@ -615,7 +619,7 @@ export default function OrderResult() {
             ].map(row => (
               <div
                 key={row.label}
-                className="flex justify-between text-sm font-body"
+                className="transaction-info-row flex justify-between text-sm font-body"
               >
                 <span className="text-sf-muted">{row.label}</span>
                 <span className="text-sf-ink font-medium text-right max-w-[60%] break-all">
@@ -628,7 +632,7 @@ export default function OrderResult() {
 
         {/* 商品明細 */}
         {order.items && order.items.length > 0 && (
-          <div className="border border-sf-line p-6 mb-6">
+          <div className="transaction-card border border-sf-line p-6 mb-6">
             <h2 className="text-xs tracking-[0.2em] font-body mb-4 pb-3 border-b border-sf-line">
               商品明細
             </h2>
@@ -637,7 +641,7 @@ export default function OrderResult() {
               {order.items.map((item: any) => (
                 <div
                   key={item.id}
-                  className="flex justify-between items-center text-sm font-body"
+                  className="transaction-product-row flex justify-between items-center text-sm font-body"
                 >
                   <div className="flex items-center gap-3">
                     {item.productImage && (
@@ -670,8 +674,9 @@ export default function OrderResult() {
           </div>
         )}
 
+        </div>
         {/* Actions */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="transaction-actions flex flex-col sm:flex-row gap-3">
           <button
             className="btn-primary flex-1 flex items-center justify-center gap-2"
             onClick={() => setLocation("/products")}

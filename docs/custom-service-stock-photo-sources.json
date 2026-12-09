@@ -1,0 +1,21 @@
+{
+  "customHero": {
+    "asset": "client/public/images/editorial/custom-hero-material-pexels-8356248.jpg",
+    "title": "A Rock Near a Brown Textile",
+    "photographer": "Marina M",
+    "source": "https://www.pexels.com/photo/a-rock-near-a-brown-textile-8356248/",
+    "license": "https://www.pexels.com/license/",
+    "retrieved": "2026-12-08",
+    "usage": "客製專頁開場材質靜物情境。"
+  },
+  "customProcess": {
+    "asset": "client/public/images/editorial/custom-process-design-pexels-37401984.jpg",
+    "title": "Detailed Jewelry Design Sketches on Paper",
+    "photographer": "Seljan Salimova",
+    "source": "https://www.pexels.com/photo/detailed-jewelry-design-sketches-on-paper-37401984/",
+    "download": "https://images.pexels.com/photos/37401984/pexels-photo-37401984.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    "license": "https://www.pexels.com/license/",
+    "retrieved": "2026-12-08",
+    "usage": "客製流程情境配圖；非品牌實際設計稿。"
+  }
+}

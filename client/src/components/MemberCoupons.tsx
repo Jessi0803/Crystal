@@ -88,13 +88,14 @@ export function MemberCouponList() {
     <div>
       <LineFriendRewardCard />
 
-      <div className="flex gap-2 mb-4">
+      <div className="member-coupon-filters flex gap-2 mb-4">
         {FILTERS.map((item) => {
           const count = coupons.filter((coupon) => item.statuses.includes(coupon.displayStatus)).length;
           return (
             <button
               key={item.key}
               type="button"
+              aria-pressed={filter === item.key}
               onClick={() => setFilter(item.key)}
               className={`rounded-full text-xs font-body px-3.5 py-1.5 border transition-colors ${
                 filter === item.key
@@ -123,7 +124,7 @@ export function MemberCouponList() {
             return (
               <div
                 key={coupon.id}
-                className={`overflow-hidden rounded-lg bg-white border border-sf-line flex items-stretch ${muted ? "opacity-70" : ""}`}
+                className={`member-coupon-card overflow-hidden rounded-lg bg-white border border-sf-line flex items-stretch ${muted ? "opacity-70" : ""}`}
               >
                 <div className="w-24 shrink-0 flex flex-col items-center justify-center border-r border-dashed border-sf-line-strong bg-sf-cream px-2 py-4">
                   <span className="text-[0.65rem] font-body text-sf-muted">折</span>

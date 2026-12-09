@@ -1,3 +1,4 @@
+import { isReviewDemo } from "@/review/config";
 import { submitECPayPayment } from "@/lib/ecpayPayment";
 import PromotionNotice from "@/components/PromotionNotice";
 import { promotionDiscount } from "@shared/promotions";
@@ -43,7 +44,7 @@ import {
 import { calcCheckoutFees, OVERSEAS_SHIPPING_FEES } from "@shared/checkoutFees";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
 import { CUSTOM_SPECS } from "@shared/customSpecs";
-import { STORE_BANK_INFO } from "@shared/bankAccount";
+import { STORE_BANK_INFO } from "@/lib/storeBankInfo";
 import { getPurchaseOptionImage } from "@/lib/purchaseOptions";
 
 type PaymentMethod = "credit" | "atm";
@@ -587,6 +588,10 @@ export default function Checkout() {
   // 綠界超商選店：用「同分頁整頁跳轉」而非彈出視窗，桌機/手機/LINE 內建瀏覽器都能用。
   // 跳轉前先把表單暫存，回來時（cvs-map-reply 會 302 導回 /checkout?cvsStoreId=...）還原。
   const handleSelectCvsStore = () => {
+    if (isReviewDemo) {
+      toast.info("示範模式不開啟實際超商選店服務");
+      return;
+    }
     try {
       sessionStorage.setItem(
         CHECKOUT_FORM_KEY,
@@ -624,7 +629,7 @@ export default function Checkout() {
       (!/^\d{5}$/.test(form.transferLastFive.trim()) || !transferReceipt));
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="checkout-page min-h-screen bg-white">
       {/* Header */}
       <div className="border-b border-sf-line py-4 px-4 sm:px-8">
         <div className="max-w-5xl mx-auto flex items-center gap-3">
@@ -640,12 +645,13 @@ export default function Checkout() {
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-10">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-10">
+      <div className="checkout-content max-w-5xl mx-auto px-4 sm:px-8 py-10">
+        <header className="checkout-heading"><p>CHECKOUT / LAFLEUR</p><h1>完成你的選物</h1><p>確認配送與付款資訊，讓喜歡的飾品來到日常裡。</p></header>
+        <div className="checkout-layout grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-10">
           {/* Left: Form */}
           <form
             onSubmit={handleSubmit}
-            className="order-2 space-y-8 lg:order-1"
+            className="checkout-form order-2 space-y-8 lg:order-1"
           >
             {/* 配送地區 */}
             {!isCustomDepositCheckout && (
@@ -657,7 +663,8 @@ export default function Checkout() {
                   <button
                     type="button"
                     onClick={() => setRegion("domestic")}
-                    className={`flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
+                    aria-pressed={checkoutRegion === "domestic"}
+                    className={`checkout-choice flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
                       checkoutRegion === "domestic"
                         ? "border-sf-accent bg-sf-selected"
                         : "border-sf-line-strong hover:border-sf-accent/50"
@@ -687,7 +694,8 @@ export default function Checkout() {
                   <button
                     type="button"
                     onClick={() => setRegion("overseas")}
-                    className={`flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
+                    aria-pressed={checkoutRegion === "overseas"}
+                    className={`checkout-choice flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
                       checkoutRegion === "overseas"
                         ? "border-sf-accent bg-sf-selected"
                         : "border-sf-line-strong hover:border-sf-accent/50"
@@ -731,7 +739,7 @@ export default function Checkout() {
               </h2>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs tracking-widest font-body text-sf-text mb-1">
+                  <label htmlFor="checkout-buyerName" className="block text-xs tracking-widest font-body text-sf-text mb-1">
                     姓名（請填寫證件上的姓名） <span className="text-red-400">*</span>
                   </label>
                   <p className="text-xs font-body text-sf-muted mb-2 leading-relaxed">
@@ -740,6 +748,7 @@ export default function Checkout() {
                   <input
                     type="text"
                     placeholder="請輸入真實姓名"
+                    id="checkout-buyerName" autoComplete="name" aria-invalid={Boolean(errors.buyerName)}
                     value={form.buyerName}
                     onChange={e =>
                       setForm(f => ({ ...f, buyerName: e.target.value }))
@@ -753,12 +762,13 @@ export default function Checkout() {
                   )}
                 </div>
                 <div>
-                  <label className="block text-xs tracking-widest font-body text-sf-text mb-2">
+                  <label htmlFor="checkout-buyerEmail" className="block text-xs tracking-widest font-body text-sf-text mb-2">
                     Email <span className="text-red-400">*</span>
                   </label>
                   <input
                     type="email"
                     placeholder="訂單確認信將寄至此信箱"
+                    id="checkout-buyerEmail" autoComplete="email" aria-invalid={Boolean(errors.buyerEmail)}
                     value={form.buyerEmail}
                     onChange={e =>
                       setForm(f => ({ ...f, buyerEmail: e.target.value }))
@@ -772,7 +782,7 @@ export default function Checkout() {
                   )}
                 </div>
                 <div>
-                  <label className="block text-xs tracking-widest font-body text-sf-text mb-2">
+                  <label htmlFor="checkout-buyerPhone" className="block text-xs tracking-widest font-body text-sf-text mb-2">
                     {isCustomDepositCheckout || checkoutRegion === "domestic"
                       ? "手機號碼"
                       : "聯絡電話"}{" "}
@@ -785,6 +795,7 @@ export default function Checkout() {
                         ? "09xxxxxxxx"
                         : "含國碼或當地號碼"
                     }
+                    id="checkout-buyerPhone" autoComplete="tel" aria-invalid={Boolean(errors.buyerPhone)}
                     value={form.buyerPhone}
                     onChange={e =>
                       setForm(f => ({ ...f, buyerPhone: e.target.value }))
@@ -826,12 +837,13 @@ export default function Checkout() {
                     ].map(opt => (
                       <button
                         key={opt.key}
+                        aria-pressed={shippingMethod === opt.key}
                         type="button"
                         onClick={() => {
                           setShippingMethod(opt.key);
                           setCvsStore(null);
                         }}
-                        className={`flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
+                        className={`checkout-choice flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
                           shippingMethod === opt.key
                             ? "border-sf-accent bg-sf-selected"
                             : "border-sf-line-strong hover:border-sf-accent/50"
@@ -1259,7 +1271,8 @@ export default function Checkout() {
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("credit")}
-                    className={`flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
+                    aria-pressed={paymentMethod === "credit"}
+                    className={`checkout-choice flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
                       paymentMethod === "credit"
                         ? "border-sf-accent bg-sf-selected"
                         : "border-sf-line-strong hover:border-sf-accent/50"
@@ -1294,7 +1307,8 @@ export default function Checkout() {
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("atm")}
-                    className={`flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
+                    aria-pressed={paymentMethod === "atm"}
+                    className={`checkout-choice flex items-start gap-3 rounded-md p-4 border text-left transition-all ${
                       paymentMethod === "atm"
                         ? "border-sf-accent bg-sf-selected"
                         : "border-sf-line-strong hover:border-sf-accent/50"
@@ -1326,8 +1340,8 @@ export default function Checkout() {
                   </button>
                 </div>
                 {paymentMethod === "atm" && (
-                  <div className="mt-4 border border-blue-200 bg-blue-50 p-4">
-                    <div className="mb-5 border border-blue-200 bg-white p-4">
+                  <div className="checkout-transfer mt-4 border border-sf-line bg-sf-cream p-4">
+                    <div className="checkout-bank mb-5 border border-sf-line bg-white p-4">
                       <p className="text-xs tracking-[0.16em] font-body text-blue-800 mb-3">
                         轉帳資訊
                       </p>
@@ -1496,14 +1510,14 @@ export default function Checkout() {
           </form>
 
           {/* Right: Order Summary */}
-          <div className="order-1 h-fit lg:order-2 lg:sticky lg:top-8">
-            <div className="border border-sf-line p-6">
+          <div className="checkout-summary order-1 h-fit lg:order-2 lg:sticky lg:top-8">
+            <div className="checkout-summary-paper border border-sf-line p-6">
               <h2 className="text-sm tracking-[0.2em] font-body mb-5 pb-3 border-b border-sf-line">
                 訂單摘要
               </h2>
               <div className="space-y-4 mb-6">
                 {items.map(item => (
-                  <div key={item.id} className="flex gap-3">
+                  <div key={item.id} className="checkout-product flex gap-3">
                     <div className="w-16 h-16 bg-sf-cream shrink-0 overflow-hidden">
                       {item.product.image && (
                         <img
@@ -1517,7 +1531,7 @@ export default function Checkout() {
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-body text-sf-ink truncate">
+                      <p className="checkout-product-name text-sm font-body text-sf-ink">
                         {item.product.name}
                         {item.isPreorder && (
                           <span className="text-sf-muted">
@@ -1673,7 +1687,7 @@ export default function Checkout() {
                     )}
                   </div>
                 )}
-                <div className="flex justify-between text-base font-medium border-t border-sf-line pt-3 mt-3">
+                <div className="checkout-total flex justify-between text-base font-medium border-t border-sf-line pt-3 mt-3">
                   <span>{couponDiscount > 0 ? "應付金額" : "總計"}</span>
                   <span>NT$ {payableTotal.toLocaleString()}</span>
                 </div>

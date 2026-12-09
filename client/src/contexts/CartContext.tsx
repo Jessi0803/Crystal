@@ -1,3 +1,4 @@
+import { isReviewDemo } from "@/review/config";
 // Crystal Aura — 購物車狀態管理
 import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from "react";
 import type { CustomSpecCode } from "@shared/customSpecs";
@@ -6,7 +7,7 @@ import { Product } from "@/lib/data";
 // 購物車存進 sessionStorage：讓使用者在「同分頁跳轉去綠界選店」再回來時，
 // 購物車不會被清空（純記憶體 state 會在整頁導頁後消失）。sessionStorage 會
 // 在分頁關閉時自動清掉，不會像 localStorage 那樣長期殘留。
-const CART_STORAGE_KEY = "cart_items";
+const CART_STORAGE_KEY = isReviewDemo ? "review_cart_items" : "cart_items";
 
 function loadStoredCart(): CartItem[] {
   if (typeof window === "undefined") return [];

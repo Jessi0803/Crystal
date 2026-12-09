@@ -1,10 +1,9 @@
 // 日日好日 — Knowledge Page
 // Design: Vacanza-inspired minimal accordion layout
 import { useState } from "react";
-import { LineIcon } from "@/components/LineIcon";
 import { Link } from "wouter";
-import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
-import { crystalKnowledge, energyQuotes } from "@/lib/data";
+import { Plus, Minus, ArrowRight } from "lucide-react";
+import { crystalKnowledge } from "@/lib/data";
 
 const additionalKnowledge = [
   {
@@ -50,117 +49,62 @@ export default function Knowledge() {
     : allKnowledge.filter((k) => k.category === activeCategory);
 
   return (
-    <div className="min-h-screen bg-white page-enter">
+    <div className="knowledge-page page-enter">
+      <div className="knowledge-shell">
+        <header className="knowledge-hero">
+          <div className="knowledge-hero-copy">
+            <p className="knowledge-kicker">THE CRYSTAL NOTES / LAFLEUR</p>
+            <h1>認識水晶，<br />從日常開始</h1>
+            <p className="knowledge-hero-description">關於挑選、配戴與照顧。<br />慢慢了解，找到屬於你的相處方式。</p>
+            <a href="#crystal-notes" className="knowledge-text-link">翻閱水晶筆記 <ArrowRight size={17} strokeWidth={1.2} aria-hidden="true" /></a>
+          </div>
+          <figure className="knowledge-hero-photo">
+            <img src="/images/editorial/brand-light-v1.jpg" alt="自然光下的白水晶與亞麻布" />
+            <figcaption>01 / LIGHT & MATERIAL</figcaption>
+          </figure>
+          <span className="knowledge-margin-note" aria-hidden="true">A LITTLE CLOSER TO YOUR CRYSTAL</span>
+        </header>
 
-      {/* Page Header */}
-      <div className="border-b border-sf-line py-10 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-[1440px] mx-auto">
-          <p className="eyebrow mb-2">CRYSTAL KNOWLEDGE</p>
-          <h1 className="heading-lg">水晶知識小教室</h1>
-        </div>
-      </div>
-
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-
-          {/* Left: Accordion */}
-          <div className="lg:col-span-2">
-            {/* Category Filter */}
-            <div className="scrollbar-hide flex items-center gap-0 overflow-x-auto mb-8 border-b border-sf-line">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setActiveCategory(cat)}
-                  className={`shrink-0 px-4 py-2.5 text-[0.7rem] tracking-[0.1em] font-body border-b-2 transition-colors ${
-                    activeCategory === cat
-                      ? "border-sf-accent text-sf-ink"
-                      : "border-transparent text-sf-muted hover:text-sf-ink"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {/* Accordion */}
-            <div className="divide-y divide-sf-line">
-              {filtered.map((item) => (
-                <div key={item.id}>
-                  <button
-                    onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
-                    className="w-full flex items-center justify-between py-5 text-left group"
-                  >
-                    <div className="flex items-center gap-4">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sf-selected text-sf-accent">
-                        <LineIcon name={item.icon} />
-                      </span>
-                      <div>
-                        <span className="tag mb-1 inline-block">{item.category}</span>
-                        <h3 className="text-sm font-body font-medium text-sf-ink group-hover:text-sf-accent transition-colors">
-                          {item.title}
-                        </h3>
-                      </div>
-                    </div>
-                    {expandedId === item.id
-                      ? <ChevronUp className="w-4 h-4 text-sf-muted shrink-0 ml-4" />
-                      : <ChevronDown className="w-4 h-4 text-sf-muted shrink-0 ml-4" />
-                    }
+        <section id="crystal-notes" className="knowledge-notes" aria-labelledby="knowledge-notes-title">
+          <div className="knowledge-section-heading">
+            <div><p className="knowledge-kicker">A GUIDE TO THE EVERYDAY</p><h2 id="knowledge-notes-title">水晶知識庫</h2></div>
+            <p>選一個此刻想了解的細節</p>
+          </div>
+          <nav className="knowledge-filters" aria-label="水晶知識分類">
+            {categories.map(cat => (
+              <button key={cat} type="button" aria-pressed={activeCategory === cat}
+                onClick={() => { setActiveCategory(cat); setExpandedId(null); }}>{cat}</button>
+            ))}
+          </nav>
+          <div className="knowledge-note-grid">
+            {filtered.map(item => (
+              <article key={item.id} className="knowledge-note">
+                <p className="knowledge-note-category">{item.category}</p>
+                <h3>
+                  <button type="button" onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
+                    aria-expanded={expandedId === item.id} aria-controls={`crystal-note-${item.id}`}>
+                    <span>{item.title}</span>
+                    {expandedId === item.id ? <Minus size={17} strokeWidth={1.2} aria-hidden="true" /> : <Plus size={17} strokeWidth={1.2} aria-hidden="true" />}
                   </button>
-                  {expandedId === item.id && (
-                    <div className="pb-5 pl-10">
-                      <p className="text-sm font-body font-light text-sf-text leading-relaxed">
-                        {item.content}
-                      </p>
-                    </div>
-                  )}
+                </h3>
+                <div id={`crystal-note-${item.id}`} hidden={expandedId !== item.id} className="knowledge-note-content">
+                  <p>{item.content}</p>
                 </div>
-              ))}
-            </div>
+              </article>
+            ))}
           </div>
+        </section>
 
-          {/* Right: Sidebar */}
-          <div className="space-y-8">
-            {/* Energy Quotes */}
-            <div className="border border-sf-line p-6">
-              <p className="eyebrow mb-5">ENERGY QUOTES · 能量語錄</p>
-              <div className="space-y-5">
-                {energyQuotes.slice(0, 4).map((quote, i) => (
-                  <blockquote key={i} className="text-base font-light text-sf-ink leading-relaxed border-l-2 border-brand-peach pl-4" style={{fontFamily: "'Noto Sans TC', 'Helvetica Neue', Helvetica, Arial, sans-serif"}}>
-                    {quote}
-                  </blockquote>
-                ))}
-              </div>
-            </div>
-
-            {/* Quiz CTA */}
-            <div className="rounded-lg bg-sf-ink p-6 text-white">
-              <p className="eyebrow text-white/50 mb-3">ENERGY QUIZ</p>
-              <h3 className="text-xl font-light tracking-[0.06em] mb-3" style={{fontFamily: "'Noto Serif TC', 'Noto Sans TC', serif"}}>不確定選哪個？</h3>
-              <p className="text-xs font-body font-light text-white/60 leading-relaxed mb-5">
-                做個 30 秒能量測驗，找到最適合你的水晶。
-              </p>
-              <Link href="/quiz">
-                <button className="flex items-center gap-2 text-xs font-body tracking-[0.12em] text-white border-b border-white/40 pb-0.5 hover:border-white transition-colors">
-                  立即測驗 <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </Link>
-            </div>
-
-            {/* Shop CTA */}
-            <div className="border border-sf-line p-6">
-              <p className="eyebrow mb-3">SHOP NOW</p>
-              <h3 className="text-xl font-light tracking-[0.06em] text-sf-ink mb-3" style={{fontFamily: "'Noto Serif TC', 'Noto Sans TC', serif"}}>開始選購</h3>
-              <p className="text-xs font-body font-light text-sf-muted leading-relaxed mb-5">
-                探索我們精選的天然能量水晶系列。
-              </p>
-              <Link href="/products">
-                <button className="btn-primary w-full justify-center text-xs">
-                  查看所有商品 <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </Link>
-            </div>
+        <section className="knowledge-discover" aria-labelledby="knowledge-discover-title">
+          <figure><img src="/images/editorial/knowledge-candle-crystal-pexels-6766269.jpg" alt="柔焦燭光前，白色陶盤上的天然白水晶" loading="lazy" /></figure>
+          <div className="knowledge-discover-copy">
+            <p className="knowledge-kicker">A MOMENT FOR YOURSELF</p>
+            <h2 id="knowledge-discover-title">讓直覺，帶你靠近一點</h2>
+            <p>還沒有方向也沒關係。<br />從三個簡單的問題，探索此刻的偏好。</p>
+            <Link href="/quiz" className="knowledge-text-link">開始水晶測驗 <ArrowRight size={17} strokeWidth={1.2} aria-hidden="true" /></Link>
+            <Link href="/products" className="knowledge-shop-link">或，慢慢逛逛所有飾品</Link>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

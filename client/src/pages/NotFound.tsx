@@ -1,21 +1,20 @@
-// 日日好日 — 404 Not Found
-// Design: Vacanza-inspired minimal
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4 bg-white">
-      <p className="eyebrow mb-4">404 · PAGE NOT FOUND</p>
-      <h1 className="heading-xl mb-6">找不到頁面</h1>
-      <p className="text-sm font-body font-light text-sf-muted mb-10 max-w-xs">
-        你所尋找的頁面不存在，或許是緣分未到。讓我們帶你回到正確的能量場。
-      </p>
-      <Link href="/">
-        <button className="btn-primary">
-          回到首頁 <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </Link>
-    </div>
+    <main className="not-found-editorial page-enter" aria-labelledby="not-found-title">
+      <div className="not-found-number" aria-hidden="true">404<span>PAGE NOT FOUND</span></div>
+      <div className="not-found-copy">
+        <p className="editorial-kicker">LAFLEUR / A DIFFERENT PATH</p>
+        <h1 id="not-found-title">這一頁，暫時找不到</h1>
+        <p>頁面可能已移動，或連結已失效。<br />從這裡繼續，找到喜歡的日常風景。</p>
+        <Link href="/" className="editorial-button">回到首頁 <ArrowRight size={15} aria-hidden="true" /></Link>
+        <nav aria-label="繼續探索" className="not-found-links">
+          <Link href="/products">瀏覽水晶飾品 <ArrowRight size={14} aria-hidden="true" /></Link>
+          <Link href="/contact">聯絡我們 <ArrowRight size={14} aria-hidden="true" /></Link>
+        </nav>
+      </div>
+    </main>
   );
 }

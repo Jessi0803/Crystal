@@ -44,7 +44,7 @@ function HomeProduct({
         />
       </div>
       <ProductCardTags product={product} className="editorial-product-tags" />
-      <div className="editorial-product-label">
+      <div className={`editorial-product-label${product.priceRange ? " editorial-product-label-expanded" : ""}`}>
         <h3>{product.name}</h3>
         <p>{product.priceRange ?? `NT$ ${product.price.toLocaleString()}`}</p>
       </div>

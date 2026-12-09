@@ -23,7 +23,8 @@ export default function CustomFormOrderingIntro({
   showClaspRules = true,
 }: CustomFormOrderingIntroProps) {
   return (
-    <section className="bg-gradient-to-b from-sf-cream to-white border border-sf-line rounded-md p-6 sm:p-8 shadow-[0_1px_0_rgba(255,255,255,0.9)_inset]">
+    <>
+    <section className="custom-form-reading bg-gradient-to-b from-sf-cream to-white border border-sf-line rounded-md p-6 sm:p-8 shadow-[0_1px_0_rgba(255,255,255,0.9)_inset]">
       <p className="text-[0.62rem] tracking-[0.22em] font-body text-brand-blush uppercase mb-1">
         開始填寫前請先閱讀
       </p>
@@ -47,7 +48,8 @@ export default function CustomFormOrderingIntro({
         </div>
       )}
 
-      <div className="border-b border-sf-line pb-6 mb-6">
+      <div className="custom-form-reading-layout">
+      <div className="custom-form-ordering-steps border-b border-sf-line pb-6 mb-6">
         <p className="text-[0.7rem] tracking-[0.14em] font-body text-sf-text mb-3 font-medium">
           訂購流程
         </p>
@@ -74,13 +76,20 @@ export default function CustomFormOrderingIntro({
         </p>
       </div>
 
-      <div className="rounded-md border border-sf-line bg-sf-cream px-4 py-4 sm:px-5 sm:py-5">
+      <div className="custom-form-reading-rules rounded-md border border-sf-line bg-sf-cream px-4 py-4 sm:px-5 sm:py-5">
         <p className="text-sm font-body text-sf-text mb-3 flex items-center gap-2 tracking-wide font-medium">
           <CircleAlert className="h-4 w-4 text-brand-blush" strokeWidth={1.6} aria-hidden="true" />
           {itemLabel}注意事項
         </p>
         <CustomRevisionNotice showClaspRules={showClaspRules} />
       </div>
+      </div>
     </section>
+    <div className="custom-form-question-intro">
+      <p className="editorial-kicker">LET’S BEGIN</p>
+      <h2>接下來，聊聊你的設計</h2>
+      <p>依照你的喜好填寫，還沒有想法的部分，也可以交給設計師。</p>
+    </div>
+    </>
   );
 }

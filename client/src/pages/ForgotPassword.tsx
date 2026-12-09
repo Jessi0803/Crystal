@@ -26,7 +26,7 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
+    <div className="auth-page min-h-screen bg-sf-cream flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="auth-brand mb-10 flex justify-center">
@@ -35,7 +35,8 @@ export default function ForgotPassword() {
           </Link>
         </div>
 
-        <div className="rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+        <div className="auth-card rounded-lg bg-white border border-sf-line p-8 sm:p-10">
+          <p className="auth-kicker">PASSWORD HELP</p>
           {sent ? (
             <div className="text-center py-4">
               <IconBadge icon={Mail} />
@@ -70,12 +71,12 @@ export default function ForgotPassword() {
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div>
-                  <label className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
+                  <label htmlFor="auth-email" className="block text-xs tracking-[0.08em] text-sf-text mb-1.5 font-body">
                     EMAIL
                   </label>
                   <input
                     type="email"
-                    value={email}
+                    id="auth-email" autoComplete="email" value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="your@email.com"
                     required

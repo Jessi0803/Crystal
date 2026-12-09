@@ -1,3 +1,4 @@
+import CustomFormHeader from "@/components/CustomFormHeader";
 // 椛 · LaFleur — 生命靈數 × 水晶飾品報名表單
 import { useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
@@ -345,25 +346,7 @@ export default function CustomFormD() {
 
   return (
     <div className="custom-form-page min-h-screen bg-sf-cream page-enter">
-      {/* Header */}
-      <div className="border-b border-sf-line bg-white">
-        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-4">
-          <Link href="/custom">
-            <button className="flex items-center gap-1.5 text-sm font-body text-sf-muted hover:text-sf-ink transition-colors">
-              <ArrowLeft className="w-4 h-4" />
-              返回
-            </button>
-          </Link>
-          <div>
-            <p className="text-[0.6rem] tracking-[0.2em] text-sf-muted uppercase">
-              生命靈數 × 水晶{spec.label}
-            </p>
-            <p className="text-sm font-body font-medium text-sf-ink">
-              報名表單
-            </p>
-          </div>
-        </div>
-      </div>
+      <CustomFormHeader planLabel={`生命靈數 × 水晶${spec.label}`} />
 
       <CustomFormAccessGate
         merchantTradeNo={formSubmission.merchantTradeNo}
@@ -374,7 +357,7 @@ export default function CustomFormD() {
         existingNote={formSubmission.existingNote}
         allowRewrite={formSubmission.allowRewrite}
       >
-        <div className="max-w-2xl mx-auto px-4 py-8">
+        <div className="custom-form-content max-w-2xl mx-auto px-4 py-8">
           <div className="space-y-5 mb-8">
             <CustomFormOrderingIntro
             itemLabel={spec.label}
@@ -385,7 +368,7 @@ export default function CustomFormD() {
             {steps.map((item, index) => (
               <section
                 key={item.title}
-                className="bg-white border border-sf-line rounded-md p-6 sm:p-8"
+                className="custom-form-question bg-white border border-sf-line rounded-md p-6 sm:p-8"
               >
                 <div className="flex items-start justify-between gap-4 mb-2">
                   <h2
