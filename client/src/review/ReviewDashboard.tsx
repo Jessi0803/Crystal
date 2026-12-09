@@ -127,6 +127,7 @@ export default function ReviewDashboard() {
   const frameArea = useRef<HTMLDivElement>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   const targetWidth = mobile ? 390 : 1440;
+  const targetHeight = mobile ? 844 : 900;
   const scale = availableWidth ? Math.min(1, availableWidth / targetWidth) : 1;
   useEffect(() => {
     if (!frameArea.current) return;
@@ -268,11 +269,12 @@ export default function ReviewDashboard() {
           <div
             ref={frameArea}
             className={`review-frame-area${mobile ? " review-frame-mobile" : ""}`}
+            style={{ height: targetHeight * scale, minHeight: 0, boxSizing: "content-box" }}
           >
             <iframe
               style={{
                 width: targetWidth,
-                height: `calc(78dvh / ${scale})`,
+                height: targetHeight,
                 transform: `scale(${scale})`,
                 transformOrigin: "top left",
               }}
@@ -288,8 +290,7 @@ export default function ReviewDashboard() {
             />
           </div>
           <p className="review-viewer-note">
-            目前以 {mobile ? "390" : "1440"}px
-            寬度顯示。可另開完整頁面，確認實際裝置上的字級、觸控與動畫。
+            目前以 {targetWidth} × {targetHeight}px 視窗顯示。可另開完整頁面，確認實際裝置上的字級、觸控與動畫。
           </p>
         </section>
       </div>

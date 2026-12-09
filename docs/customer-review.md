@@ -5,7 +5,7 @@
 - 本機 development 與 `VERCEL_ENV=preview` 的建置會開啟。
 - `VERCEL_ENV=production` 的正式建置會移除總覽及示範 runtime 的動態模組。正式網站的 `/__review` 走既有 404。
 - 不需新增 Vercel 環境變數；現有 SPA rewrite 可處理此路徑。
-- 頁面右側提供 1440px 桌面與 390px 手機預覽，並可另開完整頁面。
+- 頁面右側提供 1440 × 900px 桌面與 390 × 844px 手機預覽，並可另開完整頁面。
 - 「已查看」存在目前分頁的 sessionStorage，不是客戶核准紀錄。
 
 ## 資料與操作範圍
