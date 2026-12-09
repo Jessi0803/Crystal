@@ -2,6 +2,8 @@
 // 透過 esbuild 打包成 api/trpc/[trpc].js 後，Vercel 只當成一般 JS 部署，
 // 不必再走它自己的 TS 編譯與 ESM 解析，徹底避開 directory-import / .js 副檔名問題。
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import express, { type NextFunction } from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../appRouter";
@@ -11,6 +13,7 @@ import { registerLineOAuthRoutes } from "../lineOAuthRoutes";
 import { registerLineWebhookRoutes } from "../lineWebhookRoutes";
 import { enforceTrustedOrigin, publicServerError, setSecurityHeaders } from "../_core/httpSecurity";
 import { serveSitemap } from "../sitemap";
+import { productPageHandler } from "../productPage";
 
 const app = express();
 app.use(setSecurityHeaders);
@@ -22,6 +25,9 @@ app.get(["/api/trpc/ping", "/ping"], (_req, res) => {
   res.json({ ok: true, at: new Date().toISOString() });
 });
 app.get(["/sitemap.xml", "/api/trpc/sitemap", "/sitemap"], serveSitemap);
+app.get(["/products/:id", "/api/trpc/product-page", "/product-page"], productPageHandler(() =>
+  readFile(path.resolve("dist/public/index.html"), "utf8")
+));
 
 // LINE Login：與本地 server 共用路由，且走已部署的 /api/trpc/* function（單一路徑段）
 registerLineOAuthRoutes(app);

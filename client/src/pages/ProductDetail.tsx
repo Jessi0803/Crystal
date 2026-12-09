@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductReviews from "@/components/ProductReviews";
 import ProductCardTags from "@/components/ProductCardTags";
+import ProductPageMeta from "@/components/ProductPageMeta";
 import { useParams, Link } from "wouter";
 import { CircleAlert, Minus, Plus, ShoppingBag } from "lucide-react";
 import { products as staticProducts } from "@/lib/data";
@@ -18,14 +19,16 @@ import {
   isCustomDepositProduct,
 } from "@/lib/customOrderingContent";
 import {
-  applySaleRate,
+  buildWristSizes,
+  DEFAULT_CLASP_OPTIONS,
+  DEFAULT_WRIST_SIZE,
   getDiscountLabel,
-  getSaleRate,
-  getTieredBraceletBasePrice,
-  getWristSizeRulePrice,
-  usesTieredBraceletPricing,
+  getProductDetailPricing,
+  hasProductWristSize,
+  PAID_CLASP_SURCHARGE,
 } from "@/lib/pricing";
 import { normalizeImageUrl } from "@/lib/purchaseOptions";
+import { productPath, productSeo } from "@/lib/productSeo";
 import { IN_STOCK_FULFILLMENT_NOTE } from "@shared/fulfillment";
 import { RichTextContent } from "@/components/RichTextContent";
 import StickyBuyBar from "@/components/StickyBuyBar";
@@ -87,37 +90,11 @@ const tarotReadingCategories = [
   },
 ];
 
-const DEFAULT_CLASP_OPTIONS = ["elastic", "lobster", "magnetic"] as const;
-const DEFAULT_WRIST_SIZE_MIN = 13;
-const DEFAULT_WRIST_SIZE_MAX = 19;
-const wristSizeCategories = new Set(["love", "wealth", "protect", "healing"]);
 const ALL_CLASP_CHOICES = [
   { id: "lobster" as const, label: "龍蝦扣", price: "+NT$200" },
   { id: "magnetic" as const, label: "磁扣", price: "+NT$200" },
   { id: "elastic" as const, label: "彈力繩", price: "免費" },
 ];
-
-function hasProductWristSize(product: { category: string }) {
-  return wristSizeCategories.has(product.category);
-}
-
-function formatWristSize(size: number) {
-  return Number.isInteger(size) ? String(size) : size.toFixed(1);
-}
-
-function buildWristSizes(min?: number, max?: number) {
-  const safeMin = Number.isFinite(min) ? Number(min) : DEFAULT_WRIST_SIZE_MIN;
-  const safeMax = Number.isFinite(max) ? Number(max) : DEFAULT_WRIST_SIZE_MAX;
-  const start = Math.ceil(safeMin * 2) / 2;
-  const end = Math.floor(safeMax * 2) / 2;
-  if (start > end) return [formatWristSize(DEFAULT_WRIST_SIZE_MIN)];
-
-  const sizes: string[] = [];
-  for (let size = start; size <= end; size += 0.5) {
-    sizes.push(formatWristSize(size));
-  }
-  return sizes;
-}
 
 function CustomPriceTile({
   label,
@@ -172,7 +149,7 @@ export default function ProductDetail() {
     () => buildWristSizes(product?.wristSizeMin, product?.wristSizeMax),
     [product?.wristSizeMin, product?.wristSizeMax]
   );
-  const [selectedWristSize, setSelectedWristSize] = useState("14");
+  const [selectedWristSize, setSelectedWristSize] = useState(DEFAULT_WRIST_SIZE);
   const [selectedClaspType, setSelectedClaspType] = useState<"elastic" | "lobster" | "magnetic">("elastic");
   const [selectedPurchaseOptionId, setSelectedPurchaseOptionId] = useState("");
   // 客製方案的規格（手鍊／項鍊／吊飾）。預設手鍊，與改版前的唯一選項一致。
@@ -191,6 +168,17 @@ export default function ProductDetail() {
     { productId: product?.id ?? "" },
     { enabled: Boolean(product && product.category !== "custom") }
   );
+  const pageMeta = product ? (
+    <ProductPageMeta key={id} {...productSeo(product, availability)} />
+  ) : (
+    <ProductPageMeta
+      key={id}
+      title={isLoading ? "水晶飾品｜椛 LAFLEUR" : "找不到商品｜椛 LAFLEUR"}
+      description={isLoading ? "探索椛 LAFLEUR 的水晶飾品。" : "請返回商品列表查看目前上架的水晶飾品。"}
+      path={productPath(id ?? "")}
+      noindex={!isLoading}
+    />
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -207,7 +195,7 @@ export default function ProductDetail() {
   }, [id, product?.id]);
   useEffect(() => {
     if (!wristSizes.includes(selectedWristSize)) {
-      setSelectedWristSize(wristSizes.includes("14") ? "14" : wristSizes[0]);
+      setSelectedWristSize(wristSizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : wristSizes[0]);
     }
   }, [wristSizes, selectedWristSize]);
   useEffect(() => {
@@ -223,7 +211,7 @@ export default function ProductDetail() {
         const currentValue = current[group.id];
         next[group.id] = currentValue && wristSizes.includes(currentValue)
           ? currentValue
-          : wristSizes.includes("14") ? "14" : wristSizes[0];
+          : wristSizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : wristSizes[0];
       }
       return next;
     });
@@ -232,6 +220,7 @@ export default function ProductDetail() {
   if (isLoading && !product) {
     return (
       <div className="min-h-screen paper-surface page-enter">
+        {pageMeta}
         <div className="border-b border-sf-line px-4 sm:px-6 lg:px-8 py-3">
           <div className="max-w-[1440px] mx-auto h-4 w-44 bg-sf-cream animate-pulse" />
         </div>
@@ -253,6 +242,7 @@ export default function ProductDetail() {
   if (!product) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-6 bg-white">
+        {pageMeta}
         <p className="text-3xl font-light text-sf-muted" style={{fontFamily: "'Noto Sans TC', 'Helvetica Neue', Helvetica, Arial, sans-serif"}}>找不到此商品</p>
         <Link href="/products">
           <button className="btn-primary">返回商品列表</button>
@@ -263,8 +253,7 @@ export default function ProductDetail() {
 
   const productClaspOptions = product.claspOptions ?? [...DEFAULT_CLASP_OPTIONS];
   const claspChoices = ALL_CLASP_CHOICES.filter((choice) => productClaspOptions.includes(choice.id));
-  const hasWristSizeOption = product.category !== "custom" && product.showWristSize !== false && hasProductWristSize(product);
-  const hasTieredBraceletPricing = hasWristSizeOption && usesTieredBraceletPricing(product);
+  const hasWristSizeOption = hasProductWristSize(product);
   const hasClaspOption = product.category !== "custom" && claspChoices.length > 0;
   const hasFitPreferenceOption = product.category !== "custom" && product.showFitPreference !== false;
   const effectiveSelectedClaspType = claspChoices.some((choice) => choice.id === selectedClaspType)
@@ -293,42 +282,16 @@ export default function ProductDetail() {
   const selectedComboWristSizeNumbers = selectedWristSizeGroups.map((group) =>
     Number(selectedWristSizeSelections[group.id] ?? wristSizes[0])
   );
-  const saleRate = getSaleRate(product);
   const discountLabel = getDiscountLabel(product);
   const hasProductDiscount = Boolean(
     selectedPurchaseOption
       ? selectedPurchaseOption.originalPrice && selectedPurchaseOption.originalPrice > selectedPurchaseOption.price
       : product.originalPrice && product.originalPrice > product.price
   );
-  const hasWristSizePriceRules = Boolean(product.wristSizePriceRules?.length);
-  const optionPrice = selectedPurchaseOption?.price;
-  const optionOriginalPrice = selectedPurchaseOption?.originalPrice ?? undefined;
-  const comboWristSizePrice = isComboPurchaseOption
-    ? selectedWristSizeGroups.reduce((sum, group, index) => {
-        const groupPrice = getWristSizeRulePrice(group, selectedComboWristSizeNumbers[index]);
-        return sum + (groupPrice ?? 0);
-      }, 0)
-    : null;
-  const optionWristSizePrice = selectedPurchaseOption && !isComboPurchaseOption
-    ? getWristSizeRulePrice(selectedPurchaseOption, wristSizeNumber)
-    : null;
-  const wristSizeBasePrice = optionWristSizePrice ?? (
-    hasTieredBraceletPricing
-      ? getTieredBraceletBasePrice(product, wristSizeNumber)
-      : product.price
+  const { basePrice, originalBasePrice, tiered } = getProductDetailPricing(
+    product, selectedPurchaseOption, wristSizeNumber, selectedComboWristSizeNumbers
   );
-  const wristSizePriceDelta = hasTieredBraceletPricing ? wristSizeBasePrice - product.price : 0;
-  const optionBasePrice = comboWristSizePrice ?? optionWristSizePrice ?? (optionPrice == null ? null : optionPrice + wristSizePriceDelta);
-  const optionOriginalBasePrice = optionOriginalPrice == null
-    ? null
-    : optionWristSizePrice ?? optionOriginalPrice + wristSizePriceDelta;
-  const originalBasePrice = optionOriginalBasePrice && optionOriginalBasePrice > (optionBasePrice ?? 0)
-    ? optionOriginalBasePrice
-    : wristSizeBasePrice;
-  const basePrice = optionBasePrice ?? (hasTieredBraceletPricing
-    ? hasWristSizePriceRules ? originalBasePrice : applySaleRate(originalBasePrice, saleRate)
-    : product.price);
-  const claspExtra = hasClaspOption && effectiveSelectedClaspType !== "elastic" ? 200 : 0;
+  const claspExtra = hasClaspOption && effectiveSelectedClaspType !== "elastic" ? PAID_CLASP_SURCHARGE : 0;
   const isTarotDepositProduct = product.id === "tarot-crystal-deposit-product";
   const selectedTarotTopic = getTarotTopicByLabel(selectedTarotReadingName);
   const currentPrice = isTarotDepositProduct && selectedTarotTopic
@@ -336,7 +299,7 @@ export default function ProductDetail() {
     : basePrice + claspExtra;
   const originalCurrentPrice = originalBasePrice + claspExtra;
   const hasCurrentPriceSale = currentPrice < originalCurrentPrice;
-  const shouldShowCurrentPrice = hasTieredBraceletPricing || hasSelectedOptionWristSizePricing;
+  const shouldShowCurrentPrice = tiered || hasSelectedOptionWristSizePricing;
   const isCustomDeposit = product.category === "custom";
   const selectedSpec = CUSTOM_SPECS[selectedSpecCode];
   // 訂金不隨規格改變（一律 500 或 500＋解析費），只有本體價格區間會變
@@ -461,6 +424,7 @@ export default function ProductDetail() {
 
   return (
     <div className={`min-h-screen paper-surface page-enter ${hasStickyBuyBar ? "pb-20 lg:pb-0" : ""}`}>
+      {pageMeta}
 
       {/* Breadcrumb */}
       <div className="border-b border-sf-line px-4 sm:px-6 lg:px-8 py-3">

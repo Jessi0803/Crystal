@@ -4,16 +4,13 @@ import { products as staticProducts } from "../client/src/lib/data";
 import { dbProducts } from "../drizzle/schema";
 import { getDb } from "./db";
 
-const SITE_ORIGIN = "https://goodaytarot.com";
+import { SITE_ORIGIN } from "../shared/site";
+
 const PUBLIC_PATHS = [
   "/",
   "/products",
   "/quiz",
   "/custom",
-  "/custom/form",
-  "/custom/form-b",
-  "/custom/form-c",
-  "/custom/form-d",
   "/knowledge",
   "/shopping-guide",
   "/crystal-workshop",

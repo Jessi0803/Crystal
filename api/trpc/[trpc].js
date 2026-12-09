@@ -23,6 +23,7 @@ __export(schema_exports, {
   operationAuditEvents: () => operationAuditEvents,
   orderBalancePaymentAttempts: () => orderBalancePaymentAttempts,
   orderBalancePayments: () => orderBalancePayments,
+  orderECPayPayments: () => orderECPayPayments,
   orderItems: () => orderItems,
   orderMergeGroups: () => orderMergeGroups,
   orderMergeMembers: () => orderMergeMembers,
@@ -34,7 +35,7 @@ __export(schema_exports, {
   users: () => users
 });
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, boolean, index, uniqueIndex, longtext, decimal, smallint, tinyint } from "drizzle-orm/mysql-core";
-var users, productInventory, inventoryLocks, orders, orderMergeGroups, orderMergeMembers, orderItems, orderBalancePayments, orderBalancePaymentAttempts, logisticsOrders, logisticsEvents, operationAuditEvents, chatbotLogs, chatbotKnowledge, siteSettings, dbProducts, couponTemplates, memberCoupons, lineFriendRewards, productReviews, promotions;
+var users, productInventory, inventoryLocks, orders, orderMergeGroups, orderMergeMembers, orderItems, orderBalancePayments, orderBalancePaymentAttempts, orderECPayPayments, logisticsOrders, logisticsEvents, operationAuditEvents, chatbotLogs, chatbotKnowledge, siteSettings, dbProducts, couponTemplates, memberCoupons, lineFriendRewards, productReviews, promotions;
 var init_schema = __esm({
   "drizzle/schema.ts"() {
     "use strict";
@@ -101,6 +102,7 @@ var init_schema = __esm({
       merchantTradeNo: varchar("merchantTradeNo", { length: 32 }).notNull().unique(),
       // 綠界回傳的交易序號
       tradeNo: varchar("tradeNo", { length: 64 }),
+      paypalOrderId: varchar("paypalOrderId", { length: 64 }),
       // 付款狀態
       paymentStatus: mysqlEnum("paymentStatus", [
         "pending",
@@ -290,6 +292,17 @@ var init_schema = __esm({
       updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
     }, (table) => [
       index("order_balance_payment_attempts_balance_id_idx").on(table.balancePaymentId)
+    ]);
+    orderECPayPayments = mysqlTable("orderECPayPayments", {
+      id: int("id").autoincrement().primaryKey(),
+      orderId: int("orderId").notNull(),
+      merchantTradeNo: varchar("merchantTradeNo", { length: 32 }).notNull().unique(),
+      totalAmount: int("totalAmount").notNull(),
+      status: mysqlEnum("status", ["pending", "failed", "paid", "duplicate_paid", "review_paid"]).default("pending").notNull(),
+      tradeNo: varchar("tradeNo", { length: 64 }),
+      createdAt: timestamp("createdAt").defaultNow().notNull()
+    }, (table) => [
+      index("order_ecpay_payments_order_id_idx").on(table.orderId)
     ]);
     logisticsOrders = mysqlTable("logisticsOrders", {
       id: int("id").autoincrement().primaryKey(),
@@ -562,6 +575,8 @@ var init_schema = __esm({
 });
 
 // server/_entry/trpcHandler.ts
+import { readFile } from "node:fs/promises";
+import path2 from "node:path";
 import express2 from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 
@@ -1171,9 +1186,9 @@ function isUnexpectedInternalError(error) {
   const cause = error.cause;
   return cause != null && !(cause instanceof TRPCError2) && error.message === cause.message;
 }
-function logTrpcError({ error, path: path2, type }) {
+function logTrpcError({ error, path: path3, type }) {
   if (error.code !== "INTERNAL_SERVER_ERROR") return;
-  console.error(`[tRPC] ${type ?? "request"} ${path2 ?? "(unknown)"} failed:`, error.cause ?? error);
+  console.error(`[tRPC] ${type ?? "request"} ${path3 ?? "(unknown)"} failed:`, error.cause ?? error);
 }
 var t = initTRPC.context().create({
   transformer: superjson,
@@ -2522,7 +2537,7 @@ async function createOrder(orderData, items) {
   return created.id;
 }
 function toCustomerFacingOrder(order) {
-  const { adminNote: _adminNote, customFormToken: _customFormToken, ...rest } = order;
+  const { adminNote: _adminNote, customFormToken: _customFormToken, paypalOrderId: _paypalOrderId, ...rest } = order;
   return rest;
 }
 async function getOrderWithItems(merchantTradeNo) {
@@ -2566,7 +2581,7 @@ async function markOrderPaidPayPal(merchantTradeNo, paypalCaptureId, capturePayl
       eq7(orders.paymentStatus, "pending")
     )
   );
-  return result;
+  return getAffectedRows2(result) > 0;
 }
 async function updateOrderTransferLastFive(merchantTradeNo, lastFive) {
   const db = await getDb();
@@ -3411,7 +3426,7 @@ async function saveCustomConsultationNote(input) {
 
 // server/routers/order.ts
 import { z as z3 } from "zod";
-import { TRPCError as TRPCError5 } from "@trpc/server";
+import { TRPCError as TRPCError6 } from "@trpc/server";
 
 // server/ecpay.ts
 import crypto2 from "crypto";
@@ -3435,6 +3450,30 @@ function generateCheckMacValue(params) {
   const encoded = ecpayUrlEncode(raw).toLowerCase();
   const hash2 = crypto2.createHash("sha256").update(encoded).digest("hex").toUpperCase();
   return hash2;
+}
+function verifyCheckMacValue(params) {
+  const { CheckMacValue, ...rest } = params;
+  if (!CheckMacValue) return false;
+  const expected = generateCheckMacValue(rest);
+  return expected === CheckMacValue;
+}
+async function queryECPayTradeStatus(merchantTradeNo) {
+  const params = {
+    MerchantID: ECPAY_CONFIG.MerchantID,
+    MerchantTradeNo: merchantTradeNo,
+    TimeStamp: String(Math.floor(Date.now() / 1e3))
+  };
+  const res = await fetch(ECPAY_CONFIG.QueryURL, {
+    method: "POST",
+    body: new URLSearchParams({ ...params, CheckMacValue: generateCheckMacValue(params) }),
+    signal: AbortSignal.timeout(8e3)
+  });
+  if (!res.ok) throw new Error(`ECPay query HTTP ${res.status}`);
+  const trade = Object.fromEntries(new URLSearchParams(await res.text()));
+  if (!verifyCheckMacValue(trade) || trade.MerchantID !== params.MerchantID || trade.MerchantTradeNo !== merchantTradeNo) {
+    throw new Error("Invalid ECPay trade response");
+  }
+  return trade.TradeStatus;
 }
 function generateMerchantTradeNo() {
   const ts = Date.now().toString(36).toUpperCase();
@@ -3505,11 +3544,12 @@ async function isMonthlyLimitedProduct(productId) {
   const [product] = await db.select({ isMonthlyLimited: dbProducts.isMonthlyLimited }).from(dbProducts).where(eq8(dbProducts.id, productId)).limit(1);
   return product?.isMonthlyLimited === true;
 }
-async function adjustPurchaseOptionStock(productId, purchaseOptionId, quantityDelta) {
+async function adjustPurchaseOptionStock(productId, purchaseOptionId, quantityDelta, transaction) {
   if (!purchaseOptionId) return false;
-  const db = await getDb();
+  const db = transaction ?? await getDb();
   if (!db) return false;
-  const [product] = await db.select({ purchaseOptions: dbProducts.purchaseOptions }).from(dbProducts).where(eq8(dbProducts.id, productId)).limit(1);
+  const query = db.select({ purchaseOptions: dbProducts.purchaseOptions }).from(dbProducts).where(eq8(dbProducts.id, productId)).limit(1);
+  const [product] = await (transaction ? query.for("update") : query);
   const options = product?.purchaseOptions;
   const option = options?.find((candidate) => candidate.id === purchaseOptionId);
   if (!options || !option || option.stock == null) return false;
@@ -3547,10 +3587,15 @@ async function deductInventoryAfterPayment(merchantTradeNo) {
   await ensureOrdersColumns();
   const [order] = await db.select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted }).from(orders).where(eq8(orders.merchantTradeNo, merchantTradeNo)).limit(1);
   if (!order || order.inventoryDeducted) return;
-  const items = await db.select({ productId: orderItems.productId, purchaseOptionId: orderItems.purchaseOptionId, quantity: orderItems.quantity }).from(orderItems).where(eq8(orderItems.orderId, order.id));
+  await deductOrderInventory(order.id);
+}
+async function deductOrderInventory(orderId, transaction) {
+  const db = transaction ?? await getDb();
+  if (!db) return;
+  const items = await db.select({ productId: orderItems.productId, purchaseOptionId: orderItems.purchaseOptionId, quantity: orderItems.quantity }).from(orderItems).where(eq8(orderItems.orderId, orderId));
   for (const item of items) {
     if (shouldSkipInventory(item.productId)) continue;
-    const handledByPurchaseOption = await adjustPurchaseOptionStock(item.productId, item.purchaseOptionId, -item.quantity);
+    const handledByPurchaseOption = await adjustPurchaseOptionStock(item.productId, item.purchaseOptionId, -item.quantity, transaction);
     if (handledByPurchaseOption) continue;
     await db.update(productInventory).set({ stock: sql6`GREATEST(0, ${productInventory.stock} - ${item.quantity})` }).where(
       and6(
@@ -3559,7 +3604,7 @@ async function deductInventoryAfterPayment(merchantTradeNo) {
       )
     );
   }
-  await db.update(orders).set({ inventoryDeducted: true }).where(eq8(orders.merchantTradeNo, merchantTradeNo));
+  await db.update(orders).set({ inventoryDeducted: true }).where(eq8(orders.id, orderId));
 }
 async function deductInventoryAfterBalancePayment(balanceMerchantTradeNo) {
   const db = await getDb();
@@ -3807,9 +3852,71 @@ async function fetchPrintTradeDocument(opts) {
   return { buffer, contentType };
 }
 
+// server/ecpayOrderPayments.ts
+init_schema();
+import { randomBytes } from "node:crypto";
+import { TRPCError as TRPCError5 } from "@trpc/server";
+import { and as and7, desc as desc6, eq as eq9, inArray as inArray3, ne } from "drizzle-orm";
+var ECPAY_RETRY_INTERVAL_MS = 6e4;
+async function requireDb2() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db;
+}
+function lockOrder(tx, orderId) {
+  return tx.select().from(orders).where(eq9(orders.id, orderId)).for("update");
+}
+function replacements(db, orderId, originalTradeNo) {
+  return db.select().from(orderECPayPayments).where(and7(
+    eq9(orderECPayPayments.orderId, orderId),
+    ne(orderECPayPayments.merchantTradeNo, originalTradeNo)
+  )).orderBy(desc6(orderECPayPayments.id));
+}
+async function listECPayOrderReplacements(orderId, originalTradeNo) {
+  return replacements(await requireDb2(), orderId, originalTradeNo);
+}
+async function listECPayPaymentsForReview(orderId) {
+  const db = await requireDb2();
+  return db.select({
+    merchantTradeNo: orderECPayPayments.merchantTradeNo,
+    tradeNo: orderECPayPayments.tradeNo,
+    totalAmount: orderECPayPayments.totalAmount,
+    status: orderECPayPayments.status
+  }).from(orderECPayPayments).where(and7(
+    eq9(orderECPayPayments.orderId, orderId),
+    inArray3(orderECPayPayments.status, ["duplicate_paid", "review_paid"])
+  )).orderBy(desc6(orderECPayPayments.id));
+}
+async function createECPayOrderReplacement(input) {
+  const db = await requireDb2();
+  return db.transaction(async (tx) => {
+    const [order] = await lockOrder(tx, input.orderId);
+    if (!order || order.paymentMethod !== "credit" || order.orderStatus !== "pending_payment" || order.paymentStatus !== "pending" || order.totalAmount !== input.totalAmount) {
+      throw new TRPCError5({ code: "CONFLICT", message: "\u8A02\u55AE\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u78BA\u8A8D\u3002" });
+    }
+    const [latest] = await replacements(tx, order.id, order.merchantTradeNo).limit(1).for("update");
+    if ((latest?.merchantTradeNo ?? order.merchantTradeNo) !== input.previousTradeNo) {
+      throw new TRPCError5({ code: "CONFLICT", message: "\u6B64\u8A02\u55AE\u5DF2\u6709\u65B0\u7684\u4ED8\u6B3E\u9801\uFF0C\u8ACB\u5148\u78BA\u8A8D\u6700\u65B0\u4ED8\u6B3E\u72C0\u614B\u3002" });
+    }
+    if (latest?.status === "pending") {
+      if (input.previousWasNeverSubmitted) return latest.merchantTradeNo;
+      if (Date.now() - latest.createdAt.getTime() < ECPAY_RETRY_INTERVAL_MS) {
+        throw new TRPCError5({ code: "CONFLICT", message: "\u525B\u958B\u555F\u65B0\u7684\u4ED8\u6B3E\u9801\uFF0C\u8ACB\u7A0D\u5019\u518D\u78BA\u8A8D\u4ED8\u6B3E\u72C0\u614B\u3002" });
+      }
+    }
+    const merchantTradeNo = `CR${randomBytes(9).toString("hex").toUpperCase()}`;
+    await tx.insert(orderECPayPayments).values({
+      orderId: order.id,
+      merchantTradeNo,
+      totalAmount: order.totalAmount
+    });
+    return merchantTradeNo;
+  });
+}
+
 // server/routers/order.ts
 init_schema();
-import { and as and7, eq as eq11, inArray as inArray3, sql as sql7 } from "drizzle-orm";
+import { and as and8, eq as eq12, inArray as inArray4, sql as sql7 } from "drizzle-orm";
 
 // server/_core/paypal.ts
 function getApiBase() {
@@ -3831,7 +3938,8 @@ async function getAccessToken() {
       Authorization: `Basic ${auth}`,
       "Content-Type": "application/x-www-form-urlencoded"
     },
-    body: "grant_type=client_credentials"
+    body: "grant_type=client_credentials",
+    signal: AbortSignal.timeout(8e3)
   });
   const data = await res.json();
   if (!res.ok || !data.access_token) {
@@ -3879,19 +3987,29 @@ async function createPayPalCheckoutOrder(params) {
   }
   return { paypalOrderId: data.id, approvalUrl: approval };
 }
-async function verifyPayPalOrderBelongsToMerchant(paypalOrderId, merchantTradeNo) {
+async function getPayPalOrderDetails(paypalOrderId, merchantTradeNo, totalAmountTwd) {
   const token = await getAccessToken();
   const res = await fetch(`${getApiBase()}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`, {
-    headers: { Authorization: `Bearer ${token}` }
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(8e3)
   });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message ?? `PayPal get order HTTP ${res.status}`);
   }
-  const customId = data.purchase_units?.[0]?.custom_id;
-  if (customId !== merchantTradeNo) {
+  const unit = data.purchase_units?.[0];
+  if (unit?.custom_id !== merchantTradeNo || totalAmountTwd !== void 0 && (unit.amount?.currency_code !== "TWD" || Number(unit.amount.value) !== totalAmountTwd)) {
     throw new Error("PAYPAL_ORDER_MISMATCH");
   }
+  return data;
+}
+async function verifyPayPalOrderBelongsToMerchant(paypalOrderId, merchantTradeNo) {
+  await getPayPalOrderDetails(paypalOrderId, merchantTradeNo);
+}
+function getCompletedPayPalCapture(details) {
+  return details.purchase_units?.[0]?.payments?.captures?.find(
+    (capture) => capture.status === "COMPLETED" && capture.id
+  )?.id;
 }
 async function capturePayPalOrder(paypalOrderId) {
   const token = await getAccessToken();
@@ -3899,9 +4017,11 @@ async function capturePayPalOrder(paypalOrderId) {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "PayPal-Request-Id": `capture-${paypalOrderId}`
     },
-    body: "{}"
+    body: "{}",
+    signal: AbortSignal.timeout(8e3)
   });
   const raw = await res.json();
   if (!res.ok) {
@@ -3926,7 +4046,7 @@ async function capturePayPalOrder(paypalOrderId) {
 
 // server/customerOrderNotification.ts
 init_schema();
-import { eq as eq10 } from "drizzle-orm";
+import { eq as eq11 } from "drizzle-orm";
 
 // server/email.ts
 import { Resend } from "resend";
@@ -4306,7 +4426,7 @@ async function sendOrderShippedEmail(payload) {
 }
 
 // server/lineMessage.ts
-import { eq as eq9 } from "drizzle-orm";
+import { eq as eq10 } from "drizzle-orm";
 init_schema();
 function getLineAccessToken() {
   return process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim() || process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN?.trim();
@@ -4348,9 +4468,9 @@ async function pushLineTextMessage(to, text2) {
 async function getLineUserIdForOrder(orderId) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const [order] = await db.select({ userId: orders.userId }).from(orders).where(eq9(orders.id, orderId)).limit(1);
+  const [order] = await db.select({ userId: orders.userId }).from(orders).where(eq10(orders.id, orderId)).limit(1);
   if (!order?.userId) return null;
-  const [user] = await db.select({ openId: users.openId }).from(users).where(eq9(users.id, order.userId)).limit(1);
+  const [user] = await db.select({ openId: users.openId }).from(users).where(eq10(users.id, order.userId)).limit(1);
   return extractLineUserId(user?.openId);
 }
 async function notifyLineOrderPlaced(orderId) {
@@ -4358,9 +4478,9 @@ async function notifyLineOrderPlaced(orderId) {
   if (!db) throw new Error("Database not available");
   const lineUserId = await getLineUserIdForOrder(orderId);
   if (!lineUserId) return { sent: false, reason: "missing_line_user" };
-  const [order] = await db.select().from(orders).where(eq9(orders.id, orderId)).limit(1);
+  const [order] = await db.select().from(orders).where(eq10(orders.id, orderId)).limit(1);
   if (!order) return { sent: false, reason: "missing_order" };
-  const items = await db.select().from(orderItems).where(eq9(orderItems.orderId, orderId));
+  const items = await db.select().from(orderItems).where(eq10(orderItems.orderId, orderId));
   const productLines = items.filter((item) => !NON_PRODUCT_ORDER_ITEM_IDS.includes(item.productId)).slice(0, 6).map((item) => `\u30FB${item.productName} x${item.quantity}`).join("\n");
   const paymentLabel = order.paymentMethod === "atm" ? "\u9280\u884C\u8F49\u5E33" : order.paymentMethod === "paypal" ? "PayPal" : "\u4FE1\u7528\u5361";
   const text2 = [
@@ -4381,9 +4501,9 @@ async function notifyLineOrderShipped(orderId) {
   if (!db) throw new Error("Database not available");
   const lineUserId = await getLineUserIdForOrder(orderId);
   if (!lineUserId) return { sent: false, reason: "missing_line_user" };
-  const [order] = await db.select().from(orders).where(eq9(orders.id, orderId)).limit(1);
+  const [order] = await db.select().from(orders).where(eq10(orders.id, orderId)).limit(1);
   if (!order) return { sent: false, reason: "missing_order" };
-  const [logistics] = await db.select().from(logisticsOrders).where(eq9(logisticsOrders.orderId, orderId)).limit(1);
+  const [logistics] = await db.select().from(logisticsOrders).where(eq10(logisticsOrders.orderId, orderId)).limit(1);
   const shippingLabel = order.shippingMethod === "home" ? "\u9ED1\u8C93\u5B85\u6025\u4FBF" : order.shippingMethod === "cvs_711" ? "7-11 \u5E97\u5230\u5E97" : "\u5168\u5BB6\u5E97\u5230\u5E97";
   const trackingNo = logistics?.bookingNote || logistics?.allPayLogisticsId || logistics?.logisticsMerchantTradeNo;
   const text2 = [
@@ -4402,7 +4522,7 @@ async function notifyLineOrderShipped(orderId) {
 async function getMerchantTradeNoByOrderId(orderId) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq10(orders.id, orderId)).limit(1);
+  const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq11(orders.id, orderId)).limit(1);
   return order?.merchantTradeNo ?? null;
 }
 async function getOrderEmailPayload(orderId) {
@@ -4668,9 +4788,9 @@ function validateOverseasAddress(p) {
     [city, "intlCity"],
     [state, "intlState"]
   ];
-  for (const [t2, path2] of textFields) {
+  for (const [t2, path3] of textFields) {
     if (t2 && hasNonEnglishScript(t2)) {
-      issues.push({ path: path2, message: "Please use English only (no Chinese or other scripts)." });
+      issues.push({ path: path3, message: "Please use English only (no Chinese or other scripts)." });
     }
   }
   if (postal && hasNonEnglishScript(postal)) {
@@ -4861,27 +4981,29 @@ var COUPON_CONSUMING_ORDER_STATUSES = /* @__PURE__ */ new Set([
 ]);
 var TRANSFER_RECEIPT_CONTENT_TYPES = /* @__PURE__ */ new Set(["image/jpeg", "image/png", "image/webp"]);
 async function getClearQuartzChipsAddOn(db) {
-  const [product] = await db.select().from(dbProducts).where(eq11(dbProducts.id, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)).limit(1);
+  const [product] = await db.select().from(dbProducts).where(eq12(dbProducts.id, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)).limit(1);
   if (!product || !product.active) {
-    throw new TRPCError5({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u767D\u6C34\u6676\u788E\u77F3\u52A0\u8CFC\u5546\u54C1" });
+    throw new TRPCError6({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u767D\u6C34\u6676\u788E\u77F3\u52A0\u8CFC\u5546\u54C1" });
   }
   return product;
 }
 async function deleteCancelledOrderRecords(db, orderIds) {
   if (!db) throw new Error("Database not available");
-  await releaseCouponsForOrdersSafely(orderIds, { includeUsed: true, reason: "\u522A\u9664\u5DF2\u53D6\u6D88\u8A02\u55AE" });
   await db.transaction(async (tx) => {
-    const mergeMemberships = await tx.select({ groupId: orderMergeMembers.groupId }).from(orderMergeMembers).where(inArray3(orderMergeMembers.orderId, orderIds));
+    await tx.select({ id: orders.id }).from(orders).where(inArray4(orders.id, orderIds)).for("update");
+    const mergeMemberships = await tx.select({ groupId: orderMergeMembers.groupId }).from(orderMergeMembers).where(inArray4(orderMergeMembers.orderId, orderIds));
     const mergeGroupIds = Array.from(new Set(mergeMemberships.map((row) => row.groupId)));
     if (mergeGroupIds.length > 0) {
-      await tx.delete(orderMergeMembers).where(inArray3(orderMergeMembers.groupId, mergeGroupIds));
-      await tx.delete(orderMergeGroups).where(inArray3(orderMergeGroups.id, mergeGroupIds));
+      await tx.delete(orderMergeMembers).where(inArray4(orderMergeMembers.groupId, mergeGroupIds));
+      await tx.delete(orderMergeGroups).where(inArray4(orderMergeGroups.id, mergeGroupIds));
     }
-    await tx.delete(orderBalancePayments).where(inArray3(orderBalancePayments.orderId, orderIds));
-    await tx.delete(logisticsOrders).where(inArray3(logisticsOrders.orderId, orderIds));
-    await tx.delete(orderItems).where(inArray3(orderItems.orderId, orderIds));
-    await tx.delete(orders).where(inArray3(orders.id, orderIds));
+    await tx.delete(orderECPayPayments).where(inArray4(orderECPayPayments.orderId, orderIds));
+    await tx.delete(orderBalancePayments).where(inArray4(orderBalancePayments.orderId, orderIds));
+    await tx.delete(logisticsOrders).where(inArray4(logisticsOrders.orderId, orderIds));
+    await tx.delete(orderItems).where(inArray4(orderItems.orderId, orderIds));
+    await tx.delete(orders).where(inArray4(orders.id, orderIds));
   });
+  await releaseCouponsForOrdersSafely(orderIds, { includeUsed: true, reason: "\u522A\u9664\u5DF2\u53D6\u6D88\u8A02\u55AE" });
 }
 function getReceiptExtension(contentType, filename) {
   const ext = filename?.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -4918,14 +5040,14 @@ async function getOrderOperationContext(db, orderId) {
   const [mergeMember] = await db.select({
     groupId: orderMergeMembers.groupId,
     mainOrderId: orderMergeGroups.mainOrderId
-  }).from(orderMergeMembers).leftJoin(orderMergeGroups, eq11(orderMergeMembers.groupId, orderMergeGroups.id)).where(eq11(orderMergeMembers.orderId, orderId)).limit(1);
+  }).from(orderMergeMembers).leftJoin(orderMergeGroups, eq12(orderMergeMembers.groupId, orderMergeGroups.id)).where(eq12(orderMergeMembers.orderId, orderId)).limit(1);
   if (mergeMember?.mainOrderId && mergeMember.mainOrderId !== orderId) {
-    throw new TRPCError5({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u5DF2\u4F75\u5165\u4E3B\u8A02\u55AE\uFF0C\u8ACB\u5F9E\u4E3B\u8A02\u55AE\u64CD\u4F5C" });
+    throw new TRPCError6({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u5DF2\u4F75\u5165\u4E3B\u8A02\u55AE\uFF0C\u8ACB\u5F9E\u4E3B\u8A02\u55AE\u64CD\u4F5C" });
   }
   if (!mergeMember?.groupId) {
     return { groupId: null, mainOrderId: orderId, orderIds: [orderId] };
   }
-  const members = await db.select({ orderId: orderMergeMembers.orderId }).from(orderMergeMembers).where(eq11(orderMergeMembers.groupId, mergeMember.groupId));
+  const members = await db.select({ orderId: orderMergeMembers.orderId }).from(orderMergeMembers).where(eq12(orderMergeMembers.groupId, mergeMember.groupId));
   return {
     groupId: mergeMember.groupId,
     mainOrderId: mergeMember.mainOrderId ?? orderId,
@@ -4939,15 +5061,15 @@ async function assertReadyForFulfillment(db, context) {
     paymentStatus: orders.paymentStatus,
     orderStatus: orders.orderStatus,
     isCustomOrder: orders.isCustomOrder
-  }).from(orders).where(inArray3(orders.id, context.orderIds));
+  }).from(orders).where(inArray4(orders.id, context.orderIds));
   if (groupOrders.length !== context.orderIds.length) {
-    throw new TRPCError5({ code: "NOT_FOUND", message: "\u90E8\u5206\u5408\u4F75\u8A02\u55AE\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
+    throw new TRPCError6({ code: "NOT_FOUND", message: "\u90E8\u5206\u5408\u4F75\u8A02\u55AE\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
   }
   const unpaidOrders = groupOrders.filter(
     (order) => !["paid", "confirmed"].includes(order.paymentStatus)
   );
   if (unpaidOrders.length > 0) {
-    throw new TRPCError5({
+    throw new TRPCError6({
       code: "BAD_REQUEST",
       message: `\u5C1A\u6709\u8A02\u55AE\u672A\u5B8C\u6210\u4ED8\u6B3E\uFF1A${unpaidOrders.map((order) => order.merchantTradeNo).join(", ")}`
     });
@@ -4956,16 +5078,16 @@ async function assertReadyForFulfillment(db, context) {
   const balances = await db.select({
     orderId: orderBalancePayments.orderId,
     paymentStatus: orderBalancePayments.paymentStatus
-  }).from(orderBalancePayments).where(inArray3(orderBalancePayments.orderId, context.orderIds));
+  }).from(orderBalancePayments).where(inArray4(orderBalancePayments.orderId, context.orderIds));
   const mainBalance = balances.find((balance) => balance.orderId === context.mainOrderId);
   if (!mainBalance) {
-    throw new TRPCError5({
+    throw new TRPCError6({
       code: "BAD_REQUEST",
       message: "\u5BA2\u88FD\u8A02\u55AE\u5C1A\u672A\u8A2D\u5B9A\u5C3E\u6B3E\uFF1B\u82E5\u5546\u54C1\u5C3E\u6B3E\u70BA 0\uFF0C\u8ACB\u5148\u7522\u751F\u914D\u9001\u9023\u7D50\u6216\u4F7F\u7528\u300C\u6574\u7B46\u514D\u6536\u4E26\u5B8C\u6210\u300D"
     });
   }
   if (mainBalance.paymentStatus !== "paid") {
-    throw new TRPCError5({ code: "BAD_REQUEST", message: "\u5BA2\u88FD\u8A02\u55AE\u5C3E\u6B3E\u5C1A\u672A\u5B8C\u6210\uFF0C\u4E0D\u80FD\u9032\u5165\u51FA\u8CA8\u6D41\u7A0B" });
+    throw new TRPCError6({ code: "BAD_REQUEST", message: "\u5BA2\u88FD\u8A02\u55AE\u5C3E\u6B3E\u5C1A\u672A\u5B8C\u6210\uFF0C\u4E0D\u80FD\u9032\u5165\u51FA\u8CA8\u6D41\u7A0B" });
   }
 }
 function generateOrderMergeCode() {
@@ -5024,7 +5146,7 @@ function assertOrderAccess(order, ctx, input) {
       8,
       15 * 6e4
     );
-    throw new TRPCError5({ code: "UNAUTHORIZED", message: "\u8ACB\u9A57\u8B49\u8A02\u8CFC Email \u5F8C\u67E5\u770B\u8A02\u55AE" });
+    throw new TRPCError6({ code: "UNAUTHORIZED", message: "\u8ACB\u9A57\u8B49\u8A02\u8CFC Email \u5F8C\u67E5\u770B\u8A02\u55AE" });
   }
 }
 function getWristSizeRulePrice(product, wristSize) {
@@ -5037,7 +5159,7 @@ var CLASP_SURCHARGE = 200;
 function getValidatedWristSize(item, product) {
   const wristSize = item.wristSize == null ? NaN : Number(item.wristSize);
   if (!Number.isFinite(wristSize) || !Number.isInteger(wristSize * 2) || wristSize < product.wristSizeMin || wristSize > product.wristSizeMax) {
-    throw new TRPCError5({
+    throw new TRPCError6({
       code: "BAD_REQUEST",
       message: `\u8ACB\u91CD\u65B0\u9078\u64C7\u300C${product.name}\u300D\u7684\u624B\u570D\u5C3A\u5BF8\u5F8C\u518D\u7D50\u5E33\u3002`
     });
@@ -5048,7 +5170,7 @@ function getClaspSurcharge(item, product) {
   if (product.category === "custom" || item.claspType == null) return 0;
   const allowedOptions = product.claspOptions ?? [...DEFAULT_CLASP_OPTIONS];
   if (!allowedOptions.includes(item.claspType)) {
-    throw new TRPCError5({
+    throw new TRPCError6({
       code: "BAD_REQUEST",
       message: `\u8ACB\u91CD\u65B0\u9078\u64C7\u300C${product.name}\u300D\u7684\u6263\u5177\u5F8C\u518D\u7D50\u5E33\u3002`
     });
@@ -5109,7 +5231,7 @@ function buildOrderItemConfigurationSnapshot(input) {
 async function normalizePurchaseOptionItems(items) {
   const db = await getDb();
   if (!db) {
-    throw new TRPCError5({ code: "INTERNAL_SERVER_ERROR", message: "\u76EE\u524D\u7121\u6CD5\u78BA\u8A8D\u5546\u54C1\u50F9\u683C\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002" });
+    throw new TRPCError6({ code: "INTERNAL_SERVER_ERROR", message: "\u76EE\u524D\u7121\u6CD5\u78BA\u8A8D\u5546\u54C1\u50F9\u683C\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002" });
   }
   const productIds = Array.from(new Set(items.map((item) => item.baseProductId ?? item.id)));
   if (productIds.length === 0) {
@@ -5128,7 +5250,7 @@ async function normalizePurchaseOptionItems(items) {
     showFitPreference: dbProducts.showFitPreference,
     wristSizePriceRules: dbProducts.wristSizePriceRules,
     purchaseOptions: dbProducts.purchaseOptions
-  }).from(dbProducts).where(inArray3(dbProducts.id, productIds));
+  }).from(dbProducts).where(inArray4(dbProducts.id, productIds));
   const productById = new Map(products2.map((product) => [product.id, product]));
   const requestedOptionQuantity = /* @__PURE__ */ new Map();
   for (const item of items) {
@@ -5145,7 +5267,7 @@ async function normalizePurchaseOptionItems(items) {
     if (productId === TAROT_DEPOSIT_PRODUCT_ID) {
       const topic = getTarotTopicByOptionId(item.purchaseOptionId);
       if (!product || product.active === false || !topic) {
-        throw new TRPCError5({
+        throw new TRPCError6({
           code: "BAD_REQUEST",
           message: "\u8ACB\u91CD\u65B0\u9078\u64C7\u5854\u7F85\u5360\u535C\u4E3B\u984C\u5F8C\u518D\u7D50\u5E33\u3002"
         });
@@ -5172,7 +5294,7 @@ async function normalizePurchaseOptionItems(items) {
       };
     }
     if (!product || product.active === false) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: `\u300C${item.name}\u300D\u5DF2\u4E0D\u5B58\u5728\u6216\u4E0D\u53EF\u8CFC\u8CB7\u3002` });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: `\u300C${item.name}\u300D\u5DF2\u4E0D\u5B58\u5728\u6216\u4E0D\u53EF\u8CFC\u8CB7\u3002` });
     }
     const claspSurcharge = getClaspSurcharge(item, product);
     const fitPreference = product.category !== "custom" && product.showFitPreference !== false ? item.fitPreference : void 0;
@@ -5181,7 +5303,7 @@ async function normalizePurchaseOptionItems(items) {
       const wristSize2 = hasWristSizePriceRules || item.wristSize != null ? getValidatedWristSize(item, product) : null;
       const wristSizePrice = wristSize2 == null ? null : getWristSizeRulePrice(product, wristSize2);
       if (hasWristSizePriceRules && wristSizePrice == null) {
-        throw new TRPCError5({
+        throw new TRPCError6({
           code: "BAD_REQUEST",
           message: `\u300C${product.name}\u300D\u5C1A\u672A\u8A2D\u5B9A\u6B64\u624B\u570D\u5C3A\u5BF8\u7684\u50F9\u683C\u3002`
         });
@@ -5213,17 +5335,17 @@ async function normalizePurchaseOptionItems(items) {
     }
     const option = product?.purchaseOptions?.find((candidate) => candidate.id === item.purchaseOptionId);
     if (!product || !option || option.active === false) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: `\u300C${item.name}\u300D\u7684\u8CFC\u8CB7\u65B9\u6848\u5DF2\u4E0D\u53EF\u8CFC\u8CB7\u3002` });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: `\u300C${item.name}\u300D\u7684\u8CFC\u8CB7\u65B9\u6848\u5DF2\u4E0D\u53EF\u8CFC\u8CB7\u3002` });
     }
     const requestedQuantity = requestedOptionQuantity.get(`${productId}:${item.purchaseOptionId}`) ?? item.quantity;
     if (option.stock != null && option.stock !== -1 && option.stock < requestedQuantity) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: `\u300C${product.name}\uFF08${option.label}\uFF09\u300D\u5EAB\u5B58\u4E0D\u8DB3\u3002` });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: `\u300C${product.name}\uFF08${option.label}\uFF09\u300D\u5EAB\u5B58\u4E0D\u8DB3\u3002` });
     }
     const optionProductName = `${product.name}\uFF08${option.label}\uFF09`;
     if (option.type === "combo") {
       const groups = option.wristSizeGroups ?? [];
       if (groups.length === 0) {
-        throw new TRPCError5({ code: "BAD_REQUEST", message: `\u300C${optionProductName}\u300D\u5C1A\u672A\u8A2D\u5B9A\u7D44\u5408\u624B\u570D\u50F9\u683C\u3002` });
+        throw new TRPCError6({ code: "BAD_REQUEST", message: `\u300C${optionProductName}\u300D\u5C1A\u672A\u8A2D\u5B9A\u7D44\u5408\u624B\u570D\u50F9\u683C\u3002` });
       }
       const selections = item.wristSizeSelections ?? [];
       const validatedSelections = groups.map((group) => {
@@ -5234,7 +5356,7 @@ async function normalizePurchaseOptionItems(items) {
         );
         const groupPrice = getWristSizeRulePrice(group, wristSize2);
         if (groupPrice == null) {
-          throw new TRPCError5({ code: "BAD_REQUEST", message: `\u300C${optionProductName}\u300D\u7F3A\u5C11 ${group.label} \u7684\u50F9\u683C\u3002` });
+          throw new TRPCError6({ code: "BAD_REQUEST", message: `\u300C${optionProductName}\u300D\u7F3A\u5C11 ${group.label} \u7684\u50F9\u683C\u3002` });
         }
         return { key: group.id, label: group.label, wristSize: wristSize2, price: groupPrice };
       });
@@ -5309,7 +5431,7 @@ async function attachTwoItemFreeShippingEligibility(items) {
   const rows = await db.select({
     id: dbProducts.id,
     twoItemFreeShippingEligible: dbProducts.twoItemFreeShippingEligible
-  }).from(dbProducts).where(inArray3(dbProducts.id, productIds));
+  }).from(dbProducts).where(inArray4(dbProducts.id, productIds));
   const eligibilityById = new Map(rows.map((row) => [row.id, row.twoItemFreeShippingEligible]));
   return items.map((item) => {
     const productId = item.baseProductId ?? item.id;
@@ -5327,7 +5449,7 @@ async function originalOrderHasDomesticFreeShipping(orderId) {
     name: orderItems.productName,
     price: orderItems.unitPrice,
     quantity: orderItems.quantity
-  }).from(orderItems).where(eq11(orderItems.orderId, orderId));
+  }).from(orderItems).where(eq12(orderItems.orderId, orderId));
   const productItems = items.filter((item) => !NON_PRODUCT_ORDER_ITEM_IDS.includes(item.id));
   if (productItems.length === 0) return false;
   const feeItems = await attachTwoItemFreeShippingEligibility(productItems);
@@ -5422,20 +5544,20 @@ var balanceCheckoutInputSchema = z3.object({
 });
 async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
   if (!balancePayment) {
-    throw new TRPCError5({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u5C3E\u6B3E\u8CC7\u6599" });
+    throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u5C3E\u6B3E\u8CC7\u6599" });
   }
   if (balancePayment.paymentStatus === "paid") {
-    throw new TRPCError5({ code: "BAD_REQUEST", message: "\u5C3E\u6B3E\u5DF2\u4ED8\u6B3E" });
+    throw new TRPCError6({ code: "BAD_REQUEST", message: "\u5C3E\u6B3E\u5DF2\u4ED8\u6B3E" });
   }
   if (balancePayment.paymentStatus !== "pending" && balancePayment.paymentStatus !== "failed") {
-    throw new TRPCError5({
+    throw new TRPCError6({
       code: "BAD_REQUEST",
       message: "\u6B64\u5C3E\u6B3E\u9023\u7D50\u76EE\u524D\u4E0D\u53EF\u4ED8\u6B3E"
     });
   }
   const db = await getDb();
   if (!db)
-    throw new TRPCError5({
+    throw new TRPCError6({
       code: "INTERNAL_SERVER_ERROR",
       message: "Database not available"
     });
@@ -5453,7 +5575,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
     cvsType = void 0;
     const countryCode = input.intlCountry.trim();
     if (!isOverseasShipCountryCode(countryCode)) {
-      throw new TRPCError5({
+      throw new TRPCError6({
         code: "BAD_REQUEST",
         message: "\u4E0D\u652F\u63F4\u7684\u6D77\u5916\u914D\u9001\u5730\u5340"
       });
@@ -5521,7 +5643,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
       await tx.execute(
         sql7`SELECT \`id\` FROM \`orderBalancePayments\` WHERE \`id\` = ${balancePayment.id} FOR UPDATE`
       );
-      const [currentBalance] = await tx.select({ paymentStatus: orderBalancePayments.paymentStatus }).from(orderBalancePayments).where(eq11(orderBalancePayments.id, balancePayment.id)).limit(1);
+      const [currentBalance] = await tx.select({ paymentStatus: orderBalancePayments.paymentStatus }).from(orderBalancePayments).where(eq12(orderBalancePayments.id, balancePayment.id)).limit(1);
       if (!currentBalance || !["pending", "failed"].includes(currentBalance.paymentStatus))
         return false;
       await tx.update(orderBalancePayments).set({
@@ -5536,7 +5658,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
           confirmedAt: now.toISOString()
         },
         paidAt: now
-      }).where(eq11(orderBalancePayments.id, balancePayment.id));
+      }).where(eq12(orderBalancePayments.id, balancePayment.id));
       await tx.update(orders).set({
         ...orderUpdate,
         orderStatus: "paid",
@@ -5547,11 +5669,11 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
           1,
           balancePayment.order.totalAmount - (balancePayment.totalAmount ?? balancePayment.amount)
         )
-      }).where(eq11(orders.id, balancePayment.orderId));
+      }).where(eq12(orders.id, balancePayment.orderId));
       return true;
     });
     if (!completed) {
-      throw new TRPCError5({
+      throw new TRPCError6({
         code: "CONFLICT",
         message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762"
       });
@@ -5586,7 +5708,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
       });
     } catch (error) {
       if (error instanceof Error && error.message === "Inactive balance payment cannot be retried") {
-        throw new TRPCError5({
+        throw new TRPCError6({
           code: "CONFLICT",
           message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762"
         });
@@ -5621,11 +5743,11 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
     tradeNo: null,
     ecpayNotifyData: null,
     paidAt: null
-  }).where(eq11(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
+  }).where(eq12(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
   const [existingClearQuartzItem] = await db.select().from(orderItems).where(
-    and7(
-      eq11(orderItems.orderId, balancePayment.orderId),
-      eq11(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
+    and8(
+      eq12(orderItems.orderId, balancePayment.orderId),
+      eq12(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
     )
   ).limit(1);
   if (clearQuartzChipsAddOn) {
@@ -5638,7 +5760,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
       isPreorder: false
     };
     if (existingClearQuartzItem) {
-      await db.update(orderItems).set(itemValues).where(eq11(orderItems.id, existingClearQuartzItem.id));
+      await db.update(orderItems).set(itemValues).where(eq12(orderItems.id, existingClearQuartzItem.id));
     } else {
       await db.insert(orderItems).values({
         orderId: balancePayment.orderId,
@@ -5651,7 +5773,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
     ...orderUpdate,
     totalAmount: balancePayment.order.totalAmount - (balancePayment.totalAmount ?? balancePayment.amount) + totalAmount,
     ...clearQuartzChipsAddOn ? { inventoryDeducted: false } : {}
-  }).where(eq11(orders.id, balancePayment.orderId));
+  }).where(eq12(orders.id, balancePayment.orderId));
   return {
     kind: "atm",
     amount: totalAmount,
@@ -5659,6 +5781,25 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
     paymentFee: feeSummary.paymentFee,
     bankInfo: STORE_BANK_INFO
   };
+}
+async function assertPaymentCouponReserved(order) {
+  if (!order.items.some((item) => item.productId === COUPON_DISCOUNT_PRODUCT_ID)) return;
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [coupon] = await db.select({
+    reservedAt: memberCoupons.reservedAt,
+    expiresAt: memberCoupons.expiresAt
+  }).from(memberCoupons).where(and8(
+    eq12(memberCoupons.orderId, order.id),
+    eq12(memberCoupons.status, "reserved")
+  )).limit(1);
+  const now = Date.now();
+  if (!coupon?.reservedAt || coupon.expiresAt.getTime() <= now || coupon.reservedAt.getTime() + COUPON_RESERVATION_TTL_MS <= now) {
+    throw new TRPCError6({ code: "CONFLICT", message: "\u9019\u7B46\u8A02\u55AE\u7684\u512A\u60E0\u5238\u4FDD\u7559\u5DF2\u5931\u6548\uFF0C\u8ACB\u806F\u7D61\u5BA2\u670D\u78BA\u8A8D\u3002" });
+  }
+}
+function isPendingOnlineOrder(order) {
+  return order.paymentStatus === "pending" && order.orderStatus === "pending_payment";
 }
 var orderRouter = router({
   /**
@@ -5785,7 +5926,7 @@ var orderRouter = router({
     }).map((item) => ({ ...item, configurationSnapshot: null }));
     submittedItems = await normalizePurchaseOptionItems(submittedItems);
     if (submittedItems.length === 0) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8CFC\u7269\u8ECA\u6C92\u6709\u53EF\u7D50\u5E33\u5546\u54C1" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8CFC\u7269\u8ECA\u6C92\u6709\u53EF\u7D50\u5E33\u5546\u54C1" });
     }
     const isCustomOrder = isCustomDepositProduct(submittedItems);
     const qualifiedAt = /* @__PURE__ */ new Date();
@@ -5793,9 +5934,9 @@ var orderRouter = router({
     const productSubtotal = submittedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const activityDiscount = isCustomOrder ? 0 : promotionDiscount(productSubtotal, activePromotion);
     if (input.expectedPromotion && (input.expectedPromotion.id !== (activePromotion?.id ?? null) || input.expectedPromotion.discount !== activityDiscount || input.expectedPromotion.subtotal != null && input.expectedPromotion.subtotal !== productSubtotal)) {
-      throw new TRPCError5({ code: "CONFLICT", message: "\u6D3B\u52D5\u6216\u5546\u54C1\u91D1\u984D\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u7D50\u5E33\u9801\u78BA\u8A8D\u91D1\u984D" });
+      throw new TRPCError6({ code: "CONFLICT", message: "\u6D3B\u52D5\u6216\u5546\u54C1\u91D1\u984D\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u7D50\u5E33\u9801\u78BA\u8A8D\u91D1\u984D" });
     }
-    if (isCustomOrder && input.memberCouponId != null) throw new TRPCError5({ code: "BAD_REQUEST", message: "\u5BA2\u88FD\u512A\u60E0\u5238\u8ACB\u65BC\u6700\u7D42\u5831\u50F9\u5F8C\u5728\u5C3E\u6B3E\u4F7F\u7528" });
+    if (isCustomOrder && input.memberCouponId != null) throw new TRPCError6({ code: "BAD_REQUEST", message: "\u5BA2\u88FD\u512A\u60E0\u5238\u8ACB\u65BC\u6700\u7D42\u5831\u50F9\u5F8C\u5728\u5C3E\u6B3E\u4F7F\u7528" });
     const checkoutRegion = isCustomOrder ? "domestic" : input.checkoutRegion;
     const isOverseas = checkoutRegion === "overseas";
     const shippingMethod = isCustomOrder ? "home" : isOverseas ? "home" : input.shippingMethod;
@@ -5805,7 +5946,7 @@ var orderRouter = router({
       const productId = item.baseProductId ?? item.id;
       const availability = await getProductAvailability(productId);
       if (availability.isMonthlyLimited && (!availability.available || availability.stock !== -1 && availability.stock < item.quantity)) {
-        throw new TRPCError5({
+        throw new TRPCError6({
           code: "BAD_REQUEST",
           message: `\u300C${item.name}\u300D\u5DF2\u552E\u5B8C\uFF0C\u7121\u6CD5\u9810\u8CFC\u3002`
         });
@@ -5827,7 +5968,7 @@ var orderRouter = router({
       cvsType = void 0;
       const countryCode = input.intlCountry.trim();
       if (!isOverseasShipCountryCode(countryCode)) {
-        throw new TRPCError5({ code: "BAD_REQUEST", message: "\u4E0D\u652F\u63F4\u7684\u6D77\u5916\u914D\u9001\u5730\u5340" });
+        throw new TRPCError6({ code: "BAD_REQUEST", message: "\u4E0D\u652F\u63F4\u7684\u6D77\u5916\u914D\u9001\u5730\u5340" });
       }
       overseasCountry = countryCode;
       const formatted = formatOverseasShippingAddress({
@@ -5871,13 +6012,13 @@ var orderRouter = router({
     let couponToReserve = null;
     if (input.memberCouponId != null) {
       if (couponUserId == null) {
-        throw new TRPCError5({ code: "UNAUTHORIZED", message: "\u8ACB\u5148\u767B\u5165\u6703\u54E1\u624D\u80FD\u4F7F\u7528\u512A\u60E0\u5238" });
+        throw new TRPCError6({ code: "UNAUTHORIZED", message: "\u8ACB\u5148\u767B\u5165\u6703\u54E1\u624D\u80FD\u4F7F\u7528\u512A\u60E0\u5238" });
       }
       let coupon;
       try {
         coupon = await getCouponForCheckout(input.memberCouponId, couponUserId);
       } catch (error) {
-        if (error instanceof CouponError) throw new TRPCError5({ code: "BAD_REQUEST", message: error.message });
+        if (error instanceof CouponError) throw new TRPCError6({ code: "BAD_REQUEST", message: error.message });
         throw error;
       }
       const productSubtotal2 = submittedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -5887,7 +6028,7 @@ var orderRouter = router({
         coupon
       });
       if (!discount.ok) {
-        throw new TRPCError5({ code: "BAD_REQUEST", message: `\u300C${coupon.name}\u300D\u7121\u6CD5\u4F7F\u7528\uFF1A${discount.reason}` });
+        throw new TRPCError6({ code: "BAD_REQUEST", message: `\u300C${coupon.name}\u300D\u7121\u6CD5\u4F7F\u7528\uFF1A${discount.reason}` });
       }
       feeItems.push({
         id: COUPON_DISCOUNT_PRODUCT_ID,
@@ -5907,11 +6048,11 @@ var orderRouter = router({
       const receiptBase64 = input.transferReceiptImageBase64;
       const receiptContentType = input.transferReceiptImageContentType;
       if (!receiptBase64 || !receiptContentType || !TRANSFER_RECEIPT_CONTENT_TYPES.has(receiptContentType)) {
-        throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8ACB\u4E0A\u50B3\u8F49\u5E33\u6210\u529F\u622A\u5716" });
+        throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8ACB\u4E0A\u50B3\u8F49\u5E33\u6210\u529F\u622A\u5716" });
       }
       const receiptBuffer = Buffer.from(receiptBase64, "base64");
       if (receiptBuffer.length === 0 || receiptBuffer.length > 6 * 1024 * 1024) {
-        throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8F49\u5E33\u622A\u5716\u5927\u5C0F\u9700\u5C0F\u65BC 6MB" });
+        throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8F49\u5E33\u622A\u5716\u5927\u5C0F\u9700\u5C0F\u65BC 6MB" });
       }
       const ext = getReceiptExtension(receiptContentType, input.transferReceiptImageFilename);
       const uploaded = await storagePut(`transfer-receipts/${merchantTradeNo}-${Date.now()}.${ext}`, receiptBuffer, receiptContentType);
@@ -5948,7 +6089,7 @@ var orderRouter = router({
     }
     const couponReservedAt = couponToReserve && couponUserId != null ? await reserveCoupon(couponToReserve.id, couponUserId) : null;
     if (couponToReserve && !couponReservedAt) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u9019\u5F35\u512A\u60E0\u5238\u76EE\u524D\u7121\u6CD5\u4F7F\u7528\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u9019\u5F35\u512A\u60E0\u5238\u76EE\u524D\u7121\u6CD5\u4F7F\u7528\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
     }
     let createdOrderId;
     try {
@@ -5975,7 +6116,7 @@ var orderRouter = router({
       const attached = await attachReservedCouponToOrder(couponToReserve.id, couponReservedAt, createdOrderId);
       if (!attached) {
         await deleteCancelledOrderRecords(await getDb(), [createdOrderId]);
-        throw new TRPCError5({ code: "BAD_REQUEST", message: "\u9019\u5F35\u512A\u60E0\u5238\u76EE\u524D\u7121\u6CD5\u4F7F\u7528\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
+        throw new TRPCError6({ code: "BAD_REQUEST", message: "\u9019\u5F35\u512A\u60E0\u5238\u76EE\u524D\u7121\u6CD5\u4F7F\u7528\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
       }
     }
     if (paymentMethod === "atm") {
@@ -5986,12 +6127,15 @@ var orderRouter = router({
       const returnUrl = `${origin}/order/${encodeURIComponent(merchantTradeNo)}?paypal_return=1`;
       const cancelUrl = `${origin}/order/${encodeURIComponent(merchantTradeNo)}?paypal_cancel=1`;
       try {
-        const { approvalUrl } = await createPayPalCheckoutOrder({
+        const { approvalUrl, paypalOrderId } = await createPayPalCheckoutOrder({
           merchantTradeNo,
           totalAmountTwd: totalAmount,
           returnUrl,
           cancelUrl
         });
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        await db.update(orders).set({ paypalOrderId }).where(eq12(orders.id, createdOrderId));
         return {
           kind: "paypal",
           merchantTradeNo,
@@ -6001,7 +6145,7 @@ var orderRouter = router({
       } catch (e) {
         console.error("[createAndPay paypal]", e);
         const missing = e instanceof Error && e.message === "PAYPAL_CREDENTIALS_MISSING";
-        throw new TRPCError5({
+        throw new TRPCError6({
           code: missing ? "PRECONDITION_FAILED" : "INTERNAL_SERVER_ERROR",
           message: missing ? "\u6D77\u5916 PayPal \u4ED8\u6B3E\u5C1A\u672A\u5B8C\u6210\u5546\u5E97\u8A2D\u5B9A\uFF0C\u8ACB\u6539\u9078\u570B\u5167\u7D50\u5E33\u6216\u806F\u7D61\u5BA2\u670D\u3002" : "\u5EFA\u7ACB PayPal \u4ED8\u6B3E\u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002"
         });
@@ -6038,9 +6182,77 @@ var orderRouter = router({
       paymentParams
     };
   }),
-  /**
-   * PayPal 核准後於 return 頁呼叫：驗證訂單與 PayPal Order 後 Capture
-   */
+  resumePayment: rateLimitedProtectedProcedure({ scope: "payment-resume", limit: 10, windowMs: 15 * 6e4 }).input(z3.object({
+    merchantTradeNo: z3.string().min(1).max(32),
+    confirmPreviousTradeNo: z3.string().min(1).max(32).optional()
+  })).mutation(async ({ input, ctx }) => {
+    const identity = await resolveMemberIdentity(ctx.user);
+    const order = await getOrderWithItems(input.merchantTradeNo);
+    if (!order || !isOrderOwnedByMember(order, identity)) {
+      throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
+    }
+    if (!isPendingOnlineOrder(order)) {
+      throw new TRPCError6({ code: "CONFLICT", message: "\u9019\u7B46\u8A02\u55AE\u76EE\u524D\u7121\u6CD5\u7E7C\u7E8C\u4ED8\u6B3E\uFF0C\u8ACB\u78BA\u8A8D\u6700\u65B0\u72C0\u614B\u3002" });
+    }
+    const orderUrl = `/order/${encodeURIComponent(order.merchantTradeNo)}`;
+    if (order.paymentMethod === "paypal" && order.paypalOrderId) {
+      const details = await getPayPalOrderDetails(order.paypalOrderId, order.merchantTradeNo, order.totalAmount).catch(() => {
+        throw new TRPCError6({ code: "BAD_GATEWAY", message: "\u66AB\u6642\u7121\u6CD5\u78BA\u8A8D PayPal \u4ED8\u6B3E\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002" });
+      });
+      if (details.status === "COMPLETED" && getCompletedPayPalCapture(details)) {
+        return { kind: "paypal", approvalUrl: `${orderUrl}?paypal_return=1&token=${encodeURIComponent(order.paypalOrderId)}` };
+      }
+      if (details.status === "CREATED" || details.status === "PAYER_ACTION_REQUIRED" || details.status === "APPROVED") {
+        await assertPaymentCouponReserved(order);
+        const approvalUrl = details.status === "APPROVED" ? `${orderUrl}?paypal_return=1&token=${encodeURIComponent(order.paypalOrderId)}` : details.links?.find((link) => link.rel === "approve" || link.rel === "payer-action")?.href;
+        if (approvalUrl) return { kind: "paypal", approvalUrl };
+      }
+      throw new TRPCError6({ code: "CONFLICT", message: "PayPal \u4ED8\u6B3E\u66AB\u6642\u7121\u6CD5\u63A5\u7E8C\uFF0C\u8ACB\u78BA\u8A8D\u4ED8\u6B3E\u72C0\u614B\u6216\u806F\u7D61\u5BA2\u670D\u3002" });
+    }
+    if (order.paymentMethod !== "credit") {
+      throw new TRPCError6({ code: "CONFLICT", message: "\u9019\u7B46\u8A02\u55AE\u76EE\u524D\u7121\u6CD5\u7E7C\u7E8C\u4ED8\u6B3E\u3002" });
+    }
+    const replacements2 = await listECPayOrderReplacements(order.id, order.merchantTradeNo);
+    const previousTradeNo = replacements2[0]?.merchantTradeNo ?? order.merchantTradeNo;
+    if (input.confirmPreviousTradeNo && input.confirmPreviousTradeNo !== previousTradeNo) {
+      throw new TRPCError6({ code: "CONFLICT", message: "\u6B64\u8A02\u55AE\u5DF2\u6709\u65B0\u7684\u4ED8\u6B3E\u9801\uFF0C\u8ACB\u5148\u78BA\u8A8D\u6700\u65B0\u4ED8\u6B3E\u72C0\u614B\u3002" });
+    }
+    let previousStatus;
+    for (const merchantTradeNo2 of [...replacements2.map((payment) => payment.merchantTradeNo), order.merchantTradeNo]) {
+      const status = await queryECPayTradeStatus(merchantTradeNo2).catch(() => {
+        throw new TRPCError6({ code: "BAD_GATEWAY", message: "\u66AB\u6642\u7121\u6CD5\u78BA\u8A8D\u7DA0\u754C\u4ED8\u6B3E\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002" });
+      });
+      if (merchantTradeNo2 === previousTradeNo) previousStatus = status;
+      if (status === "1") {
+        throw new TRPCError6({ code: "CONFLICT", message: "\u7DA0\u754C\u5DF2\u6536\u5230\u4ED8\u6B3E\uFF0C\u8ACB\u7B49\u5F85\u8A02\u55AE\u72C0\u614B\u66F4\u65B0\u3002" });
+      }
+      if (!["0", "10200095", "10200047"].includes(status)) {
+        throw new TRPCError6({ code: "CONFLICT", message: "\u7DA0\u754C\u4EA4\u6613\u4ECD\u5F85\u78BA\u8A8D\uFF0C\u8ACB\u7A0D\u5F8C\u67E5\u770B\u8A02\u55AE\u72C0\u614B\u3002" });
+      }
+    }
+    if (!input.confirmPreviousTradeNo) return { kind: "ecpay_confirm", previousTradeNo };
+    await assertPaymentCouponReserved(order);
+    const merchantTradeNo = await createECPayOrderReplacement({
+      orderId: order.id,
+      totalAmount: order.totalAmount,
+      previousTradeNo,
+      previousWasNeverSubmitted: previousStatus === "10200047"
+    });
+    const origin = siteBaseUrl(ctx.req);
+    return {
+      kind: "ecpay_credit",
+      paymentURL: ECPAY_CONFIG.PaymentURL,
+      paymentParams: buildCreditPaymentParams({
+        merchantTradeNo,
+        tradeDesc: "\u691BCrystal\u80FD\u91CF\u6C34\u6676",
+        itemName: order.items.map((item) => `${item.productName} x${item.quantity}`).join("#"),
+        totalAmount: order.totalAmount,
+        returnURL: `${origin}/api/ecpay/notify`,
+        orderResultURL: `${origin}/api/ecpay/order-result`,
+        clientBackURL: `${origin}/member`
+      })
+    };
+  }),
   capturePayPal: rateLimitedPublicProcedure({ scope: "paypal-capture", limit: 20, windowMs: 15 * 6e4 }).input(
     z3.object({
       merchantTradeNo: z3.string().min(1),
@@ -6049,10 +6261,10 @@ var orderRouter = router({
   ).mutation(async ({ input }) => {
     const order = await getOrderWithItems(input.merchantTradeNo);
     if (!order) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
     }
     if (order.paymentMethod !== "paypal") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u7121\u9700 PayPal \u6263\u6B3E" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u7121\u9700 PayPal \u6263\u6B3E" });
     }
     if (order.paymentStatus === "paid" || order.paymentStatus === "confirmed") {
       await recordAuditEventSafely({
@@ -6067,11 +6279,17 @@ var orderRouter = router({
       });
       return { success: true, alreadyPaid: true };
     }
-    if (order.paymentStatus !== "pending") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8A02\u55AE\u72C0\u614B\u7121\u6CD5\u5B8C\u6210\u4ED8\u6B3E" });
+    if (!isPendingOnlineOrder(order)) {
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8A02\u55AE\u72C0\u614B\u7121\u6CD5\u5B8C\u6210\u4ED8\u6B3E" });
     }
+    let details;
     try {
-      await verifyPayPalOrderBelongsToMerchant(input.paypalOrderId, input.merchantTradeNo);
+      if (order.paypalOrderId) {
+        if (order.paypalOrderId !== input.paypalOrderId) throw new Error("PAYPAL_ORDER_MISMATCH");
+        details = await getPayPalOrderDetails(order.paypalOrderId, input.merchantTradeNo, order.totalAmount);
+      } else {
+        await verifyPayPalOrderBelongsToMerchant(input.paypalOrderId, input.merchantTradeNo);
+      }
     } catch (e) {
       console.error("[capturePayPal verify]", e);
       await recordAuditEventSafely({
@@ -6085,20 +6303,34 @@ var orderRouter = router({
         summary: "PayPal \u8A02\u55AE\u6B78\u5C6C\u9A57\u8B49\u5931\u6557",
         details: { paypalOrderId: input.paypalOrderId, error: e instanceof Error ? e.message : String(e) }
       });
-      throw new TRPCError5({
+      throw new TRPCError6({
         code: "FORBIDDEN",
         message: e instanceof Error && e.message === "PAYPAL_ORDER_MISMATCH" ? "\u4ED8\u6B3E\u8CC7\u6599\u8207\u8A02\u55AE\u4E0D\u7B26" : "\u7121\u6CD5\u9A57\u8B49 PayPal \u8A02\u55AE"
       });
     }
     try {
-      const cap = await capturePayPalOrder(input.paypalOrderId);
+      const completedCaptureId = details?.status === "COMPLETED" ? getCompletedPayPalCapture(details) : void 0;
+      if (details && !completedCaptureId) {
+        if (details.status !== "APPROVED" || details.purchase_units?.[0]?.payments?.captures?.length) {
+          throw new TRPCError6({ code: "CONFLICT", message: "PayPal \u4ED8\u6B3E\u4ECD\u5F85\u78BA\u8A8D\u3002" });
+        }
+        await assertPaymentCouponReserved(order);
+      }
+      const cap = completedCaptureId && details ? { status: "completed", captureId: completedCaptureId, raw: details } : await capturePayPalOrder(input.paypalOrderId);
       if (cap.status !== "completed") {
-        throw new TRPCError5({
+        throw new TRPCError6({
           code: "BAD_REQUEST",
           message: cap.message ?? "PayPal \u6263\u6B3E\u5931\u6557"
         });
       }
-      await markOrderPaidPayPal(input.merchantTradeNo, cap.captureId, cap.raw);
+      const claimed = await markOrderPaidPayPal(input.merchantTradeNo, cap.captureId, cap.raw);
+      if (!claimed) {
+        const current = await getOrderWithItems(input.merchantTradeNo);
+        if (current?.paymentStatus === "paid" || current?.paymentStatus === "confirmed") {
+          return { success: true, alreadyPaid: true };
+        }
+        throw new TRPCError6({ code: "CONFLICT", message: "PayPal \u5DF2\u6536\u5230\u4ED8\u6B3E\uFF0C\u8A02\u55AE\u72C0\u614B\u5F85\u78BA\u8A8D\uFF0C\u8ACB\u806F\u7D61\u5BA2\u670D\u3002" });
+      }
       await markCouponUsedForOrderSafely(order.id, { merchantTradeNo: input.merchantTradeNo });
       await deductInventoryAfterPayment(input.merchantTradeNo);
       await notifyCustomerOrderPlacedSafely(order.id);
@@ -6125,9 +6357,9 @@ var orderRouter = router({
         summary: "PayPal \u8A02\u55AE Capture \u5931\u6557",
         details: { paypalOrderId: input.paypalOrderId, error: e instanceof Error ? e.message : String(e) }
       });
-      if (e instanceof TRPCError5) throw e;
+      if (e instanceof TRPCError6) throw e;
       console.error("[capturePayPal]", e);
-      throw new TRPCError5({
+      throw new TRPCError6({
         code: "INTERNAL_SERVER_ERROR",
         message: e instanceof Error ? e.message : "PayPal \u6263\u6B3E\u767C\u751F\u932F\u8AA4"
       });
@@ -6168,30 +6400,30 @@ var orderRouter = router({
     if (!db) throw new Error("Database not available");
     const order = await getOrderWithItems(input.merchantTradeNo);
     if (!order) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
     }
     assertOrderAccess(order, ctx, input);
     if (!order.isCustomOrder) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u4E0D\u662F\u5BA2\u88FD\u5316\u8A02\u91D1\u8A02\u55AE" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u4E0D\u662F\u5BA2\u88FD\u5316\u8A02\u91D1\u8A02\u55AE" });
     }
     const hasMatchingProduct = order.items.some((item) => item.productId === input.productId);
     if (!hasMatchingProduct) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8868\u55AE\u65B9\u6848\u8207\u8A02\u55AE\u5546\u54C1\u4E0D\u7B26" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8868\u55AE\u65B9\u6848\u8207\u8A02\u55AE\u5546\u54C1\u4E0D\u7B26" });
     }
     const targetItem = input.orderItemId ? order.items.find((item) => item.id === input.orderItemId && item.productId === input.productId) : order.items.find((item) => item.productId === input.productId);
     if (!targetItem) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u9019\u4E00\u7B46\u5BA2\u88FD\u8A02\u91D1\u5546\u54C1" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u9019\u4E00\u7B46\u5BA2\u88FD\u8A02\u91D1\u5546\u54C1" });
     }
     const itemIndex = input.itemIndex ?? 1;
     if (itemIndex < 1 || itemIndex > targetItem.quantity) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u5BA2\u88FD\u8868\u55AE\u4EF6\u6578\u8207\u8A02\u55AE\u5546\u54C1\u4E0D\u7B26" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u5BA2\u88FD\u8868\u55AE\u4EF6\u6578\u8207\u8A02\u55AE\u5546\u54C1\u4E0D\u7B26" });
     }
     const canSubmit = order.paymentStatus === "paid" || order.paymentStatus === "confirmed" || order.paymentStatus === "transfer_pending";
     if (!canSubmit) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u5B8C\u6210\u4ED8\u6B3E\u5F8C\u518D\u586B\u5BEB\u5BA2\u88FD\u9700\u6C42" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u5B8C\u6210\u4ED8\u6B3E\u5F8C\u518D\u586B\u5BEB\u5BA2\u88FD\u9700\u6C42" });
     }
     if (order.orderStatus === "cancelled" || order.paymentStatus === "failed" || order.paymentStatus === "cancelled") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u72C0\u614B\u7121\u6CD5\u586B\u5BEB\u5BA2\u88FD\u9700\u6C42" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u72C0\u614B\u7121\u6CD5\u586B\u5BEB\u5BA2\u88FD\u9700\u6C42" });
     }
     const saved = await saveCustomConsultationNote({
       merchantTradeNo: input.merchantTradeNo,
@@ -6202,7 +6434,7 @@ var orderRouter = router({
       expectedNote: order.customerNote
     });
     if (!saved) {
-      throw new TRPCError5({
+      throw new TRPCError6({
         code: "CONFLICT",
         message: "\u9019\u7B46\u8A02\u55AE\u525B\u624D\u6709\u5176\u4ED6\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u9001\u51FA\u4E00\u6B21"
       });
@@ -6219,7 +6451,7 @@ var orderRouter = router({
     lastFive: z3.string().length(5).regex(/^\d+$/)
   })).mutation(async ({ input, ctx }) => {
     const order = await getOrderWithItems(input.merchantTradeNo);
-    if (!order) throw new TRPCError5({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
+    if (!order) throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
     assertOrderAccess(order, ctx, input);
     await updateOrderTransferLastFive(input.merchantTradeNo, input.lastFive);
     return { success: true };
@@ -6230,7 +6462,7 @@ var orderRouter = router({
   confirmTransfer: adminProcedure.input(z3.object({ orderId: z3.number() })).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new Error("Database not available");
-    const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq11(orders.id, input.orderId)).limit(1);
+    const [order] = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq12(orders.id, input.orderId)).limit(1);
     if (!order) throw new Error("Order not found");
     await confirmTransferPayment(order.merchantTradeNo);
     await markCouponUsedForOrderSafely(input.orderId, { merchantTradeNo: order.merchantTradeNo });
@@ -6246,20 +6478,20 @@ var orderRouter = router({
   })).mutation(async ({ input, ctx }) => {
     const db = await getDb();
     if (!db) throw new Error("Database not available");
-    const [order] = await db.select({ id: orders.id, merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq11(orders.id, input.orderId)).limit(1);
+    const [order] = await db.select({ id: orders.id, merchantTradeNo: orders.merchantTradeNo }).from(orders).where(eq12(orders.id, input.orderId)).limit(1);
     if (!order) throw new Error("Order not found");
     const operationContext = await getOrderOperationContext(db, input.orderId);
     if (input.status === "transfer_pending") {
-      await db.update(orders).set({ paymentStatus: "transfer_pending" }).where(eq11(orders.id, order.id));
+      await db.update(orders).set({ paymentStatus: "transfer_pending" }).where(eq12(orders.id, order.id));
       return { success: true };
     }
     if (MERGED_ORDER_SYNC_STATUSES.has(input.status)) {
       if (FULFILLMENT_STATUSES.has(input.status)) {
         await assertReadyForFulfillment(db, operationContext);
       }
-      await db.update(orders).set({ orderStatus: input.status }).where(inArray3(orders.id, operationContext.orderIds));
+      await db.update(orders).set({ orderStatus: input.status }).where(inArray4(orders.id, operationContext.orderIds));
       if (input.status === "cancelled") {
-        const affectedOrders = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(inArray3(orders.id, operationContext.orderIds));
+        const affectedOrders = await db.select({ merchantTradeNo: orders.merchantTradeNo }).from(orders).where(inArray4(orders.id, operationContext.orderIds));
         await Promise.all(
           affectedOrders.map((affectedOrder) => restoreInventoryOnCancel(affectedOrder.merchantTradeNo))
         );
@@ -6280,7 +6512,7 @@ var orderRouter = router({
     }
     await updateOrderStatus(order.merchantTradeNo, input.status);
     if (input.status === "paid") {
-      await db.update(orders).set({ paymentStatus: "paid", paidAt: /* @__PURE__ */ new Date() }).where(eq11(orders.id, order.id));
+      await db.update(orders).set({ paymentStatus: "paid", paidAt: /* @__PURE__ */ new Date() }).where(eq12(orders.id, order.id));
       await deductInventoryAfterPayment(order.merchantTradeNo);
     }
     if (COUPON_CONSUMING_ORDER_STATUSES.has(input.status)) {
@@ -6294,10 +6526,10 @@ var orderRouter = router({
   deleteCancelledOrder: adminProcedure.input(z3.object({ orderId: z3.number() })).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new Error("Database not available");
-    const [order] = await db.select({ id: orders.id, orderStatus: orders.orderStatus }).from(orders).where(eq11(orders.id, input.orderId)).limit(1);
-    if (!order) throw new TRPCError5({ code: "NOT_FOUND", message: "Order not found" });
+    const [order] = await db.select({ id: orders.id, orderStatus: orders.orderStatus }).from(orders).where(eq12(orders.id, input.orderId)).limit(1);
+    if (!order) throw new TRPCError6({ code: "NOT_FOUND", message: "Order not found" });
     if (order.orderStatus !== "cancelled") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u53EA\u80FD\u522A\u9664\u5DF2\u53D6\u6D88\u7684\u8A02\u55AE" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u53EA\u80FD\u522A\u9664\u5DF2\u53D6\u6D88\u7684\u8A02\u55AE" });
     }
     await deleteCancelledOrderRecords(db, [order.id]);
     return { success: true };
@@ -6317,13 +6549,13 @@ var orderRouter = router({
       id: orders.id,
       orderStatus: orders.orderStatus,
       merchantTradeNo: orders.merchantTradeNo
-    }).from(orders).where(inArray3(orders.id, orderIds));
+    }).from(orders).where(inArray4(orders.id, orderIds));
     if (rows.length !== orderIds.length) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "\u90E8\u5206\u8A02\u55AE\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "\u90E8\u5206\u8A02\u55AE\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
     }
     const notCancelled = rows.filter((order) => order.orderStatus !== "cancelled");
     if (notCancelled.length > 0) {
-      throw new TRPCError5({
+      throw new TRPCError6({
         code: "BAD_REQUEST",
         message: `\u53EA\u80FD\u522A\u9664\u5DF2\u53D6\u6D88\u7684\u8A02\u55AE\uFF1A${notCancelled.map((order) => order.merchantTradeNo).join(", ")}`
       });
@@ -6345,31 +6577,31 @@ var orderRouter = router({
     if (!db) throw new Error("Database not available");
     const orderIds = Array.from(new Set(input.orderIds));
     if (orderIds.length < 2) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8ACB\u81F3\u5C11\u9078\u53D6\u5169\u7B46\u4E0D\u540C\u8A02\u55AE" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8ACB\u81F3\u5C11\u9078\u53D6\u5169\u7B46\u4E0D\u540C\u8A02\u55AE" });
     }
-    const rows = await db.select().from(orders).where(inArray3(orders.id, orderIds));
+    const rows = await db.select().from(orders).where(inArray4(orders.id, orderIds));
     if (rows.length !== orderIds.length) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "\u90E8\u5206\u8A02\u55AE\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "\u90E8\u5206\u8A02\u55AE\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u8A66" });
     }
     const customOrderIds = new Set(rows.filter((order) => order.isCustomOrder).map((order) => order.id));
     const unmergeable = rows.filter((order) => !mergeableOrderStatuses.has(order.orderStatus));
     if (unmergeable.length > 0) {
-      throw new TRPCError5({
+      throw new TRPCError6({
         code: "BAD_REQUEST",
         message: `\u53EA\u80FD\u5408\u4F75\u5C1A\u672A\u51FA\u8CA8/\u672A\u53D6\u6D88\u7684\u8A02\u55AE\uFF1A${unmergeable.map((order) => order.merchantTradeNo).join(", ")}`
       });
     }
     const normalizedEmails = new Set(rows.map((order) => normalizeOrderEmail(order.buyerEmail)));
     if (normalizedEmails.size > 1) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u53EA\u80FD\u5408\u4F75\u540C\u4E00\u4F4D\u8CB7\u5BB6\u7684\u8A02\u55AE" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u53EA\u80FD\u5408\u4F75\u540C\u4E00\u4F4D\u8CB7\u5BB6\u7684\u8A02\u55AE" });
     }
-    const existingLogistics = await db.select({ orderId: logisticsOrders.orderId }).from(logisticsOrders).where(inArray3(logisticsOrders.orderId, orderIds));
+    const existingLogistics = await db.select({ orderId: logisticsOrders.orderId }).from(logisticsOrders).where(inArray4(logisticsOrders.orderId, orderIds));
     if (existingLogistics.length > 0) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u5DF2\u6709\u7269\u6D41\u55AE\u7684\u8A02\u55AE\u4E0D\u80FD\u518D\u5408\u4F75" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u5DF2\u6709\u7269\u6D41\u55AE\u7684\u8A02\u55AE\u4E0D\u80FD\u518D\u5408\u4F75" });
     }
-    const existingMergeMembers = await db.select({ orderId: orderMergeMembers.orderId }).from(orderMergeMembers).where(inArray3(orderMergeMembers.orderId, orderIds));
+    const existingMergeMembers = await db.select({ orderId: orderMergeMembers.orderId }).from(orderMergeMembers).where(inArray4(orderMergeMembers.orderId, orderIds));
     if (existingMergeMembers.length > 0) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u9078\u53D6\u7684\u8A02\u55AE\u5DF2\u6709\u5408\u4F75\u7D00\u9304" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u9078\u53D6\u7684\u8A02\u55AE\u5DF2\u6709\u5408\u4F75\u7D00\u9304" });
     }
     const latestOrder = rows.reduce(
       (latest, order) => new Date(order.createdAt).getTime() > new Date(latest.createdAt).getTime() ? order : latest
@@ -6377,13 +6609,13 @@ var orderRouter = router({
     const mainOrderId = orderIds.find((orderId) => customOrderIds.has(orderId)) ?? latestOrder.id;
     const mainOrder = rows.find((order) => order.id === mainOrderId);
     if (!mainOrder) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u53EF\u4F5C\u70BA\u4E3B\u8A02\u55AE\u7684\u8A02\u55AE" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u53EF\u4F5C\u70BA\u4E3B\u8A02\u55AE\u7684\u8A02\u55AE" });
     }
     const promotionOrders = rows.filter(usesPromotionFlow);
-    if (promotionOrders.length > 0 && promotionOrders.length !== rows.length) throw new TRPCError5({ code: "BAD_REQUEST", message: "\u65B0\u820A\u6D41\u7A0B\u8A02\u55AE\u66AB\u4E0D\u652F\u63F4\u8DE8\u7248\u672C\u5408\u4F75\uFF1B\u8ACB\u5206\u5225\u8655\u7406\u5C3E\u6B3E" });
+    if (promotionOrders.length > 0 && promotionOrders.length !== rows.length) throw new TRPCError6({ code: "BAD_REQUEST", message: "\u65B0\u820A\u6D41\u7A0B\u8A02\u55AE\u66AB\u4E0D\u652F\u63F4\u8DE8\u7248\u672C\u5408\u4F75\uFF1B\u8ACB\u5206\u5225\u8655\u7406\u5C3E\u6B3E" });
     if (promotionOrders.length > 0) {
-      const activeBalances = await db.select().from(orderBalancePayments).where(inArray3(orderBalancePayments.orderId, orderIds));
-      if (activeBalances.length) throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8ACB\u5728\u7522\u751F\u5C3E\u6B3E\u9023\u7D50\u524D\u5408\u4F75\u8A02\u55AE\uFF0C\u907F\u514D\u65E2\u6709\u4ED8\u6B3E\u9023\u7D50\u91D1\u984D\u5931\u6548" });
+      const activeBalances = await db.select().from(orderBalancePayments).where(inArray4(orderBalancePayments.orderId, orderIds));
+      if (activeBalances.length) throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8ACB\u5728\u7522\u751F\u5C3E\u6B3E\u9023\u7D50\u524D\u5408\u4F75\u8A02\u55AE\uFF0C\u907F\u514D\u65E2\u6709\u4ED8\u6B3E\u9023\u7D50\u91D1\u984D\u5931\u6548" });
     }
     const mergeCode = generateOrderMergeCode();
     await db.insert(orderMergeGroups).values({
@@ -6391,15 +6623,15 @@ var orderRouter = router({
       mainOrderId: mainOrder.id,
       adminNote: input.adminNote?.trim() || null
     });
-    const [group] = await db.select().from(orderMergeGroups).where(eq11(orderMergeGroups.mergeCode, mergeCode)).limit(1);
+    const [group] = await db.select().from(orderMergeGroups).where(eq12(orderMergeGroups.mergeCode, mergeCode)).limit(1);
     if (!group) {
-      throw new TRPCError5({ code: "INTERNAL_SERVER_ERROR", message: "\u5408\u4F75\u7FA4\u7D44\u5EFA\u7ACB\u5931\u6557" });
+      throw new TRPCError6({ code: "INTERNAL_SERVER_ERROR", message: "\u5408\u4F75\u7FA4\u7D44\u5EFA\u7ACB\u5931\u6557" });
     }
     await db.insert(orderMergeMembers).values(orderIds.map((orderId) => ({
       groupId: group.id,
       orderId
     })));
-    await db.update(orders).set({ freeShippingOverride: true }).where(inArray3(orders.id, orderIds));
+    await db.update(orders).set({ freeShippingOverride: true }).where(inArray4(orders.id, orderIds));
     return {
       success: true,
       mergeCode,
@@ -6415,25 +6647,25 @@ var orderRouter = router({
   })).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new Error("Database not available");
-    const [order] = await db.select({ id: orders.id }).from(orders).where(eq11(orders.id, input.orderId)).limit(1);
+    const [order] = await db.select({ id: orders.id }).from(orders).where(eq12(orders.id, input.orderId)).limit(1);
     if (!order) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "Order not found" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "Order not found" });
     }
     const [mergeMember] = await db.select({
       groupId: orderMergeMembers.groupId,
       mainOrderId: orderMergeGroups.mainOrderId
-    }).from(orderMergeMembers).leftJoin(orderMergeGroups, eq11(orderMergeMembers.groupId, orderMergeGroups.id)).where(eq11(orderMergeMembers.orderId, input.orderId)).limit(1);
+    }).from(orderMergeMembers).leftJoin(orderMergeGroups, eq12(orderMergeMembers.groupId, orderMergeGroups.id)).where(eq12(orderMergeMembers.orderId, input.orderId)).limit(1);
     if (mergeMember?.mainOrderId && mergeMember.mainOrderId !== input.orderId) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8ACB\u5F9E\u5408\u4F75\u4E3B\u8A02\u55AE\u8ABF\u6574\u514D\u904B\u8A2D\u5B9A" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8ACB\u5F9E\u5408\u4F75\u4E3B\u8A02\u55AE\u8ABF\u6574\u514D\u904B\u8A2D\u5B9A" });
     }
     if (mergeMember?.groupId) {
-      const mergeRows = await db.select({ orderId: orderMergeMembers.orderId }).from(orderMergeMembers).where(eq11(orderMergeMembers.groupId, mergeMember.groupId));
+      const mergeRows = await db.select({ orderId: orderMergeMembers.orderId }).from(orderMergeMembers).where(eq12(orderMergeMembers.groupId, mergeMember.groupId));
       const orderIds = mergeRows.map((row) => row.orderId);
       if (orderIds.length > 0) {
-        await db.update(orders).set({ freeShippingOverride: input.freeShippingOverride }).where(inArray3(orders.id, orderIds));
+        await db.update(orders).set({ freeShippingOverride: input.freeShippingOverride }).where(inArray4(orders.id, orderIds));
       }
     } else {
-      await db.update(orders).set({ freeShippingOverride: input.freeShippingOverride }).where(eq11(orders.id, input.orderId));
+      await db.update(orders).set({ freeShippingOverride: input.freeShippingOverride }).where(eq12(orders.id, input.orderId));
     }
     return { success: true, freeShippingOverride: input.freeShippingOverride };
   }),
@@ -6441,7 +6673,7 @@ var orderRouter = router({
     try {
       return await setCustomFinalPrice(input.orderId, input.finalPrice);
     } catch (error) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "\u8A2D\u5B9A\u5831\u50F9\u5931\u6557" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "\u8A2D\u5B9A\u5831\u50F9\u5931\u6557" });
     }
   }),
   createBalancePaymentLink: adminProcedure.input(
@@ -6455,15 +6687,15 @@ var orderRouter = router({
     if (!db) throw new Error("Database not available");
     const [mergeMember] = await db.select({
       mainOrderId: orderMergeGroups.mainOrderId
-    }).from(orderMergeMembers).leftJoin(orderMergeGroups, eq11(orderMergeMembers.groupId, orderMergeGroups.id)).where(eq11(orderMergeMembers.orderId, input.orderId)).limit(1);
+    }).from(orderMergeMembers).leftJoin(orderMergeGroups, eq12(orderMergeMembers.groupId, orderMergeGroups.id)).where(eq12(orderMergeMembers.orderId, input.orderId)).limit(1);
     if (mergeMember?.mainOrderId && mergeMember.mainOrderId !== input.orderId) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u88AB\u5408\u4F75\u8A02\u55AE\u4E0D\u53EF\u7522\u751F\u5C3E\u6B3E\uFF0C\u8ACB\u5F9E\u4E3B\u8A02\u55AE\u7522\u751F\u5408\u4F75\u5C3E\u6B3E" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u88AB\u5408\u4F75\u8A02\u55AE\u4E0D\u53EF\u7522\u751F\u5C3E\u6B3E\uFF0C\u8ACB\u5F9E\u4E3B\u8A02\u55AE\u7522\u751F\u5408\u4F75\u5C3E\u6B3E" });
     }
     let payment;
     try {
       payment = await createOrReplaceBalancePayment(input);
     } catch (error) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "\u7522\u751F\u5C3E\u6B3E\u9023\u7D50\u5931\u6557" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "\u7522\u751F\u5C3E\u6B3E\u9023\u7D50\u5931\u6557" });
     }
     const origin = siteBaseUrl(ctx.req);
     return {
@@ -6489,7 +6721,7 @@ var orderRouter = router({
       return { success: true, merchantTradeNo: result.merchantTradeNo };
     } catch (error) {
       const message = error instanceof Error ? error.message : "\u78BA\u8A8D\u96F6\u5C3E\u6B3E\u5931\u6557";
-      throw new TRPCError5({ code: "BAD_REQUEST", message });
+      throw new TRPCError6({ code: "BAD_REQUEST", message });
     }
   }),
   /**
@@ -6498,7 +6730,7 @@ var orderRouter = router({
   createLogistics: adminProcedure.input(z3.object({ orderId: z3.number() })).mutation(async ({ input, ctx }) => {
     const db = await getDb();
     if (!db) throw new Error("Database not available");
-    const [order] = await db.select().from(orders).where(eq11(orders.id, input.orderId)).limit(1);
+    const [order] = await db.select().from(orders).where(eq12(orders.id, input.orderId)).limit(1);
     if (!order) throw new Error("Order not found");
     const operationContext = await getOrderOperationContext(db, input.orderId);
     await assertReadyForFulfillment(db, operationContext);
@@ -6572,9 +6804,9 @@ var orderRouter = router({
           bookingNote: ecpayResult.bookingNote || null,
           logisticsStatus: "in_transit",
           ecpayLogisticsData: ecpayResult.raw
-        }).where(eq11(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo));
+        }).where(eq12(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo));
         if (operationContext.groupId) {
-          await db.update(orders).set({ orderStatus: "shipped" }).where(inArray3(orders.id, operationContext.orderIds));
+          await db.update(orders).set({ orderStatus: "shipped" }).where(inArray4(orders.id, operationContext.orderIds));
           await Promise.all(
             operationContext.orderIds.map((orderId) => notifyCustomerOrderShippedSafely(orderId))
           );
@@ -6593,17 +6825,17 @@ var orderRouter = router({
           bookingNote: ecpayResult.bookingNote || null
         };
       } else {
-        await db.delete(logisticsOrders).where(eq11(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo));
-        throw new TRPCError5({ code: "BAD_GATEWAY", message: `\u7DA0\u754C\u7269\u6D41\u5EFA\u7ACB\u5931\u6557\uFF1A${ecpayResult.rtnMsg}` });
+        await db.delete(logisticsOrders).where(eq12(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo));
+        throw new TRPCError6({ code: "BAD_GATEWAY", message: `\u7DA0\u754C\u7269\u6D41\u5EFA\u7ACB\u5931\u6557\uFF1A${ecpayResult.rtnMsg}` });
       }
     } catch (err) {
-      if (err instanceof TRPCError5) throw err;
+      if (err instanceof TRPCError6) throw err;
       console.error("[createLogistics] Error calling ECPay:", err);
       try {
-        await db.delete(logisticsOrders).where(eq11(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo));
+        await db.delete(logisticsOrders).where(eq12(logisticsOrders.logisticsMerchantTradeNo, logisticsMerchantTradeNo));
       } catch (_) {
       }
-      throw new TRPCError5({ code: "BAD_GATEWAY", message: "\u547C\u53EB\u7DA0\u754C\u7269\u6D41 API \u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66", cause: err });
+      throw new TRPCError6({ code: "BAD_GATEWAY", message: "\u547C\u53EB\u7DA0\u754C\u7269\u6D41 API \u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66", cause: err });
     }
   }),
   /**
@@ -6612,7 +6844,7 @@ var orderRouter = router({
   getPrintURL: adminProcedure.input(z3.object({ orderId: z3.number() })).query(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new Error("Database not available");
-    const [logistics] = await db.select().from(logisticsOrders).where(eq11(logisticsOrders.orderId, input.orderId)).limit(1);
+    const [logistics] = await db.select().from(logisticsOrders).where(eq12(logisticsOrders.orderId, input.orderId)).limit(1);
     if (!logistics) throw new Error("Logistics order not found");
     if (logistics.logisticsType !== "HOME") throw new Error("Only HOME logistics supports print");
     if (!logistics.allPayLogisticsId) throw new Error("AllPayLogisticsID not available yet");
@@ -6627,13 +6859,13 @@ var orderRouter = router({
   getPrintDocument: adminProcedure.input(z3.object({ orderId: z3.number() })).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new Error("Database not available");
-    const [logistics] = await db.select().from(logisticsOrders).where(eq11(logisticsOrders.orderId, input.orderId)).limit(1);
-    if (!logistics) throw new TRPCError5({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u9019\u7B46\u8A02\u55AE\u7684\u7269\u6D41\u55AE" });
+    const [logistics] = await db.select().from(logisticsOrders).where(eq12(logisticsOrders.orderId, input.orderId)).limit(1);
+    if (!logistics) throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u9019\u7B46\u8A02\u55AE\u7684\u7269\u6D41\u55AE" });
     if (logistics.logisticsType !== "HOME") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u53EA\u6709\u5B85\u914D\u7269\u6D41\u55AE\u53EF\u4EE5\u5217\u5370\u8A17\u904B\u55AE" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u53EA\u6709\u5B85\u914D\u7269\u6D41\u55AE\u53EF\u4EE5\u5217\u5370\u8A17\u904B\u55AE" });
     }
     if (!logistics.allPayLogisticsId) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u7DA0\u754C\u5C1A\u672A\u56DE\u50B3\u7269\u6D41\u7DE8\u865F\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u7DA0\u754C\u5C1A\u672A\u56DE\u50B3\u7269\u6D41\u7DE8\u865F\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
     }
     let document;
     try {
@@ -6643,7 +6875,7 @@ var orderRouter = router({
         logisticsSubType: logistics.logisticsSubType
       });
     } catch (err) {
-      if (err instanceof EcpayLogisticsError) throw new TRPCError5({ code: "BAD_GATEWAY", message: err.message });
+      if (err instanceof EcpayLogisticsError) throw new TRPCError6({ code: "BAD_GATEWAY", message: err.message });
       throw err;
     }
     return {
@@ -6670,10 +6902,11 @@ var orderRouter = router({
   getOrderDetail: adminProcedure.input(z3.object({ orderId: z3.number() })).query(async ({ input }) => {
     const order = await getAdminOrderDetail(input.orderId);
     if (!order) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "Order not found" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "Order not found" });
     }
     return {
       ...order,
+      ecpayPaymentsForReview: order.paymentMethod === "credit" ? await listECPayPaymentsForReview(order.id) : [],
       printURL: null,
       printAvailable: Boolean(
         order.shippingMethod === "home" && order.logistics?.logisticsType === "HOME" && order.logistics?.allPayLogisticsId
@@ -6691,18 +6924,18 @@ var orderRouter = router({
   getBalancePaymentCheckout: rateLimitedPublicProcedure({ scope: "balance-write", limit: 20, windowMs: 15 * 6e4 }).input(balanceCheckoutInputSchema).mutation(async ({ input, ctx }) => {
     const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
     if (!balancePayment) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u5C3E\u6B3E\u8CC7\u6599" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u5C3E\u6B3E\u8CC7\u6599" });
     }
     if (!usesPromotionFlow(balancePayment.order)) return legacyBalancePaymentCheckout(input, ctx, balancePayment);
     if (balancePayment.paymentStatus === "paid") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u5C3E\u6B3E\u5DF2\u4ED8\u6B3E" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u5C3E\u6B3E\u5DF2\u4ED8\u6B3E" });
     }
     if (balancePayment.paymentStatus !== "pending" && balancePayment.paymentStatus !== "failed") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u6B64\u5C3E\u6B3E\u9023\u7D50\u76EE\u524D\u4E0D\u53EF\u4ED8\u6B3E" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u6B64\u5C3E\u6B3E\u9023\u7D50\u76EE\u524D\u4E0D\u53EF\u4ED8\u6B3E" });
     }
-    if (balancePayment.ecpayNotifyData?.source === "balance_atm_checkout" && input.paymentMethod !== "atm") throw new TRPCError5({ code: "BAD_REQUEST", message: "\u5DF2\u7522\u751F\u8F49\u5E33\u91D1\u984D\uFF0C\u8ACB\u6CBF\u7528\u8F49\u5E33\u65B9\u5F0F\u4ED8\u6B3E" });
+    if (balancePayment.ecpayNotifyData?.source === "balance_atm_checkout" && input.paymentMethod !== "atm") throw new TRPCError6({ code: "BAD_REQUEST", message: "\u5DF2\u7522\u751F\u8F49\u5E33\u91D1\u984D\uFF0C\u8ACB\u6CBF\u7528\u8F49\u5E33\u65B9\u5F0F\u4ED8\u6B3E" });
     const db = await getDb();
-    if (!db) throw new TRPCError5({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+    if (!db) throw new TRPCError6({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     const isOverseas = input.checkoutRegion === "overseas";
     const shippingMethod = isOverseas ? "home" : input.shippingMethod;
     let shippingAddress = input.shippingAddress;
@@ -6717,7 +6950,7 @@ var orderRouter = router({
       cvsType = void 0;
       const countryCode = input.intlCountry.trim();
       if (!isOverseasShipCountryCode(countryCode)) {
-        throw new TRPCError5({ code: "BAD_REQUEST", message: "\u4E0D\u652F\u63F4\u7684\u6D77\u5916\u914D\u9001\u5730\u5340" });
+        throw new TRPCError6({ code: "BAD_REQUEST", message: "\u4E0D\u652F\u63F4\u7684\u6D77\u5916\u914D\u9001\u5730\u5340" });
       }
       overseasCountry = countryCode;
       const formatted = formatOverseasShippingAddress({
@@ -6770,10 +7003,10 @@ var orderRouter = router({
         remainingProductAmount: Math.max(0, balancePayment.amount - (balancePayment.quote?.discount ?? 0))
       }, input.memberCouponId);
     } catch (error) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "\u512A\u60E0\u5238\u7121\u6CD5\u4F7F\u7528" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "\u512A\u60E0\u5238\u7121\u6CD5\u4F7F\u7528" });
     }
     totalAmount = Math.max(0, totalAmount - (balanceCoupon?.discount ?? 0));
-    if (input.expectedTotal != null && totalAmount !== input.expectedTotal) throw new TRPCError5({ code: "CONFLICT", message: "\u5C3E\u6B3E\u91D1\u984D\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u78BA\u8A8D\u5F8C\u518D\u4ED8\u6B3E" });
+    if (input.expectedTotal != null && totalAmount !== input.expectedTotal) throw new TRPCError6({ code: "CONFLICT", message: "\u5C3E\u6B3E\u91D1\u984D\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u78BA\u8A8D\u5F8C\u518D\u4ED8\u6B3E" });
     const orderUpdate = {
       buyerPhone: input.receiverPhone.trim(),
       deliveryRegion: isOverseas ? "overseas" : "domestic",
@@ -6787,24 +7020,24 @@ var orderRouter = router({
     const verifyCurrentBalance = async (tx) => {
       await tx.execute(sql7`SELECT \`id\` FROM \`orders\` WHERE \`id\` = ${balancePayment.orderId} FOR UPDATE`);
       await tx.execute(sql7`SELECT \`id\` FROM \`orderBalancePayments\` WHERE \`id\` = ${balancePayment.id} FOR UPDATE`);
-      const [current] = await tx.select().from(orderBalancePayments).where(eq11(orderBalancePayments.id, balancePayment.id)).limit(1);
-      const [parent] = await tx.select().from(orders).where(eq11(orders.id, balancePayment.orderId)).limit(1);
-      if (!parent || parent.orderStatus === "cancelled" || !current || !["pending", "failed"].includes(current.paymentStatus) || current.amount !== balancePayment.amount || current.totalAmount !== balancePayment.totalAmount || JSON.stringify(await getCustomQuoteSummary(tx, balancePayment.orderId)) !== JSON.stringify(balancePayment.quote)) throw new TRPCError5({ code: "CONFLICT", message: "\u5C3E\u6B3E\u6216\u5831\u50F9\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u4ED8\u6B3E" });
-      const attempts = await tx.select().from(orderBalancePaymentAttempts).where(and7(eq11(orderBalancePaymentAttempts.balancePaymentId, balancePayment.id), inArray3(orderBalancePaymentAttempts.paymentStatus, ["pending", "superseded"])));
-      if (attempts.length) throw new TRPCError5({ code: "CONFLICT", message: "\u5DF2\u6709\u4FE1\u7528\u5361\u4EA4\u6613\u9032\u884C\u4E2D\uFF0C\u8ACB\u5B8C\u6210\u539F\u4ED8\u6B3E\uFF0C\u6216\u4ED8\u6B3E\u5931\u6557\u5F8C\u91CD\u8A66" });
+      const [current] = await tx.select().from(orderBalancePayments).where(eq12(orderBalancePayments.id, balancePayment.id)).limit(1);
+      const [parent] = await tx.select().from(orders).where(eq12(orders.id, balancePayment.orderId)).limit(1);
+      if (!parent || parent.orderStatus === "cancelled" || !current || !["pending", "failed"].includes(current.paymentStatus) || current.amount !== balancePayment.amount || current.totalAmount !== balancePayment.totalAmount || JSON.stringify(await getCustomQuoteSummary(tx, balancePayment.orderId)) !== JSON.stringify(balancePayment.quote)) throw new TRPCError6({ code: "CONFLICT", message: "\u5C3E\u6B3E\u6216\u5831\u50F9\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u4ED8\u6B3E" });
+      const attempts = await tx.select().from(orderBalancePaymentAttempts).where(and8(eq12(orderBalancePaymentAttempts.balancePaymentId, balancePayment.id), inArray4(orderBalancePaymentAttempts.paymentStatus, ["pending", "superseded"])));
+      if (attempts.length) throw new TRPCError6({ code: "CONFLICT", message: "\u5DF2\u6709\u4FE1\u7528\u5361\u4EA4\u6613\u9032\u884C\u4E2D\uFF0C\u8ACB\u5B8C\u6210\u539F\u4ED8\u6B3E\uFF0C\u6216\u4ED8\u6B3E\u5931\u6557\u5F8C\u91CD\u8A66" });
     };
     if (totalAmount === 0) {
       const now = /* @__PURE__ */ new Date();
       const completed = await db.transaction(async (tx) => {
         await verifyCurrentBalance(tx);
         await tx.execute(sql7`SELECT \`id\` FROM \`orderBalancePayments\` WHERE \`id\` = ${balancePayment.id} FOR UPDATE`);
-        const [currentBalance] = await tx.select({ paymentStatus: orderBalancePayments.paymentStatus }).from(orderBalancePayments).where(eq11(orderBalancePayments.id, balancePayment.id)).limit(1);
+        const [currentBalance] = await tx.select({ paymentStatus: orderBalancePayments.paymentStatus }).from(orderBalancePayments).where(eq12(orderBalancePayments.id, balancePayment.id)).limit(1);
         if (!currentBalance || !["pending", "failed"].includes(currentBalance.paymentStatus)) return false;
-        const [currentOrder] = await tx.select().from(orders).where(eq11(orders.id, balancePayment.orderId)).limit(1);
+        const [currentOrder] = await tx.select().from(orders).where(eq12(orders.id, balancePayment.orderId)).limit(1);
         if (!currentOrder || currentOrder.orderStatus === "cancelled") return false;
         if (balanceCoupon) {
-          await tx.update(memberCoupons).set({ status: "used", usedAt: now }).where(and7(eq11(memberCoupons.id, balanceCoupon.id), eq11(memberCoupons.orderId, balancePayment.orderId), eq11(memberCoupons.status, "reserved")));
-          await tx.delete(orderItems).where(and7(eq11(orderItems.orderId, balancePayment.orderId), eq11(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)));
+          await tx.update(memberCoupons).set({ status: "used", usedAt: now }).where(and8(eq12(memberCoupons.id, balanceCoupon.id), eq12(memberCoupons.orderId, balancePayment.orderId), eq12(memberCoupons.status, "reserved")));
+          await tx.delete(orderItems).where(and8(eq12(orderItems.orderId, balancePayment.orderId), eq12(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)));
           await tx.insert(orderItems).values({ orderId: balancePayment.orderId, productId: COUPON_DISCOUNT_PRODUCT_ID, productName: `\u512A\u60E0\u5238\u6298\u62B5 - ${balanceCoupon.name}`, quantity: 1, unitPrice: -balanceCoupon.discount, subtotal: -balanceCoupon.discount, isPreorder: false });
         }
         await tx.update(orderBalancePayments).set({
@@ -6819,7 +7052,7 @@ var orderRouter = router({
             confirmedAt: now.toISOString()
           },
           paidAt: now
-        }).where(eq11(orderBalancePayments.id, balancePayment.id));
+        }).where(eq12(orderBalancePayments.id, balancePayment.id));
         await tx.update(orders).set({
           ...orderUpdate,
           orderStatus: "paid",
@@ -6830,16 +7063,16 @@ var orderRouter = router({
             1,
             balancePayment.order.totalAmount - (balancePayment.totalAmount ?? balancePayment.amount)
           )
-        }).where(eq11(orders.id, balancePayment.orderId));
+        }).where(eq12(orders.id, balancePayment.orderId));
         if (clearQuartzChipsAddOn) {
-          await tx.delete(orderItems).where(and7(eq11(orderItems.orderId, balancePayment.orderId), eq11(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)));
+          await tx.delete(orderItems).where(and8(eq12(orderItems.orderId, balancePayment.orderId), eq12(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)));
           await tx.insert(orderItems).values({ orderId: balancePayment.orderId, productId: CLEAR_QUARTZ_CHIPS_PRODUCT_ID, productName: clearQuartzChipsAddOn.name, productImage: clearQuartzChipsAddOn.image, quantity: 1, unitPrice: clearQuartzChipsAddOn.price, subtotal: clearQuartzChipsAddOn.price, isPreorder: false });
-          await tx.update(orders).set({ inventoryDeducted: false }).where(eq11(orders.id, balancePayment.orderId));
+          await tx.update(orders).set({ inventoryDeducted: false }).where(eq12(orders.id, balancePayment.orderId));
         }
         return true;
       });
       if (!completed) {
-        throw new TRPCError5({ code: "CONFLICT", message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762" });
+        throw new TRPCError6({ code: "CONFLICT", message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762" });
       }
       if (clearQuartzChipsAddOn) await deductInventoryAfterBalancePayment(input.merchantTradeNo);
       return {
@@ -6876,7 +7109,7 @@ var orderRouter = router({
         });
       } catch (error) {
         if (error instanceof Error && error.message === "Inactive balance payment cannot be retried") {
-          throw new TRPCError5({ code: "CONFLICT", message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762" });
+          throw new TRPCError6({ code: "CONFLICT", message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762" });
         }
         throw error;
       }
@@ -6910,10 +7143,10 @@ var orderRouter = router({
         tradeNo: null,
         ecpayNotifyData: { source: "balance_atm_checkout" },
         paidAt: null
-      }).where(eq11(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
-      const [existingClearQuartzItem] = await tx.select().from(orderItems).where(and7(
-        eq11(orderItems.orderId, balancePayment.orderId),
-        eq11(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
+      }).where(eq12(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
+      const [existingClearQuartzItem] = await tx.select().from(orderItems).where(and8(
+        eq12(orderItems.orderId, balancePayment.orderId),
+        eq12(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
       )).limit(1);
       if (clearQuartzChipsAddOn) {
         const itemValues = {
@@ -6925,7 +7158,7 @@ var orderRouter = router({
           isPreorder: false
         };
         if (existingClearQuartzItem) {
-          await tx.update(orderItems).set(itemValues).where(eq11(orderItems.id, existingClearQuartzItem.id));
+          await tx.update(orderItems).set(itemValues).where(eq12(orderItems.id, existingClearQuartzItem.id));
         } else {
           await tx.insert(orderItems).values({
             orderId: balancePayment.orderId,
@@ -6938,9 +7171,9 @@ var orderRouter = router({
         ...orderUpdate,
         totalAmount: balancePayment.order.totalAmount - (balancePayment.totalAmount ?? balancePayment.amount) + totalAmount,
         ...clearQuartzChipsAddOn ? { inventoryDeducted: false } : {}
-      }).where(eq11(orders.id, balancePayment.orderId));
+      }).where(eq12(orders.id, balancePayment.orderId));
       if (balanceCoupon) {
-        await tx.delete(orderItems).where(and7(eq11(orderItems.orderId, balancePayment.orderId), eq11(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)));
+        await tx.delete(orderItems).where(and8(eq12(orderItems.orderId, balancePayment.orderId), eq12(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)));
         await tx.insert(orderItems).values({ orderId: balancePayment.orderId, productId: COUPON_DISCOUNT_PRODUCT_ID, productName: `\u512A\u60E0\u5238\u6298\u62B5 - ${balanceCoupon.name}`, quantity: 1, unitPrice: -balanceCoupon.discount, subtotal: -balanceCoupon.discount, isPreorder: false });
       }
     });
@@ -6961,18 +7194,18 @@ var orderRouter = router({
   })).mutation(async ({ input }) => {
     const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
     if (!balancePayment) {
-      throw new TRPCError5({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u5C3E\u6B3E\u8CC7\u6599" });
+      throw new TRPCError6({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u5C3E\u6B3E\u8CC7\u6599" });
     }
     if (balancePayment.paymentStatus !== "pending") {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u6B64\u5C3E\u6B3E\u9023\u7D50\u76EE\u524D\u4E0D\u53EF\u63D0\u4EA4\u8F49\u5E33\u8CC7\u6599" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u6B64\u5C3E\u6B3E\u9023\u7D50\u76EE\u524D\u4E0D\u53EF\u63D0\u4EA4\u8F49\u5E33\u8CC7\u6599" });
     }
     const receiptContentType = input.transferReceiptImageContentType;
     if (!TRANSFER_RECEIPT_CONTENT_TYPES.has(receiptContentType)) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8F49\u5E33\u622A\u5716\u8ACB\u4E0A\u50B3 JPG\u3001PNG \u6216 WebP \u5716\u7247" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8F49\u5E33\u622A\u5716\u8ACB\u4E0A\u50B3 JPG\u3001PNG \u6216 WebP \u5716\u7247" });
     }
     const receiptBuffer = Buffer.from(input.transferReceiptImageBase64, "base64");
     if (receiptBuffer.length === 0 || receiptBuffer.length > 6 * 1024 * 1024) {
-      throw new TRPCError5({ code: "BAD_REQUEST", message: "\u8F49\u5E33\u622A\u5716\u5927\u5C0F\u9700\u5C0F\u65BC 6MB" });
+      throw new TRPCError6({ code: "BAD_REQUEST", message: "\u8F49\u5E33\u622A\u5716\u5927\u5C0F\u9700\u5C0F\u65BC 6MB" });
     }
     const ext = getReceiptExtension(receiptContentType, input.transferReceiptImageFilename);
     const uploaded = await storagePut(
@@ -7028,12 +7261,12 @@ var orderRouter = router({
 
 // server/routers/chatbot.ts
 import { z as z4 } from "zod";
-import { TRPCError as TRPCError6 } from "@trpc/server";
-import { and as and9, desc as desc6, eq as eq14, inArray as inArray4, isNull as isNull2, or as or4, sql as sql10 } from "drizzle-orm";
+import { TRPCError as TRPCError7 } from "@trpc/server";
+import { and as and10, desc as desc7, eq as eq15, inArray as inArray5, isNull as isNull2, or as or4, sql as sql10 } from "drizzle-orm";
 
 // server/crystalKnowledge.ts
 init_schema();
-import { eq as eq12, sql as sql8 } from "drizzle-orm";
+import { eq as eq13, sql as sql8 } from "drizzle-orm";
 
 // shared/richText.ts
 var RICH_TEXT_FONT_SIZES = [14, 16, 18, 20, 24, 28];
@@ -7223,7 +7456,7 @@ async function syncProductKnowledge(product) {
   }
   const chunk = buildProductKnowledgeChunk(product);
   const vector = await embedKnowledgeText(chunk.embedText);
-  const existing = vector ? [] : await db.select({ embedText: chatbotKnowledge.embedText, vector: chatbotKnowledge.vector }).from(chatbotKnowledge).where(eq12(chatbotKnowledge.id, chunk.id)).limit(1);
+  const existing = vector ? [] : await db.select({ embedText: chatbotKnowledge.embedText, vector: chatbotKnowledge.vector }).from(chatbotKnowledge).where(eq13(chatbotKnowledge.id, chunk.id)).limit(1);
   const vectorToStore = vector ?? (existing[0]?.embedText === chunk.embedText ? existing[0]?.vector : null);
   await db.insert(chatbotKnowledge).values({
     id: chunk.id,
@@ -7253,20 +7486,20 @@ async function syncProductKnowledge(product) {
 async function syncProductKnowledgeById(productId) {
   const db = await getDb();
   if (!db) return;
-  const rows = await db.select().from(dbProducts).where(eq12(dbProducts.id, productId)).limit(1);
+  const rows = await db.select().from(dbProducts).where(eq13(dbProducts.id, productId)).limit(1);
   if (rows[0]) await syncProductKnowledge(rows[0]);
 }
 async function removeProductKnowledge(productId) {
   const db = await getDb();
   if (!db) return;
   await ensureChatbotKnowledgeTable();
-  await db.delete(chatbotKnowledge).where(eq12(chatbotKnowledge.id, `product-${productId}`));
+  await db.delete(chatbotKnowledge).where(eq13(chatbotKnowledge.id, `product-${productId}`));
 }
 async function loadDynamicKnowledgeChunks() {
   const db = await getDb();
   if (!db) return [];
   await ensureChatbotKnowledgeTable();
-  const rows = await db.select().from(chatbotKnowledge).where(eq12(chatbotKnowledge.active, true));
+  const rows = await db.select().from(chatbotKnowledge).where(eq13(chatbotKnowledge.active, true));
   return rows.map((row) => ({
     id: row.id,
     question: row.question,
@@ -7677,7 +7910,7 @@ function buildFaqEmbedText(question, keywords) {
 // server/chatbotKnowledgeAdmin.ts
 init_schema();
 import crypto5 from "node:crypto";
-import { and as and8, asc as asc2, eq as eq13, sql as sql9 } from "drizzle-orm";
+import { and as and9, asc as asc2, eq as eq14, sql as sql9 } from "drizzle-orm";
 var KnowledgeAdminError = class extends Error {
   constructor(code, message) {
     super(message);
@@ -7685,14 +7918,14 @@ var KnowledgeAdminError = class extends Error {
     this.name = "KnowledgeAdminError";
   }
 };
-async function requireDb2() {
+async function requireDb3() {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await ensureChatbotKnowledgeTable();
   return db;
 }
 async function listKnowledgeEntries() {
-  const db = await requireDb2();
+  const db = await requireDb3();
   const rows = await db.select({
     id: chatbotKnowledge.id,
     sourceType: chatbotKnowledge.sourceType,
@@ -7712,8 +7945,8 @@ async function listKnowledgeEntries() {
   }));
 }
 async function getFaq(id) {
-  const db = await requireDb2();
-  const [row] = await db.select().from(chatbotKnowledge).where(eq13(chatbotKnowledge.id, id)).limit(1);
+  const db = await requireDb3();
+  const [row] = await db.select().from(chatbotKnowledge).where(eq14(chatbotKnowledge.id, id)).limit(1);
   if (!row) throw new KnowledgeAdminError("NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u5247\u554F\u7B54");
   if (row.sourceType !== "faq") {
     throw new KnowledgeAdminError("READ_ONLY", "\u5546\u54C1\u77E5\u8B58\u7531\u5546\u54C1\u8CC7\u6599\u81EA\u52D5\u7522\u751F\uFF0C\u8ACB\u5230\u5546\u54C1\u7BA1\u7406\u4FEE\u6539");
@@ -7724,7 +7957,7 @@ function newFaqId() {
   return `faq-${Date.now().toString(36)}-${crypto5.randomBytes(3).toString("hex")}`;
 }
 async function saveFaq(input) {
-  const db = await requireDb2();
+  const db = await requireDb3();
   const embedText = buildFaqEmbedText(input.question, input.keywords);
   const existing = input.id ? await getFaq(input.id) : null;
   let vector = existing && existing.embedText === embedText ? existing.vector : null;
@@ -7741,33 +7974,33 @@ async function saveFaq(input) {
   };
   const id = existing?.id ?? newFaqId();
   if (existing) {
-    await db.update(chatbotKnowledge).set(values).where(and8(eq13(chatbotKnowledge.id, id), eq13(chatbotKnowledge.sourceType, "faq")));
+    await db.update(chatbotKnowledge).set(values).where(and9(eq14(chatbotKnowledge.id, id), eq14(chatbotKnowledge.sourceType, "faq")));
   } else {
     await db.insert(chatbotKnowledge).values({ id, sourceType: "faq", sourceId: id, ...values });
   }
   return { id, vectorReady: Array.isArray(vector) && vector.length > 0 };
 }
 async function setFaqActive(id, active) {
-  const db = await requireDb2();
+  const db = await requireDb3();
   await getFaq(id);
-  await db.update(chatbotKnowledge).set({ active }).where(and8(eq13(chatbotKnowledge.id, id), eq13(chatbotKnowledge.sourceType, "faq")));
+  await db.update(chatbotKnowledge).set({ active }).where(and9(eq14(chatbotKnowledge.id, id), eq14(chatbotKnowledge.sourceType, "faq")));
 }
 async function deleteFaq(id) {
-  const db = await requireDb2();
+  const db = await requireDb3();
   await getFaq(id);
-  await db.delete(chatbotKnowledge).where(and8(eq13(chatbotKnowledge.id, id), eq13(chatbotKnowledge.sourceType, "faq")));
+  await db.delete(chatbotKnowledge).where(and9(eq14(chatbotKnowledge.id, id), eq14(chatbotKnowledge.sourceType, "faq")));
 }
 async function refreshKnowledgeVector(id) {
-  const db = await requireDb2();
-  const [row] = await db.select().from(chatbotKnowledge).where(eq13(chatbotKnowledge.id, id)).limit(1);
+  const db = await requireDb3();
+  const [row] = await db.select().from(chatbotKnowledge).where(eq14(chatbotKnowledge.id, id)).limit(1);
   if (!row) throw new KnowledgeAdminError("NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u5247\u77E5\u8B58");
   if (row.sourceType === "product") {
     await syncProductKnowledgeById(row.sourceId);
   } else {
     const vector = await embedKnowledgeText(row.embedText);
-    if (vector) await db.update(chatbotKnowledge).set({ vector }).where(eq13(chatbotKnowledge.id, id));
+    if (vector) await db.update(chatbotKnowledge).set({ vector }).where(eq14(chatbotKnowledge.id, id));
   }
-  const [updated] = await db.select({ vector: chatbotKnowledge.vector }).from(chatbotKnowledge).where(eq13(chatbotKnowledge.id, id)).limit(1);
+  const [updated] = await db.select({ vector: chatbotKnowledge.vector }).from(chatbotKnowledge).where(eq14(chatbotKnowledge.id, id)).limit(1);
   return { vectorReady: Array.isArray(updated?.vector) && updated.vector.length > 0 };
 }
 
@@ -8020,9 +8253,9 @@ async function loadRelatedProducts(productIds) {
         subtitle: dbProducts.subtitle,
         price: dbProducts.price,
         image: dbProducts.image
-      }).from(dbProducts).where(and9(
-        inArray4(dbProducts.id, productIds),
-        eq14(dbProducts.active, true),
+      }).from(dbProducts).where(and10(
+        inArray5(dbProducts.id, productIds),
+        eq15(dbProducts.active, true),
         sql10`${dbProducts.category} != 'test'`
       ));
       for (const row of rows) {
@@ -8091,7 +8324,7 @@ async function withKnowledgeErrors(run2) {
     return await run2();
   } catch (error) {
     if (error instanceof KnowledgeAdminError) {
-      throw new TRPCError6({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
+      throw new TRPCError7({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
     }
     throw error;
   }
@@ -8126,7 +8359,7 @@ var chatbotRouter = router({
       queryVector = await embedQuery(queryText);
     } catch (e) {
       console.error("[chatbot] embed error:", e);
-      throw new TRPCError6({
+      throw new TRPCError7({
         code: "SERVICE_UNAVAILABLE",
         message: "AI \u5BA2\u670D\u66AB\u6642\u7121\u6CD5\u4F7F\u7528\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\uFF0C\u6216\u900F\u904E LINE \u806F\u7E6B\u5BA2\u670D",
         cause: e
@@ -8227,7 +8460,7 @@ A: ${clipKnowledgeAnswer(answer)}`;
   ).query(async ({ input }) => {
     const db = await getDb();
     if (!db) {
-      throw new TRPCError6({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      throw new TRPCError7({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     }
     const conditions = [];
     const search = input.search?.trim();
@@ -8247,10 +8480,10 @@ A: ${clipKnowledgeAnswer(answer)}`;
     if (input.answerStatus === "unclassified") {
       conditions.push(isNull2(chatbotLogs.answerStatus));
     } else if (input.answerStatus) {
-      conditions.push(eq14(chatbotLogs.answerStatus, input.answerStatus));
+      conditions.push(eq15(chatbotLogs.answerStatus, input.answerStatus));
     }
-    const where = conditions.length > 0 ? and9(...conditions) : void 0;
-    const rowsQuery = db.select().from(chatbotLogs).orderBy(desc6(chatbotLogs.createdAt)).limit(input.limit).offset(input.offset);
+    const where = conditions.length > 0 ? and10(...conditions) : void 0;
+    const rowsQuery = db.select().from(chatbotLogs).orderBy(desc7(chatbotLogs.createdAt)).limit(input.limit).offset(input.offset);
     const countQuery = db.select({ count: sql10`CAST(COUNT(*) AS SIGNED)` }).from(chatbotLogs);
     const [items, countRows] = await Promise.all([
       where ? rowsQuery.where(where) : rowsQuery,
@@ -8268,10 +8501,10 @@ A: ${clipKnowledgeAnswer(answer)}`;
   ).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) {
-      throw new TRPCError6({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      throw new TRPCError7({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     }
     const ids = Array.from(new Set(input.ids));
-    await db.delete(chatbotLogs).where(inArray4(chatbotLogs.id, ids));
+    await db.delete(chatbotLogs).where(inArray5(chatbotLogs.id, ids));
     return { success: true, deletedCount: ids.length };
   }),
   // ─── 後台知識庫管理 ─────────────────────────────────────────────────────────
@@ -8286,7 +8519,7 @@ A: ${clipKnowledgeAnswer(answer)}`;
     try {
       vector = await embedQuery(input.question);
     } catch (error) {
-      throw new TRPCError6({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u7522\u751F\u5411\u91CF\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66", cause: error });
+      throw new TRPCError7({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u7522\u751F\u5411\u91CF\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66", cause: error });
     }
     const chunks = await searchKnowledge(input.question, vector, 10, 0.45);
     const { isCleansingCare, chunksForAnswer, productIds } = selectChatbotContext(input.question, chunks);
@@ -8357,7 +8590,7 @@ var inventoryRouter = router({
 });
 
 // server/routers/member.ts
-import { TRPCError as TRPCError7 } from "@trpc/server";
+import { TRPCError as TRPCError8 } from "@trpc/server";
 import * as bcrypt from "bcryptjs";
 import { z as z6 } from "zod";
 
@@ -8641,7 +8874,7 @@ var memberRouter = router({
   ).mutation(async ({ input, ctx }) => {
     const existing = await getUserByEmail(input.email);
     if (existing) {
-      throw new TRPCError7({
+      throw new TRPCError8({
         code: "CONFLICT",
         message: "\u6B64 Email \u5DF2\u88AB\u8A3B\u518A\uFF0C\u8ACB\u76F4\u63A5\u767B\u5165\u6216\u4F7F\u7528\u5FD8\u8A18\u5BC6\u78BC"
       });
@@ -8653,7 +8886,7 @@ var memberRouter = router({
       name: input.name
     });
     if (!user) {
-      throw new TRPCError7({ code: "INTERNAL_SERVER_ERROR", message: "\u8A3B\u518A\u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
+      throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8A3B\u518A\u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
     }
     const token = await sdk.createSessionToken(user.openId, { name: user.name ?? "" });
     const cookieOptions = getSessionCookieOptions(ctx.req);
@@ -8689,14 +8922,14 @@ var memberRouter = router({
   ).mutation(async ({ input, ctx }) => {
     let user = await getUserByEmail(input.email);
     if (!user || !user.passwordHash) {
-      throw new TRPCError7({
+      throw new TRPCError8({
         code: "UNAUTHORIZED",
         message: "Email \u6216\u5BC6\u78BC\u932F\u8AA4"
       });
     }
     const valid = await bcrypt.compare(input.password, user.passwordHash);
     if (!valid) {
-      throw new TRPCError7({
+      throw new TRPCError8({
         code: "UNAUTHORIZED",
         message: "Email \u6216\u5BC6\u78BC\u932F\u8AA4"
       });
@@ -8705,8 +8938,8 @@ var memberRouter = router({
       const db2 = await getDb();
       if (db2) {
         const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-        const { eq: eq21 } = await import("drizzle-orm");
-        await db2.update(users2).set({ role: "admin" }).where(eq21(users2.id, user.id));
+        const { eq: eq23 } = await import("drizzle-orm");
+        await db2.update(users2).set({ role: "admin" }).where(eq23(users2.id, user.id));
         user = { ...user, role: "admin" };
       }
     }
@@ -8719,7 +8952,7 @@ var memberRouter = router({
   verifyEmail: rateLimitedPublicProcedure({ scope: "member-verify", limit: 20, windowMs: 15 * 6e4 }).input(z6.object({ token: z6.string().min(1) })).mutation(async ({ input }) => {
     const user = await getUserByVerifyToken(input.token);
     if (!user) {
-      throw new TRPCError7({
+      throw new TRPCError8({
         code: "BAD_REQUEST",
         message: "\u9A57\u8B49\u9023\u7D50\u5DF2\u5931\u6548\u6216\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u767C\u9001\u9A57\u8B49\u4FE1"
       });
@@ -8730,10 +8963,10 @@ var memberRouter = router({
   /** 重新發送驗證信 */
   resendVerification: rateLimitedProtectedProcedure({ scope: "member-verification-email", limit: 5, windowMs: 60 * 6e4 }).input(z6.object({ origin: z6.string().optional() })).mutation(async ({ input, ctx }) => {
     if (!ctx.user.email) {
-      throw new TRPCError7({ code: "BAD_REQUEST", message: "\u7121\u6CD5\u53D6\u5F97 Email" });
+      throw new TRPCError8({ code: "BAD_REQUEST", message: "\u7121\u6CD5\u53D6\u5F97 Email" });
     }
     const user = await getUserByEmail(ctx.user.email);
-    if (!user) throw new TRPCError7({ code: "NOT_FOUND", message: "\u5E33\u865F\u4E0D\u5B58\u5728" });
+    if (!user) throw new TRPCError8({ code: "NOT_FOUND", message: "\u5E33\u865F\u4E0D\u5B58\u5728" });
     if (user.emailVerified) {
       return { success: true, message: "Email \u5DF2\u7D93\u9A57\u8B49\u904E" };
     }
@@ -8786,7 +9019,7 @@ var memberRouter = router({
   ).mutation(async ({ input }) => {
     const user = await getUserByResetToken(input.token);
     if (!user) {
-      throw new TRPCError7({
+      throw new TRPCError8({
         code: "BAD_REQUEST",
         message: "\u91CD\u8A2D\u9023\u7D50\u5DF2\u5931\u6548\u6216\u4E0D\u5B58\u5728\uFF0C\u8ACB\u91CD\u65B0\u7533\u8ACB"
       });
@@ -8803,14 +9036,14 @@ var memberRouter = router({
     })
   ).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
-    if (!db2) throw new TRPCError7({ code: "INTERNAL_SERVER_ERROR" });
+    if (!db2) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR" });
     const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-    const { and: and13, eq: eq21, isNull: isNull3 } = await import("drizzle-orm");
+    const { and: and14, eq: eq23, isNull: isNull3 } = await import("drizzle-orm");
     if (input.birthday) {
       const current = birthdayFromUser(ctx.user);
       const same = current && current.year === input.birthday.year && current.month === input.birthday.month && current.day === input.birthday.day;
       if (current && !same) {
-        throw new TRPCError7({ code: "FORBIDDEN", message: BIRTHDAY_LOCKED_MESSAGE });
+        throw new TRPCError8({ code: "FORBIDDEN", message: BIRTHDAY_LOCKED_MESSAGE });
       }
       if (!current) {
         const result = await db2.update(users2).set({
@@ -8818,15 +9051,15 @@ var memberRouter = router({
           birthYear: input.birthday.year,
           birthMonth: input.birthday.month,
           birthDay: input.birthday.day
-        }).where(and13(eq21(users2.id, ctx.user.id), isNull3(users2.birthMonth)));
+        }).where(and14(eq23(users2.id, ctx.user.id), isNull3(users2.birthMonth)));
         const affected = Array.isArray(result) ? result[0] : result;
         if (!affected?.affectedRows) {
-          throw new TRPCError7({ code: "FORBIDDEN", message: BIRTHDAY_LOCKED_MESSAGE });
+          throw new TRPCError8({ code: "FORBIDDEN", message: BIRTHDAY_LOCKED_MESSAGE });
         }
         return { success: true };
       }
     }
-    await db2.update(users2).set({ name: input.name }).where(eq21(users2.id, ctx.user.id));
+    await db2.update(users2).set({ name: input.name }).where(eq23(users2.id, ctx.user.id));
     return { success: true };
   }),
   /** 查詢自己的訂單 */
@@ -8836,14 +9069,17 @@ var memberRouter = router({
       userId: identity.userId,
       email: identity.verifiedEmail
     });
-    return memberOrders.map(toCustomerFacingOrder);
+    return memberOrders.map((order) => ({
+      ...toCustomerFacingOrder(order),
+      canResumePayment: isOrderOwnedByMember(order, identity) && order.orderStatus === "pending_payment" && order.paymentStatus === "pending" && (order.paymentMethod === "credit" || order.paymentMethod === "paypal" && Boolean(order.paypalOrderId))
+    }));
   })
 });
 
 // server/routers/products.ts
 import { z as z7 } from "zod";
-import { eq as eq15, and as and10, inArray as inArray5, sql as sql11 } from "drizzle-orm";
-import { TRPCError as TRPCError8 } from "@trpc/server";
+import { eq as eq16, and as and11, inArray as inArray6, sql as sql11 } from "drizzle-orm";
+import { TRPCError as TRPCError9 } from "@trpc/server";
 init_schema();
 
 // server/richTextSanitize.ts
@@ -8924,7 +9160,7 @@ async function uploadImageToBlob(folder, input) {
     return { url };
   } catch (error) {
     if (error instanceof BlobUploadError) {
-      throw new TRPCError8({ code: error.code === "TOO_LARGE" ? "BAD_REQUEST" : "PRECONDITION_FAILED", message: error.message });
+      throw new TRPCError9({ code: error.code === "TOO_LARGE" ? "BAD_REQUEST" : "PRECONDITION_FAILED", message: error.message });
     }
     throw error;
   }
@@ -9130,21 +9366,21 @@ async function ensureProductsTable() {
 async function publishDueProducts() {
   const db = await getDb();
   if (!db) return;
-  const dueWhere = and10(
-    eq15(dbProducts.active, false),
+  const dueWhere = and11(
+    eq16(dbProducts.active, false),
     sql11`${dbProducts.scheduledPublishAt} IS NOT NULL AND ${dbProducts.scheduledPublishAt} <= NOW()`
   );
   const due = await db.select({ id: dbProducts.id }).from(dbProducts).where(dueWhere);
   if (due.length === 0) return;
   const ids = due.map((product) => product.id);
-  await db.update(dbProducts).set({ active: true, scheduledPublishAt: null }).where(and10(inArray5(dbProducts.id, ids), dueWhere));
+  await db.update(dbProducts).set({ active: true, scheduledPublishAt: null }).where(and11(inArray6(dbProducts.id, ids), dueWhere));
   for (const id of ids) {
     await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
   }
 }
 function toFrontendProduct(p) {
   const { categories, categoryLabels } = normalizeProductCategories(p);
-  const normalizeImageUrl = (url) => {
+  const normalizeImageUrl2 = (url) => {
     const trimmed = url.trim();
     if (!trimmed.includes("drive.google.com")) return trimmed;
     const fileMatch = trimmed.match(/\/file\/d\/([^/?#]+)/);
@@ -9152,10 +9388,11 @@ function toFrontendProduct(p) {
     const id = fileMatch?.[1] ?? idMatch?.[1];
     return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600` : trimmed;
   };
-  const images = (p.images?.length ? p.images : [p.image].filter(Boolean)).map(normalizeImageUrl);
-  const image = normalizeImageUrl(p.image);
+  const images = (p.images?.length ? p.images : [p.image].filter(Boolean)).map(normalizeImageUrl2);
+  const image = normalizeImageUrl2(p.image);
   return {
     id: p.id,
+    createdAt: p.createdAt,
     name: p.name,
     subtitle: p.subtitle ?? "",
     category: p.category,
@@ -9287,7 +9524,7 @@ var productRouter = router({
     await publishDueProducts();
     const db = await getDb();
     if (!db) return [];
-    const rows = await db.select().from(dbProducts).where(eq15(dbProducts.active, true));
+    const rows = await db.select().from(dbProducts).where(eq16(dbProducts.active, true));
     const sellable = rows.filter((p) => p.category !== "test" && !CUSTOM_PRODUCT_IDS.includes(p.id));
     let salesByProductId = /* @__PURE__ */ new Map();
     try {
@@ -9303,7 +9540,7 @@ var productRouter = router({
     await publishDueProducts();
     const db = await getDb();
     if (!db) return [];
-    const rows = await db.select().from(dbProducts).where(and10(eq15(dbProducts.active, true)));
+    const rows = await db.select().from(dbProducts).where(and11(eq16(dbProducts.active, true)));
     return rows.filter((p) => p.category !== "test").sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime()).map(toFrontendProduct);
   }),
   getById: publicProcedure.input(z7.object({ id: z7.string() })).query(async ({ input }) => {
@@ -9311,7 +9548,7 @@ var productRouter = router({
     await publishDueProducts();
     const db = await getDb();
     if (!db) return null;
-    const rows = await db.select().from(dbProducts).where(and10(eq15(dbProducts.id, input.id), eq15(dbProducts.active, true))).limit(1);
+    const rows = await db.select().from(dbProducts).where(and11(eq16(dbProducts.id, input.id), eq16(dbProducts.active, true))).limit(1);
     return rows[0] ? toFrontendProduct(rows[0]) : null;
   }),
   adminList: adminProcedure.query(async () => {
@@ -9326,7 +9563,7 @@ var productRouter = router({
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const id = `prod-${Date.now()}`;
     await db.insert(dbProducts).values({ id, ...input });
     await trySyncChatbotKnowledge(() => syncProductKnowledge({ id, ...input }), [id]);
@@ -9336,9 +9573,9 @@ var productRouter = router({
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const { id, ...data } = input;
-    await db.update(dbProducts).set(data).where(eq15(dbProducts.id, id));
+    await db.update(dbProducts).set(data).where(eq16(dbProducts.id, id));
     await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
     return { success: true };
   }),
@@ -9346,8 +9583,8 @@ var productRouter = router({
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    await db.update(dbProducts).set({ active: input.active, scheduledPublishAt: null }).where(eq15(dbProducts.id, input.id));
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    await db.update(dbProducts).set({ active: input.active, scheduledPublishAt: null }).where(eq16(dbProducts.id, input.id));
     await trySyncChatbotKnowledge(() => syncProductKnowledgeById(input.id), [input.id]);
     return { success: true };
   }),
@@ -9355,8 +9592,8 @@ var productRouter = router({
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    const rows = await db.select().from(dbProducts).where(inArray5(dbProducts.id, input.productIds));
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    const rows = await db.select().from(dbProducts).where(inArray6(dbProducts.id, input.productIds));
     const products2 = rows.filter((product) => product.category !== "test");
     for (const product of products2) {
       const basePrice = product.originalPrice && product.originalPrice > product.price ? product.originalPrice : product.price;
@@ -9364,7 +9601,7 @@ var productRouter = router({
       await db.update(dbProducts).set({
         originalPrice: basePrice,
         price: discountedPrice
-      }).where(eq15(dbProducts.id, product.id));
+      }).where(eq16(dbProducts.id, product.id));
     }
     await trySyncChatbotKnowledge(async () => {
       await Promise.all(products2.map((product) => syncProductKnowledgeById(product.id)));
@@ -9375,8 +9612,8 @@ var productRouter = router({
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    const rows = await db.select().from(dbProducts).where(inArray5(dbProducts.id, input.productIds));
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    const rows = await db.select().from(dbProducts).where(inArray6(dbProducts.id, input.productIds));
     const products2 = rows.filter((product) => product.category !== "test" && product.originalPrice);
     for (const product of products2) {
       const originalPrice = product.originalPrice;
@@ -9384,7 +9621,7 @@ var productRouter = router({
       await db.update(dbProducts).set({
         price: originalPrice,
         originalPrice: sql11`NULL`
-      }).where(eq15(dbProducts.id, product.id));
+      }).where(eq16(dbProducts.id, product.id));
     }
     await trySyncChatbotKnowledge(async () => {
       await Promise.all(products2.map((product) => syncProductKnowledgeById(product.id)));
@@ -9395,20 +9632,20 @@ var productRouter = router({
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    const rows = await db.select({ id: dbProducts.id, category: dbProducts.category }).from(dbProducts).where(inArray5(dbProducts.id, input.productIds));
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    const rows = await db.select({ id: dbProducts.id, category: dbProducts.category }).from(dbProducts).where(inArray6(dbProducts.id, input.productIds));
     const productIds = rows.filter((product) => product.category !== "test").map((product) => product.id);
     if (productIds.length > 0) {
-      await db.update(dbProducts).set({ twoItemFreeShippingEligible: input.eligible }).where(inArray5(dbProducts.id, productIds));
+      await db.update(dbProducts).set({ twoItemFreeShippingEligible: input.eligible }).where(inArray6(dbProducts.id, productIds));
     }
     return { count: productIds.length };
   }),
   remove: adminProcedure.input(z7.object({ id: z7.string() })).mutation(async ({ input }) => {
     await ensureProductsTable();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    await db.delete(dbProducts).where(eq15(dbProducts.id, input.id));
-    await db.delete(productInventory).where(eq15(productInventory.productId, input.id));
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    await db.delete(dbProducts).where(eq16(dbProducts.id, input.id));
+    await db.delete(productInventory).where(eq16(productInventory.productId, input.id));
     await trySyncChatbotKnowledge(() => removeProductKnowledge(input.id), [input.id]);
     return { success: true };
   }),
@@ -9430,10 +9667,10 @@ var productRouter = router({
   seed: adminProcedure.input(z7.array(ProductInputSchema.safeExtend({ id: z7.string() }))).mutation(async ({ input }) => {
     await ensureProductsTable();
     const db = await getDb();
-    if (!db) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     let count3 = 0;
     for (const product of input) {
-      const existing = await db.select({ id: dbProducts.id }).from(dbProducts).where(eq15(dbProducts.id, product.id)).limit(1);
+      const existing = await db.select({ id: dbProducts.id }).from(dbProducts).where(eq16(dbProducts.id, product.id)).limit(1);
       if (existing.length === 0) {
         await db.insert(dbProducts).values(product);
         count3++;
@@ -9444,12 +9681,12 @@ var productRouter = router({
 });
 
 // server/routers/reviews.ts
-import { TRPCError as TRPCError9 } from "@trpc/server";
+import { TRPCError as TRPCError10 } from "@trpc/server";
 import { z as z8 } from "zod";
 
 // server/reviewDb.ts
 init_schema();
-import { and as and11, asc as asc3, avg, count as count2, desc as desc7, eq as eq16, inArray as inArray6 } from "drizzle-orm";
+import { and as and12, asc as asc3, avg, count as count2, desc as desc8, eq as eq17, inArray as inArray7 } from "drizzle-orm";
 
 // server/reviewDisplayName.ts
 var ANONYMOUS_DISPLAY_NAME = "\u533F\u540D\u9867\u5BA2";
@@ -9494,7 +9731,7 @@ var ReviewError = class extends Error {
     this.name = "ReviewError";
   }
 };
-async function requireDb3() {
+async function requireDb4() {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   return db;
@@ -9525,7 +9762,7 @@ function compareReviews(a, b) {
   return a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime();
 }
 async function findProduct(db, productId) {
-  const rows = await db.select({ id: dbProducts.id, name: dbProducts.name }).from(dbProducts).where(eq16(dbProducts.id, productId)).limit(1);
+  const rows = await db.select({ id: dbProducts.id, name: dbProducts.name }).from(dbProducts).where(eq17(dbProducts.id, productId)).limit(1);
   return rows[0] ?? null;
 }
 var REVIEW_PAGE_SIZE = 8;
@@ -9535,7 +9772,7 @@ async function listPublishedReviews(productId, options = {}) {
   try {
     const db = await getDb();
     if (!db) return { items: [], nextCursor: null };
-    const rows = await db.select().from(productReviews).where(and11(eq16(productReviews.productId, productId), eq16(productReviews.status, "published"))).orderBy(asc3(productReviews.sortOrder), desc7(productReviews.createdAt), desc7(productReviews.id)).limit(limit + 1).offset(cursor);
+    const rows = await db.select().from(productReviews).where(and12(eq17(productReviews.productId, productId), eq17(productReviews.status, "published"))).orderBy(asc3(productReviews.sortOrder), desc8(productReviews.createdAt), desc8(productReviews.id)).limit(limit + 1).offset(cursor);
     const hasMore = rows.length > limit;
     return {
       items: (hasMore ? rows.slice(0, limit) : rows).map(toPublicReview),
@@ -9547,10 +9784,10 @@ async function listPublishedReviews(productId, options = {}) {
   }
 }
 async function listAdminReviews(filter = {}) {
-  const db = await requireDb3();
-  const rows = await db.select().from(productReviews).where(filter.productId ? eq16(productReviews.productId, filter.productId) : void 0).orderBy(desc7(productReviews.createdAt));
+  const db = await requireDb4();
+  const rows = await db.select().from(productReviews).where(filter.productId ? eq17(productReviews.productId, filter.productId) : void 0).orderBy(desc8(productReviews.createdAt));
   const productIds = Array.from(new Set(rows.map((row) => row.productId)));
-  const existing = productIds.length ? await db.select({ id: dbProducts.id }).from(dbProducts).where(inArray6(dbProducts.id, productIds)) : [];
+  const existing = productIds.length ? await db.select({ id: dbProducts.id }).from(dbProducts).where(inArray7(dbProducts.id, productIds)) : [];
   const existingIds = new Set(existing.map((product) => product.id));
   return rows.sort(compareReviews).map((row) => ({
     ...row,
@@ -9559,8 +9796,8 @@ async function listAdminReviews(filter = {}) {
   }));
 }
 async function getAdminReview(id) {
-  const db = await requireDb3();
-  const rows = await db.select().from(productReviews).where(eq16(productReviews.id, id)).limit(1);
+  const db = await requireDb4();
+  const rows = await db.select().from(productReviews).where(eq17(productReviews.id, id)).limit(1);
   const row = rows[0];
   if (!row) throw new ReviewError("NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u5247\u56DE\u994B");
   const product = await findProduct(db, row.productId);
@@ -9587,7 +9824,7 @@ function resolveFeaturedForStatus(currentFeatured, nextStatus) {
   return nextStatus === "published" ? currentFeatured : false;
 }
 async function createReview(input) {
-  const db = await requireDb3();
+  const db = await requireDb4();
   const product = await findProduct(db, input.productId);
   if (!product) throw new ReviewError("PRODUCT_NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u500B\u5546\u54C1\uFF0C\u8ACB\u91CD\u65B0\u9078\u64C7");
   assertFeaturable({ status: input.status, isFeatured: input.isFeatured, productExists: true });
@@ -9607,8 +9844,8 @@ async function createReview(input) {
   return { success: true };
 }
 async function updateReview(id, input) {
-  const db = await requireDb3();
-  const rows = await db.select().from(productReviews).where(eq16(productReviews.id, id)).limit(1);
+  const db = await requireDb4();
+  const rows = await db.select().from(productReviews).where(eq17(productReviews.id, id)).limit(1);
   const existing = rows[0];
   if (!existing) throw new ReviewError("NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u5247\u56DE\u994B");
   const product = await findProduct(db, input.productId);
@@ -9631,12 +9868,12 @@ async function updateReview(id, input) {
     isFeatured: input.isFeatured,
     sortOrder: input.sortOrder,
     publishedAt: resolvePublishedAt(existing.publishedAt, input.status)
-  }).where(eq16(productReviews.id, id));
+  }).where(eq17(productReviews.id, id));
   return { success: true };
 }
 async function setReviewStatus(id, status) {
-  const db = await requireDb3();
-  const rows = await db.select().from(productReviews).where(eq16(productReviews.id, id)).limit(1);
+  const db = await requireDb4();
+  const rows = await db.select().from(productReviews).where(eq17(productReviews.id, id)).limit(1);
   const existing = rows[0];
   if (!existing) throw new ReviewError("NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u5247\u56DE\u994B");
   if (status === "published" && !await findProduct(db, existing.productId)) {
@@ -9647,12 +9884,12 @@ async function setReviewStatus(id, status) {
     // 下架時一併取消精選，否則首頁會撈到已隱藏的回饋
     isFeatured: resolveFeaturedForStatus(existing.isFeatured, status),
     publishedAt: resolvePublishedAt(existing.publishedAt, status)
-  }).where(eq16(productReviews.id, id));
+  }).where(eq17(productReviews.id, id));
   return { success: true };
 }
 async function removeReview(id) {
-  const db = await requireDb3();
-  await db.delete(productReviews).where(eq16(productReviews.id, id));
+  const db = await requireDb4();
+  await db.delete(productReviews).where(eq17(productReviews.id, id));
   return { success: true };
 }
 function isOrderReviewable(order) {
@@ -9669,21 +9906,21 @@ function resolveReviewItemState(input) {
   return "available";
 }
 async function getOrderItemReviewStates(orderId, identity) {
-  const db = await requireDb3();
+  const db = await requireDb4();
   const [order] = await db.select({
     id: orders.id,
     userId: orders.userId,
     buyerEmail: orders.buyerEmail,
     orderStatus: orders.orderStatus,
     paymentStatus: orders.paymentStatus
-  }).from(orders).where(eq16(orders.id, orderId)).limit(1);
+  }).from(orders).where(eq17(orders.id, orderId)).limit(1);
   if (!order) throw new ReviewError("NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u7B46\u8A02\u55AE");
   if (!isOrderOwnedByMember(order, identity)) {
     throw new ReviewError("FORBIDDEN", "\u7121\u6CD5\u67E5\u770B\u9019\u7B46\u8A02\u55AE");
   }
-  const items = await db.select({ id: orderItems.id, productId: orderItems.productId }).from(orderItems).where(eq16(orderItems.orderId, orderId));
+  const items = await db.select({ id: orderItems.id, productId: orderItems.productId }).from(orderItems).where(eq17(orderItems.orderId, orderId));
   if (items.length === 0) return [];
-  const reviews = await db.select().from(productReviews).where(inArray6(productReviews.orderItemId, items.map((item) => item.id)));
+  const reviews = await db.select().from(productReviews).where(inArray7(productReviews.orderItemId, items.map((item) => item.id)));
   const reviewByItemId = new Map(reviews.map((review) => [review.orderItemId, review]));
   return items.map((item) => {
     const review = reviewByItemId.get(item.id) ?? null;
@@ -9710,7 +9947,7 @@ function isDuplicateKeyError2(error) {
   return false;
 }
 async function createCustomerReview(input, identity, profile) {
-  const db = await requireDb3();
+  const db = await requireDb4();
   const [row] = await db.select({
     itemId: orderItems.id,
     productId: orderItems.productId,
@@ -9719,7 +9956,7 @@ async function createCustomerReview(input, identity, profile) {
     buyerEmail: orders.buyerEmail,
     orderStatus: orders.orderStatus,
     paymentStatus: orders.paymentStatus
-  }).from(orderItems).innerJoin(orders, eq16(orders.id, orderItems.orderId)).where(eq16(orderItems.id, input.orderItemId)).limit(1);
+  }).from(orderItems).innerJoin(orders, eq17(orders.id, orderItems.orderId)).where(eq17(orderItems.id, input.orderItemId)).limit(1);
   if (!row) throw new ReviewError("NOT_FOUND", "\u627E\u4E0D\u5230\u9019\u7B46\u8A02\u55AE\u5546\u54C1");
   const order = {
     userId: row.orderUserId,
@@ -9736,7 +9973,7 @@ async function createCustomerReview(input, identity, profile) {
   if (!isReviewableProductId(row.productId)) {
     throw new ReviewError("NOT_ELIGIBLE", "\u9019\u500B\u54C1\u9805\u4E0D\u958B\u653E\u8A55\u50F9");
   }
-  const existing = await db.select({ id: productReviews.id }).from(productReviews).where(eq16(productReviews.orderItemId, input.orderItemId)).limit(1);
+  const existing = await db.select({ id: productReviews.id }).from(productReviews).where(eq17(productReviews.orderItemId, input.orderItemId)).limit(1);
   if (existing.length > 0) {
     throw new ReviewError("ALREADY_REVIEWED", "\u6B64\u5546\u54C1\u5DF2\u7D93\u7559\u4E0B\u904E\u8A55\u50F9");
   }
@@ -9771,7 +10008,7 @@ async function getProductReviewSummary(productId) {
   try {
     const db = await getDb();
     if (!db) return { count: 0, average: null };
-    const [row] = await db.select({ total: count2(), average: avg(productReviews.rating) }).from(productReviews).where(and11(eq16(productReviews.productId, productId), eq16(productReviews.status, "published")));
+    const [row] = await db.select({ total: count2(), average: avg(productReviews.rating) }).from(productReviews).where(and12(eq17(productReviews.productId, productId), eq17(productReviews.status, "published")));
     const total = Number(row?.total ?? 0);
     if (total === 0) return { count: 0, average: null };
     const raw = Number(row?.average ?? 0);
@@ -9811,7 +10048,7 @@ var REVIEW_ERROR_CODES = {
 };
 function toTrpcError(error) {
   if (error instanceof ReviewError) {
-    throw new TRPCError9({ code: REVIEW_ERROR_CODES[error.code], message: error.message });
+    throw new TRPCError10({ code: REVIEW_ERROR_CODES[error.code], message: error.message });
   }
   throw error;
 }
@@ -9837,7 +10074,7 @@ async function uploadReviewImage(input) {
     return { url };
   } catch (error) {
     if (error instanceof BlobUploadError) {
-      throw new TRPCError9({
+      throw new TRPCError10({
         code: error.code === "TOO_LARGE" ? "BAD_REQUEST" : "PRECONDITION_FAILED",
         message: error.message
       });
@@ -9914,13 +10151,13 @@ var reviewRouter = router({
 
 // server/routers/adminMembers.ts
 init_schema();
-import { TRPCError as TRPCError10 } from "@trpc/server";
-import { and as and12, asc as asc4, desc as desc8, eq as eq17, or as or5, sql as sql12 } from "drizzle-orm";
+import { TRPCError as TRPCError11 } from "@trpc/server";
+import { and as and13, asc as asc4, desc as desc9, eq as eq18, or as or5, sql as sql12 } from "drizzle-orm";
 import { z as z9 } from "zod";
 var VIP_TIERS = ["none", "vip", "vvip"];
 async function ensureMemberVipColumns() {
   const db = await getDb();
-  if (!db) throw new TRPCError10({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+  if (!db) throw new TRPCError11({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
   try {
     await db.execute(sql12`ALTER TABLE \`users\` ADD COLUMN \`vipTier\` varchar(32) NOT NULL DEFAULT 'none'`);
   } catch (error) {
@@ -9937,7 +10174,7 @@ var MAX_SEARCH_TOKENS = 5;
 function buildMemberSearchWhere(search) {
   const tokens = (search ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_TOKENS);
   if (tokens.length === 0) return void 0;
-  return and12(
+  return and13(
     ...tokens.map((token) => {
       const pattern = `%${token.replace(/[!%_]/g, (char) => `!${char}`)}%`;
       return or5(
@@ -9950,7 +10187,7 @@ function buildMemberSearchWhere(search) {
   );
 }
 function memberOrderMatch(userId, email) {
-  const conditions = [eq17(orders.userId, userId)];
+  const conditions = [eq18(orders.userId, userId)];
   const normalizedEmail = email?.trim().toLowerCase();
   if (normalizedEmail) {
     conditions.push(sql12`LOWER(TRIM(${orders.buyerEmail})) = ${normalizedEmail}`);
@@ -9997,8 +10234,8 @@ var adminMembersRouter = router({
     }).from(users).leftJoin(
       orders,
       or5(
-        eq17(orders.userId, users.id),
-        and12(
+        eq18(orders.userId, users.id),
+        and13(
           sql12`${users.email} IS NOT NULL`,
           sql12`${users.email} != ''`,
           sql12`LOWER(TRIM(${orders.buyerEmail})) = LOWER(TRIM(${users.email}))`
@@ -10017,7 +10254,7 @@ var adminMembersRouter = router({
       users.lastSignedIn,
       sql12.raw("`vipTier`"),
       sql12.raw("`vipNote`")
-    ).orderBy(desc8(sql12`MAX(${orders.createdAt})`), desc8(users.createdAt)).limit(input.limit).offset(input.offset);
+    ).orderBy(desc9(sql12`MAX(${orders.createdAt})`), desc9(users.createdAt)).limit(input.limit).offset(input.offset);
     return {
       items: rows.map((row) => {
         const lineBound = Number(row.lineBound) === 1;
@@ -10043,7 +10280,7 @@ var adminMembersRouter = router({
   ).query(async ({ input }) => {
     const db = await ensureMemberVipColumns();
     const searchWhere = buildMemberSearchWhere(input.search);
-    const where = and12(eq17(users.birthMonth, input.month), sql12`${users.birthDay} IS NOT NULL`, searchWhere);
+    const where = and13(eq18(users.birthMonth, input.month), sql12`${users.birthDay} IS NOT NULL`, searchWhere);
     const campaignKey = `birthday:${input.year}`;
     const issuedSql = sql12`EXISTS(
         SELECT 1 FROM \`memberCoupons\` mc
@@ -10100,8 +10337,8 @@ var adminMembersRouter = router({
       lastSignedIn: users.lastSignedIn,
       vipTier: sql12`COALESCE(\`vipTier\`, 'none')`,
       vipNote: sql12`${sql12.raw("`vipNote`")}`
-    }).from(users).where(eq17(users.id, input.userId)).limit(1);
-    if (!member) throw new TRPCError10({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
+    }).from(users).where(eq18(users.id, input.userId)).limit(1);
+    if (!member) throw new TRPCError11({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
     const history = await db.select({
       id: orders.id,
       merchantTradeNo: orders.merchantTradeNo,
@@ -10118,7 +10355,7 @@ var adminMembersRouter = router({
       createdAt: orders.createdAt,
       paidAt: orders.paidAt,
       itemCount: sql12`CAST(COUNT(${orderItems.id}) AS SIGNED)`
-    }).from(orders).leftJoin(orderItems, eq17(orderItems.orderId, orders.id)).where(memberOrderMatch(member.id, member.email)).groupBy(
+    }).from(orders).leftJoin(orderItems, eq18(orderItems.orderId, orders.id)).where(memberOrderMatch(member.id, member.email)).groupBy(
       orders.id,
       orders.merchantTradeNo,
       orders.paymentStatus,
@@ -10133,7 +10370,7 @@ var adminMembersRouter = router({
       orders.buyerPhone,
       orders.createdAt,
       orders.paidAt
-    ).orderBy(desc8(orders.createdAt)).limit(100);
+    ).orderBy(desc9(orders.createdAt)).limit(100);
     const { openId, ...memberFields } = member;
     const lineBound = openId.startsWith("line:");
     return {
@@ -10149,14 +10386,14 @@ var adminMembersRouter = router({
   /** 客服代會員修改生日；birthday 為 null 表示清除，讓會員重新填寫 */
   updateBirthday: adminProcedure.input(z9.object({ userId: z9.number().int().positive(), birthday: birthdaySchema.nullable() })).mutation(async ({ input }) => {
     const db = await getDb();
-    if (!db) throw new TRPCError10({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
-    const [member] = await db.select({ id: users.id }).from(users).where(eq17(users.id, input.userId)).limit(1);
-    if (!member) throw new TRPCError10({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
+    if (!db) throw new TRPCError11({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+    const [member] = await db.select({ id: users.id }).from(users).where(eq18(users.id, input.userId)).limit(1);
+    if (!member) throw new TRPCError11({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
     await db.update(users).set({
       birthYear: input.birthday?.year ?? null,
       birthMonth: input.birthday?.month ?? null,
       birthDay: input.birthday?.day ?? null
-    }).where(eq17(users.id, input.userId));
+    }).where(eq18(users.id, input.userId));
     return { success: true };
   }),
   updateVip: adminProcedure.input(
@@ -10178,16 +10415,16 @@ var adminMembersRouter = router({
   }),
   deleteMember: adminProcedure.input(z9.object({ userId: z9.number().int().positive() })).mutation(async ({ ctx, input }) => {
     if (input.userId === ctx.user.id) {
-      throw new TRPCError10({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u522A\u9664\u76EE\u524D\u767B\u5165\u7684\u7BA1\u7406\u54E1\u5E33\u865F" });
+      throw new TRPCError11({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u522A\u9664\u76EE\u524D\u767B\u5165\u7684\u7BA1\u7406\u54E1\u5E33\u865F" });
     }
     const db = await ensureMemberVipColumns();
     const [member] = await db.select({
       id: users.id,
       role: users.role
-    }).from(users).where(eq17(users.id, input.userId)).limit(1);
-    if (!member) throw new TRPCError10({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
+    }).from(users).where(eq18(users.id, input.userId)).limit(1);
+    if (!member) throw new TRPCError11({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
     if (member.role === "admin") {
-      throw new TRPCError10({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u5F9E\u6703\u54E1\u7BA1\u7406\u522A\u9664\u7BA1\u7406\u54E1\u5E33\u865F" });
+      throw new TRPCError11({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u5F9E\u6703\u54E1\u7BA1\u7406\u522A\u9664\u7BA1\u7406\u54E1\u5E33\u865F" });
     }
     await db.execute(sql12`UPDATE \`orders\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
     await db.execute(sql12`UPDATE \`chatbotLogs\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
@@ -10199,8 +10436,8 @@ var adminMembersRouter = router({
 
 // server/routers/siteSettings.ts
 import { z as z10 } from "zod";
-import { eq as eq18, sql as sql13 } from "drizzle-orm";
-import { TRPCError as TRPCError11 } from "@trpc/server";
+import { eq as eq19, sql as sql13 } from "drizzle-orm";
+import { TRPCError as TRPCError12 } from "@trpc/server";
 init_schema();
 var DEFAULT_ANNOUNCEMENT_TEXT = "\u4EFB\u9078 2 \u4EF6\u5373\u514D\u904B \xB7";
 var ANNOUNCEMENT_TEXT_KEY = "announcementText";
@@ -10225,13 +10462,13 @@ async function getSettingValue(key) {
   const db = await getDb();
   if (!db) return null;
   await ensureSiteSettingsTable();
-  const rows = await db.select().from(siteSettings).where(eq18(siteSettings.key, key)).limit(1);
+  const rows = await db.select().from(siteSettings).where(eq19(siteSettings.key, key)).limit(1);
   return rows[0]?.value ?? null;
 }
 async function upsertSettingValue(key, value) {
   const db = await getDb();
   if (!db) {
-    throw new TRPCError11({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u5132\u5B58\u7DB2\u7AD9\u8A2D\u5B9A" });
+    throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u5132\u5B58\u7DB2\u7AD9\u8A2D\u5B9A" });
   }
   await ensureSiteSettingsTable();
   await db.insert(siteSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
@@ -10293,8 +10530,8 @@ var auditRouter = router({
 
 // server/routers/coupons.ts
 init_schema();
-import { TRPCError as TRPCError12 } from "@trpc/server";
-import { eq as eq19, inArray as inArray7 } from "drizzle-orm";
+import { TRPCError as TRPCError13 } from "@trpc/server";
+import { eq as eq20, inArray as inArray8 } from "drizzle-orm";
 import { z as z12 } from "zod";
 
 // server/lineFriendship.ts
@@ -10405,7 +10642,7 @@ function toTemplateInput(input) {
 }
 function toTrpcError2(error) {
   if (error instanceof CouponError) {
-    throw new TRPCError12({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
+    throw new TRPCError13({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
   }
   throw error;
 }
@@ -10418,8 +10655,8 @@ async function withCouponErrors(run2) {
 }
 async function getUserById(userId) {
   const db = await getDb();
-  if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
-  const [user] = await db.select({ id: users.id, openId: users.openId }).from(users).where(eq19(users.id, userId)).limit(1);
+  if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+  const [user] = await db.select({ id: users.id, openId: users.openId }).from(users).where(eq20(users.id, userId)).limit(1);
   return user ?? null;
 }
 var lineRewardMessages = {
@@ -10432,7 +10669,7 @@ var couponRouter = router({
   adminList: adminProcedure.query(() => listCouponTemplatesWithStats()),
   adminGet: adminProcedure.input(z12.object({ id: z12.number().int().positive() })).query(async ({ input }) => {
     const detail = await getCouponTemplateDetail(input.id);
-    if (!detail) throw new TRPCError12({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
+    if (!detail) throw new TRPCError13({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
     return detail;
   }),
   adminCreate: adminProcedure.input(templateInputSchema).mutation(({ input }) => withCouponErrors(() => createCouponTemplate(toTemplateInput(input)))),
@@ -10469,12 +10706,12 @@ var couponRouter = router({
     })
   ).mutation(async ({ input, ctx }) => {
     const template = await getCouponTemplate(input.templateId);
-    if (!template) throw new TRPCError12({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
-    if (!template.isActive) throw new TRPCError12({ code: "BAD_REQUEST", message: "\u6B64\u512A\u60E0\u5238\u5DF2\u505C\u7528\uFF0C\u7121\u6CD5\u767C\u653E" });
+    if (!template) throw new TRPCError13({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
+    if (!template.isActive) throw new TRPCError13({ code: "BAD_REQUEST", message: "\u6B64\u512A\u60E0\u5238\u5DF2\u505C\u7528\uFF0C\u7121\u6CD5\u767C\u653E" });
     const db = await getDb();
-    if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     const userIds = Array.from(new Set(input.userIds));
-    const members = await db.select({ id: users.id, birthMonth: users.birthMonth }).from(users).where(inArray7(users.id, userIds));
+    const members = await db.select({ id: users.id, birthMonth: users.birthMonth }).from(users).where(inArray8(users.id, userIds));
     const memberById = new Map(members.map((member) => [member.id, member]));
     const campaignKey = `birthday:${input.campaignYear}`;
     const results = [];
@@ -10542,13 +10779,13 @@ var couponRouter = router({
   }).mutation(async ({ ctx }) => {
     const lineUserId = lineUserIdFromOpenId(ctx.user.openId);
     if (!lineUserId) {
-      throw new TRPCError12({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u7D81\u5B9A LINE \u5E33\u865F" });
+      throw new TRPCError13({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u7D81\u5B9A LINE \u5E33\u865F" });
     }
     const existing = await getLineFriendRewardForUser(ctx.user.id);
     if (existing) return { status: "already", message: lineRewardMessages.already };
     const friendship = await checkLineFriendship({ lineUserId });
     if (friendship.status === "unknown") {
-      throw new TRPCError12({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u5411 LINE \u78BA\u8A8D\u597D\u53CB\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
+      throw new TRPCError13({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u5411 LINE \u78BA\u8A8D\u597D\u53CB\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
     }
     if (friendship.status === "not_friend") {
       return { status: "not_friend", message: "\u5C1A\u672A\u52A0\u5165\u5B98\u65B9 LINE \u597D\u53CB\uFF0C\u52A0\u5165\u5F8C\u518D\u6309\u4E00\u6B21\u5373\u53EF\u9818\u53D6" };
@@ -10789,8 +11026,8 @@ async function lineOAuthCallback(req, res) {
       const db2 = await getDb();
       if (db2) {
         const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-        const { eq: eq21 } = await import("drizzle-orm");
-        await db2.update(users2).set({ role: "admin" }).where(eq21(users2.id, user.id));
+        const { eq: eq23 } = await import("drizzle-orm");
+        await db2.update(users2).set({ role: "admin" }).where(eq23(users2.id, user.id));
         user = await getUserByOpenId(openId);
       }
     }
@@ -10817,9 +11054,9 @@ async function lineOAuthCallback(req, res) {
     res.status(500).send("LINE \u767B\u5165\u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002");
   }
 }
-function withQuery(path2, params) {
-  if (Object.keys(params).length === 0) return path2;
-  const url = new URL(path2, "https://placeholder.local");
+function withQuery(path3, params) {
+  if (Object.keys(params).length === 0) return path3;
+  const url = new URL(path3, "https://placeholder.local");
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -10946,18 +11183,18 @@ function publicServerError(err) {
 }
 
 // server/sitemap.ts
-import { eq as eq20, inArray as inArray8, or as or6 } from "drizzle-orm";
+import { eq as eq21, inArray as inArray9, or as or6 } from "drizzle-orm";
 init_schema();
+
+// shared/site.ts
 var SITE_ORIGIN = "https://goodaytarot.com";
+
+// server/sitemap.ts
 var PUBLIC_PATHS = [
   "/",
   "/products",
   "/quiz",
   "/custom",
-  "/custom/form",
-  "/custom/form-b",
-  "/custom/form-c",
-  "/custom/form-d",
   "/knowledge",
   "/shopping-guide",
   "/crystal-workshop",
@@ -10971,7 +11208,7 @@ async function serveSitemap(_req, res) {
   try {
     const db = await getDb();
     if (!db) throw new Error("Database unavailable");
-    const rows = await db.select({ id: dbProducts.id, active: dbProducts.active, category: dbProducts.category }).from(dbProducts).where(or6(eq20(dbProducts.active, true), inArray8(dbProducts.id, staticProductIds)));
+    const rows = await db.select({ id: dbProducts.id, active: dbProducts.active, category: dbProducts.category }).from(dbProducts).where(or6(eq21(dbProducts.active, true), inArray9(dbProducts.id, staticProductIds)));
     const databaseIds = new Set(rows.map((product) => product.id));
     const productIds = [
       ...rows.filter((product) => product.active && product.category !== "test").map((product) => product.id),
@@ -10981,7 +11218,7 @@ async function serveSitemap(_req, res) {
       ...PUBLIC_PATHS,
       ...productIds.sort().map((id) => `/products/${encodeURIComponent(id)}`)
     ];
-    const urls = paths.map((path2) => `  <url><loc>${SITE_ORIGIN}${path2}</loc></url>`);
+    const urls = paths.map((path3) => `  <url><loc>${SITE_ORIGIN}${path3}</loc></url>`);
     const xml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -10996,6 +11233,278 @@ async function serveSitemap(_req, res) {
   }
 }
 
+// server/productPage.ts
+import { eq as eq22 } from "drizzle-orm";
+
+// client/src/lib/purchaseOptions.ts
+function normalizeImageUrl(url) {
+  const trimmed = url.trim();
+  if (!trimmed.includes("drive.google.com")) return trimmed;
+  const fileMatch = trimmed.match(/\/file\/d\/([^/?#]+)/);
+  const idMatch = trimmed.match(/[?&]id=([^&#]+)/);
+  const id = fileMatch?.[1] ?? idMatch?.[1];
+  return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600` : trimmed;
+}
+
+// client/src/lib/pricing.ts
+var DEFAULT_CLASP_OPTIONS2 = [
+  "elastic",
+  "lobster",
+  "magnetic"
+];
+var DEFAULT_WRIST_SIZE = "14";
+var PAID_CLASP_SURCHARGE = 200;
+function hasProductWristSize(product) {
+  return product.showWristSize !== false && ["love", "wealth", "protect", "healing"].includes(product.category);
+}
+function buildWristSizes(min = 13, max = 19) {
+  const start = Math.ceil((Number.isFinite(min) ? min : 13) * 2) / 2;
+  const end = Math.floor((Number.isFinite(max) ? max : 19) * 2) / 2;
+  if (start > end) return ["13"];
+  const sizes = [];
+  for (let size = start; size <= end; size += 0.5) sizes.push(String(size));
+  return sizes;
+}
+var DEFAULT_TIERED_BRACELET_PRICES = {
+  small: 1480,
+  medium: 1580,
+  large: 1680
+};
+var TIERED_BRACELET_PRICES_BY_PRODUCT_ID = {
+  "d004-morning-whisper": {
+    small: 1700,
+    medium: 1800,
+    large: 1900
+  },
+  "d005-moon-clear-heart": {
+    small: 1480,
+    medium: 1580,
+    large: 1680
+  }
+};
+function usesTieredBraceletPricing(product) {
+  return product.id !== "d003-venus" && (Boolean(product.wristSizePriceRules?.length) || Boolean(product.howToUse?.some((line) => line.includes("\u624B\u570D"))));
+}
+function getTieredBraceletPrices(productId) {
+  return TIERED_BRACELET_PRICES_BY_PRODUCT_ID[productId] ?? DEFAULT_TIERED_BRACELET_PRICES;
+}
+function getWristSizeRulePrice2(product, wristSize) {
+  const rules = product.wristSizePriceRules?.filter((rule) => Number.isFinite(rule.maxWristSize) && Number.isFinite(rule.price)).sort((a, b) => a.maxWristSize - b.maxWristSize);
+  if (!rules?.length) return null;
+  return rules.find((rule) => wristSize <= rule.maxWristSize)?.price ?? rules[rules.length - 1].price;
+}
+function getSaleRate(product) {
+  if (!product.originalPrice || product.originalPrice <= 0 || product.price >= product.originalPrice) {
+    return null;
+  }
+  return product.price / product.originalPrice;
+}
+function applySaleRate(price, saleRate) {
+  return saleRate ? Math.round(price * saleRate) : price;
+}
+function getTieredBraceletBasePrice(product, wristSize) {
+  const rulePrice = getWristSizeRulePrice2(product, wristSize);
+  if (rulePrice !== null) return rulePrice;
+  const prices = getTieredBraceletPrices(product.id);
+  if (wristSize <= 13.5) return prices.small;
+  if (wristSize <= 17) return prices.medium;
+  return prices.large;
+}
+function getProductDetailPricing(product, option, wristSize, groupWristSizes) {
+  const tiered = hasProductWristSize(product) && usesTieredBraceletPricing(product);
+  const sizeGroups = option?.type === "combo" ? option.wristSizeGroups ?? [] : [];
+  const optionWristPrice = option && !sizeGroups.length ? getWristSizeRulePrice2(option, wristSize) : null;
+  const wristBasePrice = optionWristPrice ?? (tiered ? getTieredBraceletBasePrice(product, wristSize) : product.price);
+  const sizeDelta = tiered ? wristBasePrice - product.price : 0;
+  const comboPrice = sizeGroups.length ? sizeGroups.reduce(
+    (total, group, index2) => total + (getWristSizeRulePrice2(group, groupWristSizes[index2]) ?? 0),
+    0
+  ) : null;
+  const optionPrice = comboPrice ?? optionWristPrice ?? (option ? option.price + sizeDelta : null);
+  const optionOriginalPrice = option?.originalPrice == null ? null : optionWristPrice ?? option.originalPrice + sizeDelta;
+  const originalBasePrice = optionOriginalPrice && optionOriginalPrice > (optionPrice ?? 0) ? optionOriginalPrice : wristBasePrice;
+  const tieredPrice = product.wristSizePriceRules?.length ? originalBasePrice : applySaleRate(originalBasePrice, getSaleRate(product));
+  return {
+    basePrice: optionPrice ?? (tiered ? tieredPrice : product.price),
+    originalBasePrice,
+    tiered
+  };
+}
+
+// client/src/lib/productSeo.ts
+function productPath(id) {
+  return `/products/${encodeURIComponent(id)}`;
+}
+function productSeo(product, availability) {
+  const name = product.name.trim();
+  const details = [product.description, product.crystalType, product.subtitle].map((value) => richTextToPlainText(value ?? "").replace(/\s+/g, " ")).find(Boolean);
+  const description = details ? `${name}\uFF5C${details}` : name;
+  const path3 = productPath(product.id);
+  const url = SITE_ORIGIN + path3;
+  const images = (product.images?.length ? product.images : [product.image]).map(normalizeImageUrl).filter((image2) => isSafeImageSrc(image2) && URL.canParse(image2, SITE_ORIGIN)).map((image2) => new URL(image2, SITE_ORIGIN).href);
+  const image = images[0];
+  const noindex = product.category === "test";
+  if (noindex || product.category === "custom") {
+    return {
+      title: `${name}\uFF5C\u691B LAFLEUR`,
+      description,
+      path: path3,
+      image,
+      name,
+      noindex,
+      jsonLd: []
+    };
+  }
+  const option = product.purchaseOptions?.find((item) => item.active !== false);
+  const sizes = buildWristSizes(product.wristSizeMin, product.wristSizeMax);
+  const size = Number(
+    sizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : sizes[0]
+  );
+  const groupSizes = (option?.wristSizeGroups ?? []).map(() => size);
+  const { basePrice } = getProductDetailPricing(
+    { ...product, howToUse: product.howToUse ?? void 0 },
+    option,
+    size,
+    groupSizes
+  );
+  const clasps = product.claspOptions ?? DEFAULT_CLASP_OPTIONS2;
+  const paidClasp = !clasps.includes("elastic") && (clasps.includes("lobster") || clasps.includes("magnetic"));
+  const price = basePrice + (paidClasp ? PAID_CLASP_SURCHARGE : 0);
+  const optionSoldOut = option?.stock != null && option.stock !== -1 && option.stock <= 0;
+  const stock = optionSoldOut || availability?.available === false ? "OutOfStock" : availability?.isPreorder ? "PreOrder" : "InStock";
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name,
+      description,
+      url,
+      sku: product.id,
+      brand: { "@type": "Brand", name: "\u691B LAFLEUR" },
+      ...images.length ? { image: images } : {},
+      ...availability && price > 0 ? {
+        offers: {
+          "@type": "Offer",
+          url,
+          price,
+          priceCurrency: "TWD",
+          availability: `https://schema.org/${stock}`
+        }
+      } : {}
+    }
+  ];
+  return {
+    title: `${name}\uFF5C\u691B LAFLEUR`,
+    description,
+    path: path3,
+    image,
+    name,
+    noindex,
+    jsonLd,
+    price
+  };
+}
+
+// server/productPage.ts
+init_schema();
+var EMPTY_PRODUCT = {
+  title: "\u627E\u4E0D\u5230\u5546\u54C1\uFF5C\u691B LAFLEUR",
+  description: "\u8ACB\u8FD4\u56DE\u5546\u54C1\u5217\u8868\u67E5\u770B\u76EE\u524D\u4E0A\u67B6\u7684\u6C34\u6676\u98FE\u54C1\u3002",
+  name: "\u627E\u4E0D\u5230\u5546\u54C1",
+  noindex: true,
+  image: void 0,
+  jsonLd: [],
+  price: void 0
+};
+function escapeHtml2(value) {
+  return value.replace(
+    /[&<>"']/g,
+    (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]
+  );
+}
+function renderProductPage(template, seo) {
+  const url = SITE_ORIGIN + seo.path;
+  const markedMeta = (attr, name, value) => `<meta data-product-seo ${attr}="${name}" content="${escapeHtml2(value)}" />`;
+  const head = [
+    `<title data-product-seo>${escapeHtml2(seo.title)}</title>`,
+    markedMeta("name", "description", seo.description),
+    markedMeta(
+      "name",
+      "robots",
+      seo.noindex ? "noindex,follow" : "index,follow"
+    ),
+    `<link data-product-seo rel="canonical" href="${escapeHtml2(url)}" />`,
+    markedMeta("property", "og:title", seo.title),
+    markedMeta("property", "og:description", seo.description),
+    markedMeta("property", "og:url", url),
+    ...seo.image ? [markedMeta("property", "og:image", seo.image)] : [],
+    ...seo.jsonLd.length ? [
+      `<script data-product-seo type="application/ld+json">${JSON.stringify(seo.jsonLd[0]).replace(/</g, "\\u003c")}</script>`
+    ] : []
+  ].join("\n    ");
+  const content = `<main class="mx-auto max-w-5xl px-6 py-8">
+    <p><a href="/products">\u6240\u6709\u5546\u54C1</a></p>
+    <h1>${escapeHtml2(seo.name)}</h1>
+    <p>${escapeHtml2(seo.description)}</p>
+    ${seo.price ? `<p>NT$ ${seo.price.toLocaleString("zh-TW")}</p>` : ""}
+  </main>`;
+  const defaultMetadata = /<title>[^]*?<\/title>|<meta (?:name="description"|property="og:[^"]+")[^>]*>/g;
+  const defaultHead = (template.match(defaultMetadata) ?? []).join("\n");
+  return template.replace(defaultMetadata, "").replace(
+    "</head>",
+    () => `    ${head}
+    <template data-product-default-head>${defaultHead}</template>
+  </head>`
+  ).replace('<div id="root"></div>', () => `<div id="root">${content}</div>`);
+}
+async function findProduct2(id) {
+  const db = await getDb();
+  if (!db && process.env.NODE_ENV === "production")
+    throw new Error("Database unavailable");
+  const [row] = db ? await db.select().from(dbProducts).where(eq22(dbProducts.id, id)).limit(1) : [];
+  if (!row) return products.find((product) => product.id === id);
+  if (row.active || row.scheduledPublishAt && row.scheduledPublishAt <= /* @__PURE__ */ new Date())
+    return row;
+  return void 0;
+}
+function productPageHandler(loadTemplate) {
+  return async (req, res) => {
+    const id = req.params.id ?? req.query.productId;
+    if (typeof id !== "string" || !id.length || Array.from(id).length > 64 || id.includes("/")) {
+      res.status(404).type("text/plain").send("\u627E\u4E0D\u5230\u5546\u54C1");
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    let template;
+    try {
+      template = await loadTemplate(req);
+    } catch (error) {
+      console.error("[product page] failed to load HTML template", error);
+      res.status(503).type("text/plain").send("\u5546\u54C1\u9801\u66AB\u6642\u7121\u6CD5\u8F09\u5165");
+      return;
+    }
+    try {
+      const product = await findProduct2(id);
+      const availability = product && product.category !== "custom" && product.category !== "test" ? await getProductAvailability(id).catch((error) => {
+        console.warn("[product page] failed to load availability", error);
+        return void 0;
+      }) : void 0;
+      const seo = product ? productSeo(product, availability) : { ...EMPTY_PRODUCT, path: productPath(id) };
+      const noindex = seo.noindex || process.env.VERCEL_ENV === "preview";
+      res.status(product ? 200 : 404).type("html").send(renderProductPage(template, { ...seo, noindex }));
+    } catch (error) {
+      console.error("[product page] failed to load product", error);
+      res.status(503).type("html").send(template);
+    }
+  };
+}
+
 // server/_entry/trpcHandler.ts
 var app = express2();
 app.use(setSecurityHeaders);
@@ -11006,6 +11515,9 @@ app.get(["/api/trpc/ping", "/ping"], (_req, res) => {
   res.json({ ok: true, at: (/* @__PURE__ */ new Date()).toISOString() });
 });
 app.get(["/sitemap.xml", "/api/trpc/sitemap", "/sitemap"], serveSitemap);
+app.get(["/products/:id", "/api/trpc/product-page", "/product-page"], productPageHandler(
+  () => readFile(path2.resolve("dist/public/index.html"), "utf8")
+));
 registerLineOAuthRoutes(app);
 app.use(enforceTrustedOrigin);
 app.use(

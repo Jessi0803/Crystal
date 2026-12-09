@@ -1,0 +1,136 @@
+import { SITE_ORIGIN } from "@shared/site";
+import { isSafeImageSrc, richTextToPlainText } from "@shared/richText";
+import type { Product } from "./data";
+import { normalizeImageUrl } from "./purchaseOptions";
+import {
+  buildWristSizes,
+  DEFAULT_CLASP_OPTIONS,
+  DEFAULT_WRIST_SIZE,
+  getProductDetailPricing,
+  PAID_CLASP_SURCHARGE,
+} from "./pricing";
+
+type SeoProduct = Pick<
+  Product,
+  "id" | "name" | "category" | "price" | "image"
+> & {
+  subtitle?: string | null;
+  description?: string | null;
+  crystalType?: string | null;
+  images?: string[] | null;
+  originalPrice?: number | null;
+  howToUse?: string[] | null;
+  wristSizePriceRules?: Product["wristSizePriceRules"] | null;
+  purchaseOptions?: Product["purchaseOptions"] | null;
+  claspOptions?: Product["claspOptions"] | null;
+  showWristSize?: boolean;
+  wristSizeMin?: number;
+  wristSizeMax?: number;
+};
+
+type Availability = { available: boolean; isPreorder: boolean };
+export type ProductSeo = {
+  title: string;
+  description: string;
+  path: string;
+  name: string;
+  noindex: boolean;
+  image?: string;
+  jsonLd: Record<string, unknown>[];
+  price?: number;
+};
+
+export function productPath(id: string) {
+  return `/products/${encodeURIComponent(id)}`;
+}
+
+export function productSeo(
+  product: SeoProduct,
+  availability?: Availability
+): ProductSeo {
+  const name = product.name.trim();
+  const details = [product.description, product.crystalType, product.subtitle]
+    .map(value => richTextToPlainText(value ?? "").replace(/\s+/g, " "))
+    .find(Boolean);
+  const description = details ? `${name}｜${details}` : name;
+  const path = productPath(product.id);
+  const url = SITE_ORIGIN + path;
+  const images = (product.images?.length ? product.images : [product.image])
+    .map(normalizeImageUrl)
+    .filter(image => isSafeImageSrc(image) && URL.canParse(image, SITE_ORIGIN))
+    .map(image => new URL(image, SITE_ORIGIN).href);
+  const image = images[0];
+  const noindex = product.category === "test";
+  if (noindex || product.category === "custom") {
+    return {
+      title: `${name}｜椛 LAFLEUR`,
+      description,
+      path,
+      image,
+      name,
+      noindex,
+      jsonLd: [],
+    };
+  }
+
+  const option = product.purchaseOptions?.find(item => item.active !== false);
+  const sizes = buildWristSizes(product.wristSizeMin, product.wristSizeMax);
+  const size = Number(
+    sizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : sizes[0]
+  );
+  const groupSizes = (option?.wristSizeGroups ?? []).map(() => size);
+  const { basePrice } = getProductDetailPricing(
+    { ...product, howToUse: product.howToUse ?? undefined },
+    option,
+    size,
+    groupSizes
+  );
+  const clasps = product.claspOptions ?? DEFAULT_CLASP_OPTIONS;
+  const paidClasp =
+    !clasps.includes("elastic") &&
+    (clasps.includes("lobster") || clasps.includes("magnetic"));
+  const price = basePrice + (paidClasp ? PAID_CLASP_SURCHARGE : 0);
+  const optionSoldOut =
+    option?.stock != null && option.stock !== -1 && option.stock <= 0;
+  const stock =
+    optionSoldOut || availability?.available === false
+      ? "OutOfStock"
+      : availability?.isPreorder
+        ? "PreOrder"
+        : "InStock";
+
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name,
+      description,
+      url,
+      sku: product.id,
+      brand: { "@type": "Brand", name: "椛 LAFLEUR" },
+      ...(images.length ? { image: images } : {}),
+      ...(availability && price > 0
+        ? {
+            offers: {
+              "@type": "Offer",
+              url,
+              price,
+              priceCurrency: "TWD",
+              availability: `https://schema.org/${stock}`,
+            },
+          }
+        : {}),
+    },
+  ];
+
+  return {
+    title: `${name}｜椛 LAFLEUR`,
+    description,
+    path,
+    image,
+    name,
+    noindex,
+    jsonLd,
+    price,
+  };
+}

@@ -40,7 +40,8 @@
   },
   "functions": {
     "api/trpc/[trpc].js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "dist/public/index.html"
     },
     "api/cron/custom-form-reminders.js": {
       "maxDuration": 60
@@ -87,6 +88,10 @@
     {
       "source": "/sitemap.xml",
       "destination": "/api/trpc/sitemap"
+    },
+    {
+      "source": "/products/:id",
+      "destination": "/api/trpc/product-page?productId=:id"
     },
     {
       "source": "/((?!api/|robots\\.txt$).*)",
