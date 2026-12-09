@@ -90,6 +90,18 @@ describe("customer review isolation", () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  it("matches the transfer-entry and email-expiry states to their labels", async () => {
+    const transfer = reviewFixture("order.getBalancePayment", { merchantTradeNo: "REVIEW-transfer" });
+    const submitted = reviewFixture("order.getBalancePayment", { merchantTradeNo: "REVIEW-atm" });
+    expect(transfer.paymentStatus).toBe("transfer_pending");
+    expect(transfer.transferLastFive).toBeNull();
+    expect(submitted.transferLastFive).toBe("12345");
+    const network = vi.fn();
+    const response = await createReviewFetch(origin, new URLSearchParams("state=error"), network)(rpc("member.verifyEmail"), { method: "POST" });
+    expect((await response.json()).error.json.message).toContain("驗證連結已失效");
+    expect(network).not.toHaveBeenCalled();
+  });
+
   it("returns a valid review page including the terminal cursor for product detail", async () => {
     const network = vi.fn();
     const fetchReview = createReviewFetch(origin, new URLSearchParams(), network);
@@ -129,6 +141,6 @@ describe("customer review isolation", () => {
       reviewFixture("order.getBalancePayment", {
         merchantTradeNo: "REVIEW-transfer",
       }).paymentStatus
-    ).toBe("pending");
+    ).toBe("transfer_pending");
   });
 });

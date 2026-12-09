@@ -1,4 +1,4 @@
-# 客戶確認總覽
+# 確認總覽
 
 入口：`/__review`。本機例：`http://localhost:3200/__review`。
 

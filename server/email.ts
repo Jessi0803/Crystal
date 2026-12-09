@@ -56,7 +56,7 @@ export async function sendVerificationEmail({
 <body style="margin:0;padding:0;background:#f9f7f4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f7f4;padding:40px 20px;">
     <tr><td align="center">
-      <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;table-layout:fixed;overflow-wrap:anywhere;background:#ffffff;border:1px solid #e8e4df;">
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
@@ -132,7 +132,7 @@ export async function sendPasswordResetEmail({
 <body style="margin:0;padding:0;background:#f9f7f4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f7f4;padding:40px 20px;">
     <tr><td align="center">
-      <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;table-layout:fixed;overflow-wrap:anywhere;background:#ffffff;border:1px solid #e8e4df;">
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
@@ -378,7 +378,7 @@ export async function sendAdminOrderNotificationEmail(payload: AdminOrderNotific
 <body style="margin:0;padding:0;background:#f9f7f4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f7f4;padding:32px 16px;">
     <tr><td align="center">
-      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;table-layout:fixed;overflow-wrap:anywhere;background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:28px 36px 20px;border-bottom:1px solid #f0ece7;">
             <p style="margin:0 0 8px;font-size:11px;letter-spacing:0.16em;color:#999;text-transform:uppercase;">Admin Order Notice</p>
@@ -455,7 +455,7 @@ export async function sendOrderConfirmEmail(payload: OrderConfirmPayload) {
 <body style="margin:0;padding:0;background:#f9f7f4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f7f4;padding:40px 20px;">
     <tr><td align="center">
-      <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;table-layout:fixed;overflow-wrap:anywhere;background:#ffffff;border:1px solid #e8e4df;">
         <!-- Header -->
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
@@ -552,7 +552,7 @@ export async function sendCustomFormReminderEmail(payload: CustomFormReminderEma
 <body style="margin:0;padding:0;background:#f9f7f4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f7f4;padding:40px 20px;">
     <tr><td align="center">
-      <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;table-layout:fixed;overflow-wrap:anywhere;background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
             ${renderCustomerEmailBrand()}
@@ -637,7 +637,7 @@ export async function sendOrderShippedEmail(payload: OrderConfirmPayload) {
 <body style="margin:0;padding:0;background:#f9f7f4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f7f4;padding:40px 20px;">
     <tr><td align="center">
-      <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e8e4df;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;table-layout:fixed;overflow-wrap:anywhere;background:#ffffff;border:1px solid #e8e4df;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f0ece7;text-align:center;">
             ${renderCustomerEmailBrand()}

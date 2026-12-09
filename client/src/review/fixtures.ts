@@ -1,4 +1,22 @@
-import { products } from "@/lib/data";
+import { products as sourceProducts } from "@/lib/data";
+import { CLEAR_QUARTZ_CHIPS_PRODUCT_ID } from "@shared/const";
+import { CUSTOM_BRACELET_PRICE_DISPLAY } from "@/lib/customOrderingContent";
+const products = sourceProducts.map(product => product.category === "custom"
+  ? { ...product, priceRange: product.priceRange?.replace(/NT\$1,500 ± NT\$300/g, CUSTOM_BRACELET_PRICE_DISPLAY) }
+  : product);
+const addonProduct = {
+  ...sourceProducts.find(product => product.category !== "custom")!,
+  id: CLEAR_QUARTZ_CHIPS_PRODUCT_ID,
+  name: "白水晶碎石｜淨化能量首選",
+  price: 180,
+  originalPrice: undefined,
+  category: "other",
+  categoryLabel: "淨化小物",
+  image: "/images/about-crystal.jpg",
+  images: ["/images/about-crystal.jpg"],
+  inStock: true,
+  twoItemFreeShippingEligible: true,
+};
 import { reviewBankInfo as bankInfo } from "./config";
 
 const item = {
@@ -120,11 +138,7 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
       totalAmount: 1310,
       paymentMethod: ["atm", "transfer"].includes(state) ? "atm" : "credit",
       paymentStatus:
-        state === "atm"
-          ? "transfer_pending"
-          : state === "transfer"
-            ? "pending"
-            : state,
+        ["atm", "transfer"].includes(state) ? "transfer_pending" : state,
       transferLastFive: state === "atm" ? "12345" : null,
       bankInfo,
       originalDomesticFreeShipping: false,
@@ -143,7 +157,7 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
   if (name === "product.list")
     return products.filter(product => product.category !== "test");
   if (name === "product.getById")
-    return products.find(product => product.id === input?.id) ?? null;
+    return input?.id === CLEAR_QUARTZ_CHIPS_PRODUCT_ID ? addonProduct : products.find(product => product.id === input?.id) ?? null;
   if (name === "inventory.getAvailability")
     return {
       productId: input?.productId,

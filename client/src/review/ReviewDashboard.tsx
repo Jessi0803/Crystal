@@ -138,7 +138,7 @@ export default function ReviewDashboard() {
   }, []);
   useEffect(() => {
     document.documentElement.classList.add("storefront");
-    document.title = "客戶確認總覽｜椛 · LaFleur";
+    document.title = "確認總覽｜椛 · LaFleur";
     const robots = document.createElement("meta");
     robots.name = "robots";
     robots.content = "noindex, nofollow";
@@ -176,7 +176,7 @@ export default function ReviewDashboard() {
       <header className="review-header">
         <div>
           <p className="editorial-kicker">LAFLEUR / DESIGN REVIEW</p>
-          <h1>網站確認總覽</h1>
+          <h1>確認總覽</h1>
           <p>
             逐頁查看設計與不同流程狀態。已查看標記只記錄在目前瀏覽器，不代表已核准。
           </p>

@@ -106,6 +106,9 @@ export function createReviewFetch(
           return {
             result: { data: superjson.serialize({ message: "示範驗證完成" }) },
           };
+        if (name === "member.verifyEmail") return {
+          error: { json: { message: "驗證連結已失效，請重新申請驗證信後再試一次。", code: -32600, data: { code: "BAD_REQUEST", httpStatus: 400 } } },
+        };
         return {
           error: {
             json: {
