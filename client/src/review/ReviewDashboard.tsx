@@ -57,8 +57,8 @@ const groups: { title: string; entries: Entry[] }[] = [
     entries: [
       entry("A 純客製表單", "/custom/form?order=REVIEW-deposit"),
       entry("B 塔羅 × 水晶表單", "/custom/form-b?order=REVIEW-deposit"),
-      entry("C 生命靈數 × 水晶表單", "/custom/form-c?order=REVIEW-deposit"),
-      entry("D 三合一客製表單", "/custom/form-d?order=REVIEW-deposit"),
+      entry("C 脈輪檢測 × 水晶表單", "/custom/form-c?order=REVIEW-deposit"),
+      entry("D 生命靈數 × 水晶表單", "/custom/form-d?order=REVIEW-deposit"),
       entry("項鍊規格表單", "/custom/form?order=REVIEW-deposit&spec=necklace"),
       entry("吊飾規格表單", "/custom/form?order=REVIEW-deposit&spec=pendant"),
       entry("尚未付款的表單入口", "/custom/form"),
@@ -123,7 +123,6 @@ export default function ReviewDashboard() {
   const [selected, setSelected] = useState<Entry>(allEntries[0]);
   const [mobile, setMobile] = useState(false);
   const [visited, setVisited] = useState<string[]>([]);
-  const [emailHtml, setEmailHtml] = useState<string>();
   const frameArea = useRef<HTMLDivElement>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   const targetWidth = mobile ? 390 : 1440;
@@ -153,22 +152,17 @@ export default function ReviewDashboard() {
     }
     return () => robots.remove();
   }, []);
-  useEffect(() => {
-    if (!selected.email) {
-      setEmailHtml(undefined);
-      return;
-    }
-    const html = emails[`./emails/${selected.email}.html`];
-    setEmailHtml(
-      html
+  // Derive the document in the same render as its title and iframe key.
+  // An effect would first mount the new frame with the previous email's HTML.
+  const emailHtml = selected.email
+    ? emails[`./emails/${selected.email}.html`]
         ?.replaceAll("./logo7.png", "/lafleur-brand-logo-v7.png")
         .replace(/<a\b[^>]*>/gi, tag =>
           tag
             .replace(/\shref=("[^"]*"|'[^']*')/gi, "")
             .replace("<a", '<a aria-disabled="true" tabindex="-1"')
         )
-    );
-  }, [selected]);
+    : undefined;
   const choose = (item: Entry) => {
     setSelected(item);
     setVisited(previous => {

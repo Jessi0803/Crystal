@@ -90,6 +90,19 @@ describe("customer review isolation", () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  it("returns a valid review page including the terminal cursor for product detail", async () => {
+    const network = vi.fn();
+    const fetchReview = createReviewFetch(origin, new URLSearchParams(), network);
+    const result = await (await fetchReview(rpc("reviews.listByProduct", { productId: "d001-moon-secret", cursor: 0 }))).json();
+    const page = superjson.deserialize<any>(result.result.data);
+    expect(page.items).toHaveLength(2);
+    expect(page.nextCursor).toBeNull();
+    expect(page.items.every((item: any) => item.verifiedPurchase === false)).toBe(true);
+    expect(reviewFixture("reviews.summaryByProduct").count).toBe(page.items.length);
+    expect(reviewFixture("reviews.listByProduct", { cursor: 2 })).toEqual({ items: [], nextCursor: null });
+    expect(network).not.toHaveBeenCalled();
+  });
+
   it("provides paid custom items for all four actual form gates and fake bank details", () => {
     const order = reviewFixture(
       "order.getOrder",

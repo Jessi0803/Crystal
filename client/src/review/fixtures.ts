@@ -87,6 +87,14 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
       logistics: null,
     }));
   if (name === "reviews.statusByOrder") return [];
+  if (name === "reviews.summaryByProduct") return { count: 2, average: 4.5 };
+  if (name === "reviews.listByProduct") return {
+    items: input?.cursor ? [] : [
+      { id: 1, rating: 5, content: "此為回饋版面示範，方便確認文字、評分與圖片的排列方式，並非真實顧客評價。", images: ["/images/d-design/d001.jpg"], displayName: "示範顧客 A", verifiedPurchase: false },
+      { id: 2, rating: 4, content: "此為較短的回饋示範，用來比較不同文字長度的呈現。", images: [], displayName: "示範顧客 B", verifiedPurchase: false },
+    ],
+    nextCursor: null,
+  };
   if (name === "coupons.lineRewardStatus")
     return { offer: { discountAmount: 100 }, lineBound: false, claimed: false };
   if (name === "coupons.mine")
