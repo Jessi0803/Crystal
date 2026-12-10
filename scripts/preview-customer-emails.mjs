@@ -49,6 +49,9 @@ const names = ["Email 驗證信", "密碼重設信", "訂單確認信", "出貨�
 const out = path.resolve("artifacts/customer-email-previews");
 await mkdir(out, { recursive: true });
 await copyFile(path.join("client/public", logoPath.slice(1)), path.join(out, "brand-logo.png"));
+// srcdoc 維持不允許 same-origin 的隔離設定，圖片內嵌以免受部署存取保護影響。
+await writeFile(path.join("client/src/review", "brandLogo.ts"),
+  `// 由 scripts/preview-customer-emails.mjs 依目前品牌 LOGO 產生；只供 review 預覽內嵌。\nexport { default } from ${JSON.stringify(`../../public${logoPath}?inline`)};\n`);
 for (const [index, message] of messages.entries()) {
   if ((message.html.match(/alt="椛 LaFleur 能量水晶"/g) ?? []).length !== 1) {
     throw new Error(`${names[index]} 的品牌標頭數量不正確`);
