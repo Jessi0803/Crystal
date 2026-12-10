@@ -445,6 +445,7 @@ var dbProducts = mysqlTable("products", {
   disclaimer: text("disclaimer"),
   crystalType: text("crystalType"),
   color: varchar("color", { length: 100 }),
+  secondaryColor: varchar("secondaryColor", { length: 100 }),
   featured: boolean("featured").notNull().default(false),
   active: boolean("active").notNull().default(true),
   isMonthlyLimited: boolean("isMonthlyLimited").notNull().default(false),
@@ -631,7 +632,7 @@ async function getDb() {
 }
 
 // shared/branding.ts
-var BRAND_LOGO_PATH = "/lafleur-brand-logo-v7.png";
+var BRAND_LOGO_PATH = "/lafleur-brand-logo-v9.png";
 
 // server/email.ts
 import { Resend } from "resend";
@@ -644,7 +645,7 @@ function getSiteUrl() {
 }
 function renderCustomerEmailBrand() {
   const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
-  return `<img src="${src}" alt="\u691B \xB7 LaFleur \xB7 CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+  return `<img src="${src}" alt="\u691B LaFleur \u80FD\u91CF\u6C34\u6676" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");

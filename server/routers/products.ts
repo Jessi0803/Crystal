@@ -1,15 +1,17 @@
 import { z } from "zod";
+import { productColorInput, secondaryProductColorInput } from "../productColorInput";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { dbProducts, productInventory, type DbProduct } from "../../drizzle/schema";
+import { dbProducts, productInventory } from "../../drizzle/schema";
 import { storagePut } from "../storage";
 import { removeProductKnowledge, syncProductKnowledge, syncProductKnowledgeById } from "../crystalKnowledge";
 import { recordAuditEventSafely } from "../auditDb";
 import { getProductSalesTotals } from "../orderDb";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
-import { RICH_TEXT_MAX_LENGTH, richTextToPlainText } from "@shared/richText";
+import { RICH_TEXT_MAX_LENGTH } from "@shared/richText";
+import { findLegacyProduct, labelsForCategories, normalizeProductCategories, PRODUCT_CATEGORY_OVERRIDES, toFrontendProduct } from "../productCatalog";
 import { sanitizeBenefits } from "../richTextSanitize";
 import { BlobUploadError, UPLOADABLE_IMAGE_TYPES, putPublicImage } from "../blobStorage";
 
@@ -50,54 +52,6 @@ async function trySyncChatbotKnowledge(action: () => Promise<void>, productIds: 
   }
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  love: "愛情桃花",
-  wealth: "財運事業",
-  protect: "能量防護",
-  healing: "療癒系列",
-  necklace: "項鍊",
-  pendant: "吊飾",
-  "energy-perfume": "能量香水",
-  other: "其他",
-  custom: "客製化",
-  test: "測試",
-};
-
-const PRODUCT_CATEGORY_OVERRIDES: Record<string, string[]> = {
-  "d001-moon-secret": ["healing", "protect", "love"],
-  "d002-honey-realm": ["wealth", "love", "protect", "healing"],
-  "d003-venus": ["pendant", "wealth", "healing"],
-  "d004-morning-whisper": ["love", "healing", "protect"],
-  "d005-moon-clear-heart": ["healing", "love"],
-};
-
-function labelsForCategories(categories: string[]) {
-  return categories.map((category) => CATEGORY_LABELS[category] ?? category);
-}
-
-function inferProductCategories(p: Pick<DbProduct, "id" | "category" | "benefits" | "tags" | "crystalType">) {
-  const override = PRODUCT_CATEGORY_OVERRIDES[p.id];
-  if (override) return override;
-
-  const text = [
-    ...((p.benefits as string[] | null) ?? []).map(richTextToPlainText),
-    ...((p.tags as string[] | null) ?? []),
-    p.crystalType ?? "",
-  ].join(" ");
-  const categories = new Set<string>([p.category]);
-  if (/愛情|桃花|人緣|魅力|關係/.test(text)) categories.add("love");
-  if (/財|招財|事業|行動力|自信|目標/.test(text)) categories.add("wealth");
-  if (/防護|保護|負能量|氣場|淨化/.test(text)) categories.add("protect");
-  if (/療癒|情緒|穩定|平衡|壓力|焦慮|安全感|內在/.test(text)) categories.add("healing");
-  return Array.from(categories);
-}
-
-function normalizeProductCategories(p: DbProduct) {
-  const categories = p.categories?.length ? p.categories : inferProductCategories(p);
-  const categoryLabels = p.categoryLabels?.length ? p.categoryLabels : labelsForCategories(categories);
-  return { categories, categoryLabels };
-}
-
 async function ensureProductsTable() {
   if (tableEnsured) return;
   const db = await getDb();
@@ -126,6 +80,7 @@ async function ensureProductsTable() {
       \`disclaimer\` text DEFAULT NULL,
       \`crystalType\` text DEFAULT NULL,
       \`color\` varchar(100) DEFAULT NULL,
+      \`secondaryColor\` varchar(100) DEFAULT NULL,
       \`featured\` boolean NOT NULL DEFAULT false,
       \`active\` boolean NOT NULL DEFAULT true,
       \`isMonthlyLimited\` boolean NOT NULL DEFAULT false,
@@ -243,57 +198,6 @@ export async function publishDueProducts() {
   }
 }
 
-function toFrontendProduct(p: DbProduct) {
-  const { categories, categoryLabels } = normalizeProductCategories(p);
-  const normalizeImageUrl = (url: string) => {
-    const trimmed = url.trim();
-    if (!trimmed.includes("drive.google.com")) return trimmed;
-    const fileMatch = trimmed.match(/\/file\/d\/([^/?#]+)/);
-    const idMatch = trimmed.match(/[?&]id=([^&#]+)/);
-    const id = fileMatch?.[1] ?? idMatch?.[1];
-    return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600` : trimmed;
-  };
-  const images = (p.images?.length ? p.images : [p.image].filter(Boolean)).map(normalizeImageUrl);
-  const image = normalizeImageUrl(p.image);
-  return {
-    id: p.id,
-    createdAt: p.createdAt,
-    name: p.name,
-    subtitle: p.subtitle ?? "",
-    category: p.category,
-    categoryLabel: categoryLabels.join("、"),
-    categories,
-    categoryLabels,
-    price: p.price,
-    originalPrice: p.originalPrice ?? undefined,
-    priceRange: p.priceRange ?? undefined,
-    depositRange: p.depositRange ?? undefined,
-    image,
-    images,
-    tags: (p.tags as string[]) ?? [],
-    description: p.description ?? "",
-    story: p.story ?? "",
-    benefits: (p.benefits as string[]) ?? [],
-    suitableFor: (p.suitableFor as string[]) ?? [],
-    howToUse: (p.howToUse as string[]) ?? [],
-    disclaimer: p.disclaimer ?? "",
-    inStock: p.active,
-    featured: p.featured,
-    isMonthlyLimited: p.isMonthlyLimited,
-    twoItemFreeShippingEligible: p.twoItemFreeShippingEligible,
-    claspOptions: p.claspOptions ?? undefined,
-    showWristSize: p.showWristSize,
-    showFitPreference: p.showFitPreference,
-    wristSizeMin: p.wristSizeMin ?? 13,
-    wristSizeMax: p.wristSizeMax ?? 19,
-    wristSizePriceRules: p.wristSizePriceRules ?? undefined,
-    purchaseOptions: p.purchaseOptions?.filter((option) => option.active !== false) ?? undefined,
-    scheduledPublishAt: p.scheduledPublishAt ?? undefined,
-    crystalType: p.crystalType ?? "",
-    color: p.color ?? "",
-  };
-}
-
 const scheduledPublishAtSchema = z.preprocess(
   (value) => value === "" || value === undefined ? null : value,
   z.coerce.date().nullable()
@@ -348,7 +252,8 @@ const ProductInputSchema = z.object({
   howToUse: z.array(z.string()).default([]),
   disclaimer: z.string().default(""),
   crystalType: z.string().default(""),
-  color: z.string().default(""),
+  color: productColorInput.default(""),
+  secondaryColor: secondaryProductColorInput,
   featured: z.boolean().default(false),
   active: z.boolean().default(true),
   isMonthlyLimited: z.boolean().default(false),
@@ -368,6 +273,9 @@ const ProductInputSchema = z.object({
 }).refine((value) => new Set(value.purchaseOptions.map((option) => option.id)).size === value.purchaseOptions.length, {
   message: "方案代碼不可重複",
   path: ["purchaseOptions"],
+}).refine((value) => !value.secondaryColor || value.secondaryColor !== value.color, {
+  message: "次要色系不可與主要色系相同",
+  path: ["secondaryColor"],
 });
 
 const BulkDiscountInputSchema = z.object({
@@ -447,13 +355,14 @@ export const productRouter = router({
       await ensureProductsTable();
       await publishDueProducts();
       const db = await getDb();
-      if (!db) return null;
-      const rows = await db
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品資料暫時無法載入" });
+      const [row] = await db
         .select()
         .from(dbProducts)
-        .where(and(eq(dbProducts.id, input.id), eq(dbProducts.active, true)))
+        .where(eq(dbProducts.id, input.id))
         .limit(1);
-      return rows[0] ? toFrontendProduct(rows[0]) : null;
+      if (!row) return findLegacyProduct(input.id);
+      return row.active ? toFrontendProduct(row) : null;
     }),
 
   adminList: adminProcedure.query(async () => {

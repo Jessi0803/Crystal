@@ -32,6 +32,8 @@ describe("sitemap", () => {
     expect(res.type).toHaveBeenCalledWith("application/xml");
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     expect(xml).toContain("<loc>https://goodaytarot.com/knowledge</loc>");
+    expect(xml).toContain("<loc>https://goodaytarot.com/custom</loc>");
+    expect(xml).not.toMatch(/\.com\/custom\/form(?:-[bcd])?<\/loc>/);
     expect(xml).toContain("<loc>https://goodaytarot.com/journal</loc>");
     expect(xml).toContain("<loc>https://goodaytarot.com/journal/wealth-crystals-guide</loc>");
     expect(xml).toContain("/products/%E5%95%86%E5%93%81%261</loc>");

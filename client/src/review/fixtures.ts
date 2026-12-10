@@ -1,9 +1,14 @@
 import { products as sourceProducts } from "@/lib/data";
 import { CLEAR_QUARTZ_CHIPS_PRODUCT_ID } from "@shared/const";
 import { CUSTOM_BRACELET_PRICE_DISPLAY } from "@/lib/customOrderingContent";
-const products = sourceProducts.map(product => product.category === "custom"
-  ? { ...product, priceRange: product.priceRange?.replace(/NT\$1,500 ± NT\$300/g, CUSTOM_BRACELET_PRICE_DISPLAY) }
-  : product);
+import { reviewQuizProducts } from "./quizProducts";
+const reviewQuizIds = new Set(reviewQuizProducts.map(product => product.id));
+const products = [
+  ...reviewQuizProducts,
+  ...sourceProducts.filter(product => !reviewQuizIds.has(product.id)).map(product => product.category === "custom"
+    ? { ...product, priceRange: product.priceRange?.replace(/NT\$1,500 ± NT\$300/g, CUSTOM_BRACELET_PRICE_DISPLAY) }
+    : product),
+];
 const addonProduct = {
   ...sourceProducts.find(product => product.category !== "custom")!,
   id: CLEAR_QUARTZ_CHIPS_PRODUCT_ID,
@@ -161,6 +166,9 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
   if (name === "inventory.getAvailability")
     return {
       productId: input?.productId,
+      available: true,
+      isPreorder: false,
+      isMonthlyLimited: false,
       inStock: true,
       canOrder: true,
       stock: 20,
@@ -169,6 +177,9 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
   if (name === "inventory.getBatchAvailability")
     return (input?.productIds ?? []).map((id: string) => ({
       productId: id,
+      available: true,
+      isPreorder: false,
+      isMonthlyLimited: false,
       inStock: true,
       canOrder: true,
       stock: 20,

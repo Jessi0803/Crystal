@@ -10,17 +10,28 @@ type Props = {
   article?: boolean;
   noindex?: boolean;
   jsonLd?: unknown[];
+  preserveProductSource?: boolean;
 };
 export default function PageMeta({
   title,
   description,
   path,
-  image = "/hero-cover.jpg",
+  image = "/og-lafleur-brand.jpg",
   article = false,
   noindex = false,
   jsonLd,
+  preserveProductSource = false,
 }: Props) {
   useEffect(() => {
+    const url = SITE_ORIGIN + path;
+    const initialProduct = document.head.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"][data-product-seo]'
+    );
+    if (preserveProductSource && initialProduct?.href === url && !isReviewDemo) {
+      return;
+    }
+    // SPA navigation replaces the product tags emitted for the original request.
+    document.head.querySelectorAll("[data-product-seo]").forEach(node => node.remove());
     const originalTitle = document.title;
     const cleanups: (() => void)[] = [];
     document.title = title;
@@ -46,7 +57,6 @@ export default function PageMeta({
           );
       });
     };
-    const url = SITE_ORIGIN + path;
     const img = new URL(image, SITE_ORIGIN).href;
     set('meta[name="description"]', "meta", {
       name: "description",
@@ -62,8 +72,9 @@ export default function PageMeta({
       description,
       url,
       image: img,
+      "image:alt": image === "/og-lafleur-brand.jpg" ? "LaFleur CRYSTAL 品牌形象" : title,
       type: article ? "article" : "website",
-      site_name: "椛 · LaFleur",
+      site_name: "椛 LaFleur 能量水晶",
     }).forEach(([key, value]) =>
       set(`meta[property="og:${key}"]`, "meta", {
         property: `og:${key}`,
@@ -71,7 +82,7 @@ export default function PageMeta({
       })
     );
     Object.entries({
-      card: "summary_large_image",
+      card: image === "/og-lafleur-brand.jpg" ? "summary" : "summary_large_image",
       title,
       description,
       image: img,
@@ -104,6 +115,7 @@ export default function PageMeta({
     image,
     article,
     noindex,
+    preserveProductSource,
     JSON.stringify(jsonLd),
   ]);
   return null;

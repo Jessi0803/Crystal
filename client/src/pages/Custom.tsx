@@ -127,9 +127,9 @@ export default function Custom() {
       <section className="custom-service-intro">
         <div className="custom-service-intro-copy">
         <p className="editorial-kicker">MADE FOR YOU / LAFLEUR</p>
-        <h1>客製化水晶飾品</h1>
-        <p className="custom-service-lead">從喜歡的色彩、日常配戴，到此刻在意的事，<br className="hidden sm:block" />一起整理成適合你的水晶設計。</p>
-        <a className="custom-service-text-link" href="#custom-plans">瀏覽客製方案 <ArrowRight size={16} strokeWidth={1} /></a>
+        <h1>高品訂製水晶手鍊</h1>
+        <p className="custom-service-lead">我們相信，水晶的能量感受，始於對品質的講究。<br className="hidden sm:block" />從晶體、光澤到細節，嚴選高品水晶，訂製屬於你的日常陪伴。</p>
+        <Link className="custom-service-text-link" href="/journal/crystal-price-and-quality">認識高品水晶 <ArrowRight size={16} strokeWidth={1} /></Link>
         </div>
         <figure className="custom-service-intro-visual">
           <img src="/images/editorial/custom-hero-material-pexels-8356248.jpg" alt="暖色日光下，天然石材與米灰布料的材質靜物" fetchPriority="high" />

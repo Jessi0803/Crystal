@@ -28,7 +28,7 @@ function getSiteUrl() {
 /** 郵件以完整網址載入品牌圖，不依賴網站 CSS 或裁切。 */
 function renderCustomerEmailBrand() {
   const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
-  return `<img src="${src}" alt="椛 · LaFleur · CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+  return `<img src="${src}" alt="椛 LaFleur 能量水晶" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 
 function getResend() {

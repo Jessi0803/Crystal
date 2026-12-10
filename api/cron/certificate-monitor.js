@@ -13,7 +13,7 @@ var BRAND_LOGO_PATH;
 var init_branding = __esm({
   "shared/branding.ts"() {
     "use strict";
-    BRAND_LOGO_PATH = "/lafleur-brand-logo-v7.png";
+    BRAND_LOGO_PATH = "/lafleur-brand-logo-v9.png";
   }
 });
 
@@ -76,7 +76,7 @@ function getSiteUrl() {
 }
 function renderCustomerEmailBrand() {
   const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
-  return `<img src="${src}" alt="\u691B \xB7 LaFleur \xB7 CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+  return `<img src="${src}" alt="\u691B LaFleur \u80FD\u91CF\u6C34\u6676" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");

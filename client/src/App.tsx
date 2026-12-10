@@ -11,6 +11,7 @@ import Home from "./pages/Home";
 import Journal from "./pages/Journal";
 import JournalArticle from "./pages/JournalArticle";
 import RouteMetadata from "./components/RouteMetadata";
+import StorefrontAnalytics from "./components/StorefrontAnalytics";
 import Products from "./pages/Products";
 import ProductDetail from "./pages/ProductDetail";
 import Quiz from "./pages/Quiz";
@@ -207,6 +208,7 @@ function App() {
           <TooltipProvider>
             <RouteScrollManager />
             <RouteMetadata />
+            <StorefrontAnalytics />
             <Toaster position="top-right" />
             {isAdminPage ? (
               <AdminLayout><Router /></AdminLayout>

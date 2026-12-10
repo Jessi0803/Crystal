@@ -1,5 +1,6 @@
 // 日日好日 — 商品資料與品牌內容
 // 設計風格：月光典雅 Lunar Elegance
+import { PRODUCT_COLOR_SCHEMES } from "@shared/productColors";
 
 export interface Product {
   id: string;
@@ -52,6 +53,7 @@ export interface Product {
   }[];
   crystalType: string;
   color: string;
+  secondaryColor?: string | null;
 }
 
 export const products: Product[] = [
@@ -557,19 +559,11 @@ export const quizQuestions = [
   },
   {
     id: 3,
-    question: "你最喜歡哪種顏色的能量？",
-    options: [
-      { text: "粉色・溫柔・浪漫", value: "love", icon: "swatch:#efc9c6" },
-      { text: "金色・陽光・豐盛", value: "wealth", icon: "swatch:#d9b77a" },
-      { text: "黑色・神秘・穩定", value: "protection", icon: "swatch:#3f3431" },
-      { text: "紫色・靈性・智慧", value: "healing", icon: "swatch:#b8a4cc" }
-    ]
+    question: "你偏好哪種配色氛圍？",
+    options: PRODUCT_COLOR_SCHEMES.map((scheme, index) => ({
+      text: scheme,
+      value: scheme,
+      icon: `swatch:${["#e7ddd2", "#999b9b", "#443c39", "#c4b1aa", "#9abacb", "#d7b177"][index]}`,
+    }))
   }
 ];
-
-export const categoryResultMap: Record<string, string> = {
-  love: "d003-venus",
-  wealth: "d002-honey-realm",
-  protection: "d001-moon-secret",
-  healing: "d005-moon-clear-heart"
-};

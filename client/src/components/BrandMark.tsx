@@ -64,7 +64,7 @@ export function BrandTextMark({
 export function BrandImageMark({ variant = "dark" }: { variant?: "dark" | "light" }) {
   return (
     <span className={`brand-image-mark${variant === "light" ? " brand-image-mark-light" : ""}`}>
-      <img src={BRAND_LOGO_PATH} alt="椛 · LaFleur · CRYSTAL ENERGY" width={2172} height={724} draggable={false} />
+      <img src={BRAND_LOGO_PATH} alt="椛 LaFleur 能量水晶" width={2172} height={724} draggable={false} />
     </span>
   );
 }

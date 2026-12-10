@@ -390,10 +390,17 @@ export async function acquireInventoryLocksForOrder(
  */
 export async function getProductAvailability(productId: string) {
   const db = await getDb();
-  if (!db) return { available: true, stock: -1, isPreorder: false, preorderNote: null, isMonthlyLimited: false };
+  if (!db) return productAvailability(null, false);
 
   const inv = await getProductInventory(productId);
   const monthlyLimited = await isMonthlyLimitedProduct(productId);
+  return productAvailability(inv, monthlyLimited);
+}
+
+export function productAvailability(
+  inv: { stock: number; preorderNote: string | null } | null,
+  monthlyLimited: boolean
+) {
   if (!inv || inv.stock === -1) {
     return { available: true, stock: -1, isPreorder: false, preorderNote: null, isMonthlyLimited: monthlyLimited };
   }

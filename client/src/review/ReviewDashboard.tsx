@@ -1,3 +1,4 @@
+import { BRAND_LOGO_PATH } from "@shared/branding";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Monitor, Smartphone } from "lucide-react";
 import { journalArticles } from "@shared/journal";
@@ -156,7 +157,7 @@ export default function ReviewDashboard() {
   // An effect would first mount the new frame with the previous email's HTML.
   const emailHtml = selected.email
     ? emails[`./emails/${selected.email}.html`]
-        ?.replaceAll("./logo7.png", "/lafleur-brand-logo-v7.png")
+        ?.replaceAll("./brand-logo.png", BRAND_LOGO_PATH)
         .replace(/<a\b[^>]*>/gi, tag =>
           tag
             .replace(/\shref=("[^"]*"|'[^']*')/gi, "")

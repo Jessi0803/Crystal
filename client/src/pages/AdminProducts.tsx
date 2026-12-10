@@ -11,6 +11,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { normalizeImageUrl } from "@/lib/purchaseOptions";
 import { compressImage } from "@/lib/imageCompression";
+import { PRODUCT_COLOR_SCHEMES, isProductColorScheme, type ProductColorScheme } from "@shared/productColors";
 
 // 富文字編輯器較大，開啟商品表單時才載入
 const BenefitsEditor = lazy(() => import("@/components/admin/BenefitsEditor"));
@@ -49,6 +50,8 @@ type FormState = {
   tags: string;
   benefits: string;    // 功效說明，保留後台輸入的換行
   crystalType: string; // 每行一項內容，存檔時用 ｜ 串接
+  color: ProductColorScheme | "";
+  secondaryColor: ProductColorScheme | "";
   howToUse: string;    // 每行一個步驟（客製化下單流程）
   disclaimer: string;  // 注意事項（客製化）
   featured: boolean;
@@ -94,6 +97,8 @@ const DEFAULT_FORM: FormState = {
   tags: "",
   benefits: "",
   crystalType: "",
+  color: "",
+  secondaryColor: "",
   howToUse: "",
   disclaimer: "",
   featured: false,
@@ -528,6 +533,8 @@ function ProductModal({
           tags: ((editing.tags as string[]) ?? []).join(", "),
           benefits: ((editing.benefits as string[]) ?? []).join("\n"),
           crystalType: (editing.crystalType ?? "").split("｜").filter(Boolean).join("\n"),
+          color: isProductColorScheme(editing.color) ? editing.color : "",
+          secondaryColor: isProductColorScheme(editing.secondaryColor) ? editing.secondaryColor : "",
           howToUse: ((editing.howToUse as string[]) ?? []).join("\n"),
           disclaimer: editing.disclaimer ?? "",
           featured: editing.featured,
@@ -1106,7 +1113,8 @@ function ProductModal({
       howToUse: form.howToUse.split("\n").map((s) => s.trim()).filter(Boolean),
       disclaimer: form.disclaimer.trim(),
       crystalType: form.crystalType.split("\n").map((s) => s.trim()).filter(Boolean).join("｜"),
-      color: editing?.color ?? "",
+      color: form.color,
+      secondaryColor: form.secondaryColor || null,
       featured: form.featured,
       isMonthlyLimited: form.isMonthlyLimited,
       twoItemFreeShippingEligible: form.twoItemFreeShippingEligible,
@@ -1670,6 +1678,48 @@ function ProductModal({
             </>
           )}
 
+          {primaryCategory !== "custom" && (
+            <fieldset className="border border-[oklch(0.9_0_0)] px-3 py-3 space-y-3">
+              <legend className="px-1 text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body">商品色系</legend>
+              <p className="text-xs font-body text-[oklch(0.5_0_0)]">依商品整體配色設定，金銀配件不單獨決定色系。主要與次要色系皆為選填，也可重新設為空。</p>
+              {editing?.color && !isProductColorScheme(editing.color) && (
+                <p className="text-xs font-body text-[oklch(0.5_0_0)]">原色系為「{editing.color}」，可改選六種標準色系；不設定則儲存為空白。</p>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">主要色系（選填）</span>
+                  <select
+                    value={form.color}
+                    onChange={(e) => {
+                      const color = e.target.value;
+                      if (color !== "" && !isProductColorScheme(color)) return;
+                      setForm((p) => ({ ...p, color, secondaryColor: p.secondaryColor === color ? "" : p.secondaryColor }));
+                    }}
+                    className="w-full border border-[oklch(0.86_0_0)] bg-white px-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
+                  >
+                    <option value="">無主要色系</option>
+                    {PRODUCT_COLOR_SCHEMES.map((scheme) => <option key={scheme} value={scheme}>{scheme}</option>)}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">次要色系（選填）</span>
+                  <select
+                    value={form.secondaryColor}
+                    onChange={(e) => {
+                      const secondaryColor = e.target.value;
+                      if (secondaryColor !== "" && !isProductColorScheme(secondaryColor)) return;
+                      setForm((p) => ({ ...p, secondaryColor }));
+                    }}
+                    className="w-full border border-[oklch(0.86_0_0)] bg-white px-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
+                  >
+                    <option value="">無次要色系</option>
+                    {PRODUCT_COLOR_SCHEMES.map((scheme) => <option key={scheme} value={scheme} disabled={scheme === form.color}>{scheme}</option>)}
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+          )}
+
           {/* Crystal Type / Content */}
           <label className="block">
             <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">商品內容（每行一項水晶或材質）</span>
@@ -1984,6 +2034,8 @@ export default function AdminProducts() {
       .filter((p) => p.category !== "test")
       .map(({ inStock, purchaseOptions, ...rest }) => ({
         ...rest,
+        color: isProductColorScheme(rest.color) ? rest.color : "" as const,
+        secondaryColor: isProductColorScheme(rest.secondaryColor) ? rest.secondaryColor : null,
         purchaseOptions: purchaseOptions?.map((option) => ({
           ...option,
           wristSizePriceRules: option.wristSizePriceRules ?? [],

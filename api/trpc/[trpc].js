@@ -461,6 +461,7 @@ var init_schema = __esm({
       disclaimer: text("disclaimer"),
       crystalType: text("crystalType"),
       color: varchar("color", { length: 100 }),
+      secondaryColor: varchar("secondaryColor", { length: 100 }),
       featured: boolean("featured").notNull().default(false),
       active: boolean("active").notNull().default(true),
       isMonthlyLimited: boolean("isMonthlyLimited").notNull().default(false),
@@ -575,6 +576,8 @@ var init_schema = __esm({
 });
 
 // server/_entry/trpcHandler.ts
+import { readFile } from "node:fs/promises";
+import path2 from "node:path";
 import express2 from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 
@@ -1184,9 +1187,9 @@ function isUnexpectedInternalError(error) {
   const cause = error.cause;
   return cause != null && !(cause instanceof TRPCError2) && error.message === cause.message;
 }
-function logTrpcError({ error, path: path2, type }) {
+function logTrpcError({ error, path: path3, type }) {
   if (error.code !== "INTERNAL_SERVER_ERROR") return;
-  console.error(`[tRPC] ${type ?? "request"} ${path2 ?? "(unknown)"} failed:`, error.cause ?? error);
+  console.error(`[tRPC] ${type ?? "request"} ${path3 ?? "(unknown)"} failed:`, error.cause ?? error);
 }
 var t = initTRPC.context().create({
   transformer: superjson,
@@ -3636,9 +3639,12 @@ async function restoreInventoryOnCancel(merchantTradeNo) {
 }
 async function getProductAvailability(productId) {
   const db = await getDb();
-  if (!db) return { available: true, stock: -1, isPreorder: false, preorderNote: null, isMonthlyLimited: false };
+  if (!db) return productAvailability(null, false);
   const inv = await getProductInventory(productId);
   const monthlyLimited = await isMonthlyLimitedProduct(productId);
+  return productAvailability(inv, monthlyLimited);
+}
+function productAvailability(inv, monthlyLimited) {
   if (!inv || inv.stock === -1) {
     return { available: true, stock: -1, isPreorder: false, preorderNote: null, isMonthlyLimited: monthlyLimited };
   }
@@ -4047,7 +4053,7 @@ init_schema();
 import { eq as eq11 } from "drizzle-orm";
 
 // shared/branding.ts
-var BRAND_LOGO_PATH = "/lafleur-brand-logo-v7.png";
+var BRAND_LOGO_PATH = "/lafleur-brand-logo-v9.png";
 
 // server/email.ts
 import { Resend } from "resend";
@@ -4060,7 +4066,7 @@ function getSiteUrl() {
 }
 function renderCustomerEmailBrand() {
   const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
-  return `<img src="${src}" alt="\u691B \xB7 LaFleur \xB7 CRYSTAL ENERGY" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+  return `<img src="${src}" alt="\u691B LaFleur \u80FD\u91CF\u6C34\u6676" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");
@@ -4789,9 +4795,9 @@ function validateOverseasAddress(p) {
     [city, "intlCity"],
     [state, "intlState"]
   ];
-  for (const [t2, path2] of textFields) {
+  for (const [t2, path3] of textFields) {
     if (t2 && hasNonEnglishScript(t2)) {
-      issues.push({ path: path2, message: "Please use English only (no Chinese or other scripts)." });
+      issues.push({ path: path3, message: "Please use English only (no Chinese or other scripts)." });
     }
   }
   if (postal && hasNonEnglishScript(postal)) {
@@ -7548,6 +7554,16 @@ async function searchKnowledge(query, queryVector, topK = 3, threshold = 0.45) {
   return chunks.map(scoreChunk).filter((c) => c.score >= threshold).sort((a, b) => b.score - a.score).slice(0, topK);
 }
 
+// shared/productColors.ts
+var PRODUCT_COLOR_SCHEMES = [
+  "\u6DE1\u8272\u7CFB",
+  "\u7070\u767D\u9ED1\u8272\u7CFB",
+  "\u6697\u8272\u7CFB",
+  "\u7E7D\u7D1B\u8272\u7CFB",
+  "\u85CD\u8272\u7CFB",
+  "\u6696\u8272\u7CFB"
+];
+
 // client/src/lib/data.ts
 var products = [
   {
@@ -7878,6 +7894,37 @@ var products = [
     featured: false,
     crystalType: "\u6E2C\u8A66",
     color: "\u6E2C\u8A66"
+  }
+];
+var quizQuestions = [
+  {
+    id: 1,
+    question: "\u6700\u8FD1\u6700\u56F0\u64FE\u4F60\u7684\u662F\u4EC0\u9EBC\uFF1F",
+    options: [
+      { text: "\u611F\u60C5\u554F\u984C\uFF0C\u6E34\u671B\u627E\u5230\u5C0D\u7684\u4EBA", value: "love", icon: "heart" },
+      { text: "\u8CA1\u52D9\u58D3\u529B\uFF0C\u5E0C\u671B\u6539\u5584\u6536\u5165", value: "wealth", icon: "coins" },
+      { text: "\u611F\u89BA\u88AB\u8CA0\u80FD\u91CF\u5305\u570D\uFF0C\u8EAB\u5FC3\u4FF1\u75B2", value: "protection", icon: "shield" },
+      { text: "\u60C5\u7DD2\u4E0D\u7A69\u5B9A\uFF0C\u7126\u616E\u7761\u4E0D\u597D", value: "healing", icon: "moon" }
+    ]
+  },
+  {
+    id: 2,
+    question: "\u4F60\u6700\u5E0C\u671B\u5728\u751F\u6D3B\u4E2D\u589E\u52A0\u4EC0\u9EBC\uFF1F",
+    options: [
+      { text: "\u66F4\u591A\u6EAB\u6696\u7684\u9023\u7D50\u8207\u611B", value: "love", icon: "heart-handshake" },
+      { text: "\u66F4\u591A\u8C50\u76DB\u8207\u6A5F\u6703", value: "wealth", icon: "sparkles" },
+      { text: "\u66F4\u5F37\u7684\u5167\u5FC3\u529B\u91CF\u8207\u908A\u754C\u611F", value: "protection", icon: "mountain" },
+      { text: "\u66F4\u6DF1\u7684\u5E73\u975C\u8207\u81EA\u6211\u4E86\u89E3", value: "healing", icon: "flower" }
+    ]
+  },
+  {
+    id: 3,
+    question: "\u4F60\u504F\u597D\u54EA\u7A2E\u914D\u8272\u6C1B\u570D\uFF1F",
+    options: PRODUCT_COLOR_SCHEMES.map((scheme, index2) => ({
+      text: scheme,
+      value: scheme,
+      icon: `swatch:${["#e7ddd2", "#999b9b", "#443c39", "#c4b1aa", "#9abacb", "#d7b177"][index2]}`
+    }))
   }
 ];
 
@@ -8939,8 +8986,8 @@ var memberRouter = router({
       const db2 = await getDb();
       if (db2) {
         const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-        const { eq: eq22 } = await import("drizzle-orm");
-        await db2.update(users2).set({ role: "admin" }).where(eq22(users2.id, user.id));
+        const { eq: eq23 } = await import("drizzle-orm");
+        await db2.update(users2).set({ role: "admin" }).where(eq23(users2.id, user.id));
         user = { ...user, role: "admin" };
       }
     }
@@ -9039,7 +9086,7 @@ var memberRouter = router({
     const db2 = await getDb();
     if (!db2) throw new TRPCError8({ code: "INTERNAL_SERVER_ERROR" });
     const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-    const { and: and14, eq: eq22, isNull: isNull3 } = await import("drizzle-orm");
+    const { and: and14, eq: eq23, isNull: isNull3 } = await import("drizzle-orm");
     if (input.birthday) {
       const current = birthdayFromUser(ctx.user);
       const same = current && current.year === input.birthday.year && current.month === input.birthday.month && current.day === input.birthday.day;
@@ -9052,7 +9099,7 @@ var memberRouter = router({
           birthYear: input.birthday.year,
           birthMonth: input.birthday.month,
           birthDay: input.birthday.day
-        }).where(and14(eq22(users2.id, ctx.user.id), isNull3(users2.birthMonth)));
+        }).where(and14(eq23(users2.id, ctx.user.id), isNull3(users2.birthMonth)));
         const affected = Array.isArray(result) ? result[0] : result;
         if (!affected?.affectedRows) {
           throw new TRPCError8({ code: "FORBIDDEN", message: BIRTHDAY_LOCKED_MESSAGE });
@@ -9060,7 +9107,7 @@ var memberRouter = router({
         return { success: true };
       }
     }
-    await db2.update(users2).set({ name: input.name }).where(eq22(users2.id, ctx.user.id));
+    await db2.update(users2).set({ name: input.name }).where(eq23(users2.id, ctx.user.id));
     return { success: true };
   }),
   /** 查詢自己的訂單 */
@@ -9078,10 +9125,124 @@ var memberRouter = router({
 });
 
 // server/routers/products.ts
+import { z as z8 } from "zod";
+
+// server/productColorInput.ts
 import { z as z7 } from "zod";
+var productColorInput = z7.enum(PRODUCT_COLOR_SCHEMES).or(z7.literal(""));
+var secondaryProductColorInput = z7.union([
+  z7.enum(PRODUCT_COLOR_SCHEMES),
+  z7.literal("").transform(() => null),
+  z7.null()
+]).optional();
+
+// server/routers/products.ts
 import { eq as eq16, and as and11, inArray as inArray6, sql as sql11 } from "drizzle-orm";
 import { TRPCError as TRPCError9 } from "@trpc/server";
 init_schema();
+
+// client/src/lib/purchaseOptions.ts
+function normalizeImageUrl(url) {
+  const trimmed = url.trim();
+  if (!trimmed.includes("drive.google.com")) return trimmed;
+  const fileMatch = trimmed.match(/\/file\/d\/([^/?#]+)/);
+  const idMatch = trimmed.match(/[?&]id=([^&#]+)/);
+  const id = fileMatch?.[1] ?? idMatch?.[1];
+  return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600` : trimmed;
+}
+
+// server/productCatalog.ts
+function findLegacyProduct(id) {
+  return products.find((item) => item.id === id) ?? null;
+}
+var CATEGORY_LABELS = {
+  love: "\u611B\u60C5\u6843\u82B1",
+  wealth: "\u8CA1\u904B\u4E8B\u696D",
+  protect: "\u80FD\u91CF\u9632\u8B77",
+  healing: "\u7642\u7652\u7CFB\u5217",
+  necklace: "\u9805\u934A",
+  pendant: "\u540A\u98FE",
+  "energy-perfume": "\u80FD\u91CF\u9999\u6C34",
+  other: "\u5176\u4ED6",
+  custom: "\u5BA2\u88FD\u5316",
+  test: "\u6E2C\u8A66"
+};
+var PRODUCT_CATEGORY_OVERRIDES = {
+  "d001-moon-secret": ["healing", "protect", "love"],
+  "d002-honey-realm": ["wealth", "love", "protect", "healing"],
+  "d003-venus": ["pendant", "wealth", "healing"],
+  "d004-morning-whisper": ["love", "healing", "protect"],
+  "d005-moon-clear-heart": ["healing", "love"]
+};
+function labelsForCategories(categories) {
+  return categories.map((category) => CATEGORY_LABELS[category] ?? category);
+}
+function inferProductCategories(p) {
+  const override = PRODUCT_CATEGORY_OVERRIDES[p.id];
+  if (override) return override;
+  const text2 = [
+    ...(p.benefits ?? []).map(richTextToPlainText),
+    ...p.tags ?? [],
+    p.crystalType ?? ""
+  ].join(" ");
+  const categories = /* @__PURE__ */ new Set([p.category]);
+  if (/愛情|桃花|人緣|魅力|關係/.test(text2)) categories.add("love");
+  if (/財|招財|事業|行動力|自信|目標/.test(text2)) categories.add("wealth");
+  if (/防護|保護|負能量|氣場|淨化/.test(text2)) categories.add("protect");
+  if (/療癒|情緒|穩定|平衡|壓力|焦慮|安全感|內在/.test(text2))
+    categories.add("healing");
+  return Array.from(categories);
+}
+function normalizeProductCategories(p) {
+  const categories = p.categories?.length ? p.categories : inferProductCategories(p);
+  const categoryLabels = p.categoryLabels?.length ? p.categoryLabels : labelsForCategories(categories);
+  return { categories, categoryLabels };
+}
+function toFrontendProduct(p) {
+  const { categories, categoryLabels } = normalizeProductCategories(p);
+  const images = (p.images?.length ? p.images : [p.image].filter(Boolean)).map(
+    normalizeImageUrl
+  );
+  const image = normalizeImageUrl(p.image);
+  return {
+    id: p.id,
+    createdAt: p.createdAt,
+    name: p.name,
+    subtitle: p.subtitle ?? "",
+    category: p.category,
+    categoryLabel: categoryLabels.join("\u3001"),
+    categories,
+    categoryLabels,
+    price: p.price,
+    originalPrice: p.originalPrice ?? void 0,
+    priceRange: p.priceRange ?? void 0,
+    depositRange: p.depositRange ?? void 0,
+    image,
+    images,
+    tags: p.tags ?? [],
+    description: p.description ?? "",
+    story: p.story ?? "",
+    benefits: p.benefits ?? [],
+    suitableFor: p.suitableFor ?? [],
+    howToUse: p.howToUse ?? [],
+    disclaimer: p.disclaimer ?? "",
+    inStock: p.active,
+    featured: p.featured,
+    isMonthlyLimited: p.isMonthlyLimited,
+    twoItemFreeShippingEligible: p.twoItemFreeShippingEligible,
+    claspOptions: p.claspOptions ?? void 0,
+    showWristSize: p.showWristSize,
+    showFitPreference: p.showFitPreference,
+    wristSizeMin: p.wristSizeMin ?? 13,
+    wristSizeMax: p.wristSizeMax ?? 19,
+    wristSizePriceRules: p.wristSizePriceRules ?? void 0,
+    purchaseOptions: p.purchaseOptions?.filter((option) => option.active !== false) ?? void 0,
+    scheduledPublishAt: p.scheduledPublishAt ?? void 0,
+    crystalType: p.crystalType ?? "",
+    color: p.color ?? "",
+    secondaryColor: p.secondaryColor ?? null
+  };
+}
 
 // server/richTextSanitize.ts
 import sanitizeHtml from "sanitize-html";
@@ -9150,10 +9311,10 @@ async function putPublicImage(folder, data, contentType) {
 }
 
 // server/routers/products.ts
-var ImageUploadInputSchema = z7.object({
-  contentType: z7.enum(Object.keys(UPLOADABLE_IMAGE_TYPES)),
+var ImageUploadInputSchema = z8.object({
+  contentType: z8.enum(Object.keys(UPLOADABLE_IMAGE_TYPES)),
   // base64 約為原始大小的 4/3，實際大小由 putPublicImage 檢查
-  dataBase64: z7.string().min(1).max(42e5, "\u5716\u7247\u592A\u5927\uFF0C\u8ACB\u5C0F\u65BC 3MB")
+  dataBase64: z8.string().min(1).max(42e5, "\u5716\u7247\u592A\u5927\uFF0C\u8ACB\u5C0F\u65BC 3MB")
 });
 async function uploadImageToBlob(folder, input) {
   try {
@@ -9183,48 +9344,6 @@ async function trySyncChatbotKnowledge(action, productIds = []) {
     });
   }
 }
-var CATEGORY_LABELS = {
-  love: "\u611B\u60C5\u6843\u82B1",
-  wealth: "\u8CA1\u904B\u4E8B\u696D",
-  protect: "\u80FD\u91CF\u9632\u8B77",
-  healing: "\u7642\u7652\u7CFB\u5217",
-  necklace: "\u9805\u934A",
-  pendant: "\u540A\u98FE",
-  "energy-perfume": "\u80FD\u91CF\u9999\u6C34",
-  other: "\u5176\u4ED6",
-  custom: "\u5BA2\u88FD\u5316",
-  test: "\u6E2C\u8A66"
-};
-var PRODUCT_CATEGORY_OVERRIDES = {
-  "d001-moon-secret": ["healing", "protect", "love"],
-  "d002-honey-realm": ["wealth", "love", "protect", "healing"],
-  "d003-venus": ["pendant", "wealth", "healing"],
-  "d004-morning-whisper": ["love", "healing", "protect"],
-  "d005-moon-clear-heart": ["healing", "love"]
-};
-function labelsForCategories(categories) {
-  return categories.map((category) => CATEGORY_LABELS[category] ?? category);
-}
-function inferProductCategories(p) {
-  const override = PRODUCT_CATEGORY_OVERRIDES[p.id];
-  if (override) return override;
-  const text2 = [
-    ...(p.benefits ?? []).map(richTextToPlainText),
-    ...p.tags ?? [],
-    p.crystalType ?? ""
-  ].join(" ");
-  const categories = /* @__PURE__ */ new Set([p.category]);
-  if (/愛情|桃花|人緣|魅力|關係/.test(text2)) categories.add("love");
-  if (/財|招財|事業|行動力|自信|目標/.test(text2)) categories.add("wealth");
-  if (/防護|保護|負能量|氣場|淨化/.test(text2)) categories.add("protect");
-  if (/療癒|情緒|穩定|平衡|壓力|焦慮|安全感|內在/.test(text2)) categories.add("healing");
-  return Array.from(categories);
-}
-function normalizeProductCategories(p) {
-  const categories = p.categories?.length ? p.categories : inferProductCategories(p);
-  const categoryLabels = p.categoryLabels?.length ? p.categoryLabels : labelsForCategories(categories);
-  return { categories, categoryLabels };
-}
 async function ensureProductsTable() {
   if (tableEnsured) return;
   const db = await getDb();
@@ -9253,6 +9372,7 @@ async function ensureProductsTable() {
       \`disclaimer\` text DEFAULT NULL,
       \`crystalType\` text DEFAULT NULL,
       \`color\` varchar(100) DEFAULT NULL,
+      \`secondaryColor\` varchar(100) DEFAULT NULL,
       \`featured\` boolean NOT NULL DEFAULT false,
       \`active\` boolean NOT NULL DEFAULT true,
       \`isMonthlyLimited\` boolean NOT NULL DEFAULT false,
@@ -9379,137 +9499,91 @@ async function publishDueProducts() {
     await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
   }
 }
-function toFrontendProduct(p) {
-  const { categories, categoryLabels } = normalizeProductCategories(p);
-  const normalizeImageUrl = (url) => {
-    const trimmed = url.trim();
-    if (!trimmed.includes("drive.google.com")) return trimmed;
-    const fileMatch = trimmed.match(/\/file\/d\/([^/?#]+)/);
-    const idMatch = trimmed.match(/[?&]id=([^&#]+)/);
-    const id = fileMatch?.[1] ?? idMatch?.[1];
-    return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600` : trimmed;
-  };
-  const images = (p.images?.length ? p.images : [p.image].filter(Boolean)).map(normalizeImageUrl);
-  const image = normalizeImageUrl(p.image);
-  return {
-    id: p.id,
-    createdAt: p.createdAt,
-    name: p.name,
-    subtitle: p.subtitle ?? "",
-    category: p.category,
-    categoryLabel: categoryLabels.join("\u3001"),
-    categories,
-    categoryLabels,
-    price: p.price,
-    originalPrice: p.originalPrice ?? void 0,
-    priceRange: p.priceRange ?? void 0,
-    depositRange: p.depositRange ?? void 0,
-    image,
-    images,
-    tags: p.tags ?? [],
-    description: p.description ?? "",
-    story: p.story ?? "",
-    benefits: p.benefits ?? [],
-    suitableFor: p.suitableFor ?? [],
-    howToUse: p.howToUse ?? [],
-    disclaimer: p.disclaimer ?? "",
-    inStock: p.active,
-    featured: p.featured,
-    isMonthlyLimited: p.isMonthlyLimited,
-    twoItemFreeShippingEligible: p.twoItemFreeShippingEligible,
-    claspOptions: p.claspOptions ?? void 0,
-    showWristSize: p.showWristSize,
-    showFitPreference: p.showFitPreference,
-    wristSizeMin: p.wristSizeMin ?? 13,
-    wristSizeMax: p.wristSizeMax ?? 19,
-    wristSizePriceRules: p.wristSizePriceRules ?? void 0,
-    purchaseOptions: p.purchaseOptions?.filter((option) => option.active !== false) ?? void 0,
-    scheduledPublishAt: p.scheduledPublishAt ?? void 0,
-    crystalType: p.crystalType ?? "",
-    color: p.color ?? ""
-  };
-}
-var scheduledPublishAtSchema = z7.preprocess(
+var scheduledPublishAtSchema = z8.preprocess(
   (value) => value === "" || value === void 0 ? null : value,
-  z7.coerce.date().nullable()
+  z8.coerce.date().nullable()
 );
-var wristSizeSchema = z7.number().min(0).max(99).refine((value) => Number.isInteger(value * 2), {
+var wristSizeSchema = z8.number().min(0).max(99).refine((value) => Number.isInteger(value * 2), {
   message: "\u624B\u570D\u5C3A\u5BF8\u9700\u4EE5 0.5 cm \u70BA\u55AE\u4F4D"
 });
-var WristSizePriceRuleSchema = z7.object({
+var WristSizePriceRuleSchema = z8.object({
   maxWristSize: wristSizeSchema,
-  price: z7.number().int().min(0)
+  price: z8.number().int().min(0)
 });
-var PurchaseOptionSchema = z7.object({
-  id: z7.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
-  label: z7.string().trim().min(1).max(40),
-  type: z7.enum(["single", "combo"]).default("single"),
-  price: z7.number().int().min(0),
-  originalPrice: z7.number().int().min(0).nullable().optional(),
-  description: z7.string().trim().max(120).optional(),
-  stock: z7.number().int().min(-1).nullable().optional(),
-  active: z7.boolean().default(true),
-  image: z7.string().trim().nullable().optional(),
-  wristSizePriceRules: z7.array(WristSizePriceRuleSchema).default([]),
-  wristSizeGroups: z7.array(z7.object({
-    id: z7.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
-    label: z7.string().trim().min(1).max(40),
-    wristSizePriceRules: z7.array(WristSizePriceRuleSchema).min(1)
+var PurchaseOptionSchema = z8.object({
+  id: z8.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
+  label: z8.string().trim().min(1).max(40),
+  type: z8.enum(["single", "combo"]).default("single"),
+  price: z8.number().int().min(0),
+  originalPrice: z8.number().int().min(0).nullable().optional(),
+  description: z8.string().trim().max(120).optional(),
+  stock: z8.number().int().min(-1).nullable().optional(),
+  active: z8.boolean().default(true),
+  image: z8.string().trim().nullable().optional(),
+  wristSizePriceRules: z8.array(WristSizePriceRuleSchema).default([]),
+  wristSizeGroups: z8.array(z8.object({
+    id: z8.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
+    label: z8.string().trim().min(1).max(40),
+    wristSizePriceRules: z8.array(WristSizePriceRuleSchema).min(1)
   })).default([])
 });
-var ProductInputSchema = z7.object({
-  name: z7.string().min(1),
-  subtitle: z7.string().default(""),
-  category: z7.string().min(1),
-  categoryLabel: z7.string().min(1),
-  categories: z7.array(z7.string()).default([]),
-  categoryLabels: z7.array(z7.string()).default([]),
-  price: z7.number().int().min(0),
-  originalPrice: z7.number().int().min(0).nullable().optional(),
-  priceRange: z7.string().nullable().optional(),
-  depositRange: z7.string().optional(),
-  image: z7.string().min(1),
-  images: z7.array(z7.string().min(1)).default([]),
-  tags: z7.array(z7.string()).default([]),
-  description: z7.string().default(""),
-  story: z7.string().default(""),
+var ProductInputSchema = z8.object({
+  name: z8.string().min(1),
+  subtitle: z8.string().default(""),
+  category: z8.string().min(1),
+  categoryLabel: z8.string().min(1),
+  categories: z8.array(z8.string()).default([]),
+  categoryLabels: z8.array(z8.string()).default([]),
+  price: z8.number().int().min(0),
+  originalPrice: z8.number().int().min(0).nullable().optional(),
+  priceRange: z8.string().nullable().optional(),
+  depositRange: z8.string().optional(),
+  image: z8.string().min(1),
+  images: z8.array(z8.string().min(1)).default([]),
+  tags: z8.array(z8.string()).default([]),
+  description: z8.string().default(""),
+  story: z8.string().default(""),
   // 功效說明可為富文字 HTML，存檔前一律清理
-  benefits: z7.array(z7.string().max(RICH_TEXT_MAX_LENGTH, "\u529F\u6548\u8AAA\u660E\u5167\u5BB9\u904E\u9577")).default([]).transform(sanitizeBenefits),
-  suitableFor: z7.array(z7.string()).default([]),
-  howToUse: z7.array(z7.string()).default([]),
-  disclaimer: z7.string().default(""),
-  crystalType: z7.string().default(""),
-  color: z7.string().default(""),
-  featured: z7.boolean().default(false),
-  active: z7.boolean().default(true),
-  isMonthlyLimited: z7.boolean().default(false),
-  twoItemFreeShippingEligible: z7.boolean().default(true),
-  claspOptions: z7.array(z7.enum(["elastic", "lobster", "magnetic"])).default([]),
-  showWristSize: z7.boolean().default(true),
-  showFitPreference: z7.boolean().default(true),
+  benefits: z8.array(z8.string().max(RICH_TEXT_MAX_LENGTH, "\u529F\u6548\u8AAA\u660E\u5167\u5BB9\u904E\u9577")).default([]).transform(sanitizeBenefits),
+  suitableFor: z8.array(z8.string()).default([]),
+  howToUse: z8.array(z8.string()).default([]),
+  disclaimer: z8.string().default(""),
+  crystalType: z8.string().default(""),
+  color: productColorInput.default(""),
+  secondaryColor: secondaryProductColorInput,
+  featured: z8.boolean().default(false),
+  active: z8.boolean().default(true),
+  isMonthlyLimited: z8.boolean().default(false),
+  twoItemFreeShippingEligible: z8.boolean().default(true),
+  claspOptions: z8.array(z8.enum(["elastic", "lobster", "magnetic"])).default([]),
+  showWristSize: z8.boolean().default(true),
+  showFitPreference: z8.boolean().default(true),
   wristSizeMin: wristSizeSchema.default(13),
   wristSizeMax: wristSizeSchema.default(19),
-  wristSizePriceRules: z7.array(WristSizePriceRuleSchema).default([]),
-  purchaseOptions: z7.array(PurchaseOptionSchema).default([]),
+  wristSizePriceRules: z8.array(WristSizePriceRuleSchema).default([]),
+  purchaseOptions: z8.array(PurchaseOptionSchema).default([]),
   scheduledPublishAt: scheduledPublishAtSchema.default(null),
-  sortOrder: z7.number().int().default(0)
+  sortOrder: z8.number().int().default(0)
 }).refine((value) => value.wristSizeMin <= value.wristSizeMax, {
   message: "\u624B\u570D\u6700\u5C0F\u503C\u4E0D\u53EF\u5927\u65BC\u6700\u5927\u503C",
   path: ["wristSizeMax"]
 }).refine((value) => new Set(value.purchaseOptions.map((option) => option.id)).size === value.purchaseOptions.length, {
   message: "\u65B9\u6848\u4EE3\u78BC\u4E0D\u53EF\u91CD\u8907",
   path: ["purchaseOptions"]
+}).refine((value) => !value.secondaryColor || value.secondaryColor !== value.color, {
+  message: "\u6B21\u8981\u8272\u7CFB\u4E0D\u53EF\u8207\u4E3B\u8981\u8272\u7CFB\u76F8\u540C",
+  path: ["secondaryColor"]
 });
-var BulkDiscountInputSchema = z7.object({
-  productIds: z7.array(z7.string().min(1)).min(1),
-  discountRate: z7.number().min(0.1).max(10)
+var BulkDiscountInputSchema = z8.object({
+  productIds: z8.array(z8.string().min(1)).min(1),
+  discountRate: z8.number().min(0.1).max(10)
 });
-var BulkClearDiscountInputSchema = z7.object({
-  productIds: z7.array(z7.string().min(1)).min(1)
+var BulkClearDiscountInputSchema = z8.object({
+  productIds: z8.array(z8.string().min(1)).min(1)
 });
-var BulkTwoItemFreeShippingInputSchema = z7.object({
-  productIds: z7.array(z7.string().min(1)).min(1),
-  eligible: z7.boolean()
+var BulkTwoItemFreeShippingInputSchema = z8.object({
+  productIds: z8.array(z8.string().min(1)).min(1),
+  eligible: z8.boolean()
 });
 function rankTopSellers(products2, salesByProductId, limit) {
   return [...products2].sort((a, b) => {
@@ -9520,7 +9594,7 @@ function rankTopSellers(products2, salesByProductId, limit) {
   }).slice(0, limit);
 }
 var productRouter = router({
-  topSellers: publicProcedure.input(z7.object({ limit: z7.number().int().min(1).max(12).default(6) }).default({ limit: 6 })).query(async ({ input }) => {
+  topSellers: publicProcedure.input(z8.object({ limit: z8.number().int().min(1).max(12).default(6) }).default({ limit: 6 })).query(async ({ input }) => {
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
@@ -9544,13 +9618,14 @@ var productRouter = router({
     const rows = await db.select().from(dbProducts).where(and11(eq16(dbProducts.active, true)));
     return rows.filter((p) => p.category !== "test").sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime()).map(toFrontendProduct);
   }),
-  getById: publicProcedure.input(z7.object({ id: z7.string() })).query(async ({ input }) => {
+  getById: publicProcedure.input(z8.object({ id: z8.string() })).query(async ({ input }) => {
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
-    if (!db) return null;
-    const rows = await db.select().from(dbProducts).where(and11(eq16(dbProducts.id, input.id), eq16(dbProducts.active, true))).limit(1);
-    return rows[0] ? toFrontendProduct(rows[0]) : null;
+    if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u5546\u54C1\u8CC7\u6599\u66AB\u6642\u7121\u6CD5\u8F09\u5165" });
+    const [row] = await db.select().from(dbProducts).where(eq16(dbProducts.id, input.id)).limit(1);
+    if (!row) return findLegacyProduct(input.id);
+    return row.active ? toFrontendProduct(row) : null;
   }),
   adminList: adminProcedure.query(async () => {
     await ensureProductsTable();
@@ -9570,7 +9645,7 @@ var productRouter = router({
     await trySyncChatbotKnowledge(() => syncProductKnowledge({ id, ...input }), [id]);
     return { id };
   }),
-  update: adminProcedure.input(ProductInputSchema.safeExtend({ id: z7.string() })).mutation(async ({ input }) => {
+  update: adminProcedure.input(ProductInputSchema.safeExtend({ id: z8.string() })).mutation(async ({ input }) => {
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
@@ -9580,7 +9655,7 @@ var productRouter = router({
     await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
     return { success: true };
   }),
-  toggleActive: adminProcedure.input(z7.object({ id: z7.string(), active: z7.boolean() })).mutation(async ({ input }) => {
+  toggleActive: adminProcedure.input(z8.object({ id: z8.string(), active: z8.boolean() })).mutation(async ({ input }) => {
     await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
@@ -9641,7 +9716,7 @@ var productRouter = router({
     }
     return { count: productIds.length };
   }),
-  remove: adminProcedure.input(z7.object({ id: z7.string() })).mutation(async ({ input }) => {
+  remove: adminProcedure.input(z8.object({ id: z8.string() })).mutation(async ({ input }) => {
     await ensureProductsTable();
     const db = await getDb();
     if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
@@ -9650,10 +9725,10 @@ var productRouter = router({
     await trySyncChatbotKnowledge(() => removeProductKnowledge(input.id), [input.id]);
     return { success: true };
   }),
-  uploadImage: adminProcedure.input(z7.object({
-    filename: z7.string(),
-    contentType: z7.string(),
-    dataBase64: z7.string().max(6e6)
+  uploadImage: adminProcedure.input(z8.object({
+    filename: z8.string(),
+    contentType: z8.string(),
+    dataBase64: z8.string().max(6e6)
   })).mutation(async ({ input }) => {
     const buf = Buffer.from(input.dataBase64, "base64");
     const ext = input.filename.split(".").pop() ?? "jpg";
@@ -9665,7 +9740,7 @@ var productRouter = router({
   uploadRichTextImage: adminProcedure.input(ImageUploadInputSchema).mutation(({ input }) => uploadImageToBlob("product-benefits", input)),
   /** 商品主圖、相簿與購買方案圖，上傳到 Vercel Blob（products/） */
   uploadProductImage: adminProcedure.input(ImageUploadInputSchema).mutation(({ input }) => uploadImageToBlob("products", input)),
-  seed: adminProcedure.input(z7.array(ProductInputSchema.safeExtend({ id: z7.string() }))).mutation(async ({ input }) => {
+  seed: adminProcedure.input(z8.array(ProductInputSchema.safeExtend({ id: z8.string() }))).mutation(async ({ input }) => {
     await ensureProductsTable();
     const db = await getDb();
     if (!db) throw new TRPCError9({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
@@ -9683,7 +9758,7 @@ var productRouter = router({
 
 // server/routers/reviews.ts
 import { TRPCError as TRPCError10 } from "@trpc/server";
-import { z as z8 } from "zod";
+import { z as z9 } from "zod";
 
 // server/reviewDb.ts
 init_schema();
@@ -10021,22 +10096,22 @@ async function getProductReviewSummary(productId) {
 }
 
 // server/routers/reviews.ts
-var reviewInputSchema = z8.object({
-  productId: z8.string().trim().min(1, "\u8ACB\u9078\u64C7\u5546\u54C1").max(64, "\u5546\u54C1\u4EE3\u865F\u904E\u9577"),
-  displayName: z8.string().trim().min(1, "\u8ACB\u8F38\u5165\u986F\u793A\u540D\u7A31").max(REVIEW_DISPLAY_NAME_MAX_LENGTH, `\u986F\u793A\u540D\u7A31\u6700\u591A ${REVIEW_DISPLAY_NAME_MAX_LENGTH} \u5B57`),
-  rating: z8.number().int("\u8A55\u5206\u9700\u70BA\u6574\u6578").min(1, "\u8A55\u5206\u81F3\u5C11 1 \u661F").max(5, "\u8A55\u5206\u6700\u591A 5 \u661F"),
-  content: z8.string().trim().min(1, "\u8ACB\u8F38\u5165\u56DE\u994B\u5167\u5BB9").max(REVIEW_CONTENT_MAX_LENGTH, `\u56DE\u994B\u5167\u5BB9\u6700\u591A ${REVIEW_CONTENT_MAX_LENGTH} \u5B57`),
-  images: z8.array(
-    z8.string().trim().max(1024, "\u5716\u7247\u7DB2\u5740\u904E\u9577").refine(isSafeImageSrc, "\u5716\u7247\u7DB2\u5740\u9700\u70BA https:// \u6216\u7AD9\u5167\u8DEF\u5F91")
+var reviewInputSchema = z9.object({
+  productId: z9.string().trim().min(1, "\u8ACB\u9078\u64C7\u5546\u54C1").max(64, "\u5546\u54C1\u4EE3\u865F\u904E\u9577"),
+  displayName: z9.string().trim().min(1, "\u8ACB\u8F38\u5165\u986F\u793A\u540D\u7A31").max(REVIEW_DISPLAY_NAME_MAX_LENGTH, `\u986F\u793A\u540D\u7A31\u6700\u591A ${REVIEW_DISPLAY_NAME_MAX_LENGTH} \u5B57`),
+  rating: z9.number().int("\u8A55\u5206\u9700\u70BA\u6574\u6578").min(1, "\u8A55\u5206\u81F3\u5C11 1 \u661F").max(5, "\u8A55\u5206\u6700\u591A 5 \u661F"),
+  content: z9.string().trim().min(1, "\u8ACB\u8F38\u5165\u56DE\u994B\u5167\u5BB9").max(REVIEW_CONTENT_MAX_LENGTH, `\u56DE\u994B\u5167\u5BB9\u6700\u591A ${REVIEW_CONTENT_MAX_LENGTH} \u5B57`),
+  images: z9.array(
+    z9.string().trim().max(1024, "\u5716\u7247\u7DB2\u5740\u904E\u9577").refine(isSafeImageSrc, "\u5716\u7247\u7DB2\u5740\u9700\u70BA https:// \u6216\u7AD9\u5167\u8DEF\u5F91")
   ).max(REVIEW_MAX_IMAGES, `\u6700\u591A ${REVIEW_MAX_IMAGES} \u5F35\u5716\u7247`).default([]),
-  status: z8.enum(REVIEW_STATUSES),
-  isFeatured: z8.boolean().default(false),
-  sortOrder: z8.number().int("\u6392\u5E8F\u9700\u70BA\u6574\u6578").min(-9999).max(9999)
+  status: z9.enum(REVIEW_STATUSES),
+  isFeatured: z9.boolean().default(false),
+  sortOrder: z9.number().int("\u6392\u5E8F\u9700\u70BA\u6574\u6578").min(-9999).max(9999)
 });
-var imageUploadInputSchema = z8.object({
-  contentType: z8.enum(Object.keys(UPLOADABLE_IMAGE_TYPES)),
+var imageUploadInputSchema = z9.object({
+  contentType: z9.enum(Object.keys(UPLOADABLE_IMAGE_TYPES)),
   // base64 約為原始大小的 4/3，實際大小由 putPublicImage 檢查
-  dataBase64: z8.string().min(1).max(42e5, "\u5716\u7247\u592A\u5927\uFF0C\u8ACB\u5C0F\u65BC 3MB")
+  dataBase64: z9.string().min(1).max(42e5, "\u5716\u7247\u592A\u5927\uFF0C\u8ACB\u5C0F\u65BC 3MB")
 });
 var REVIEW_ERROR_CODES = {
   NOT_FOUND: "NOT_FOUND",
@@ -10060,14 +10135,14 @@ async function run(action) {
     toTrpcError(error);
   }
 }
-var customerReviewInputSchema = z8.object({
-  orderItemId: z8.number().int("\u8A02\u55AE\u54C1\u9805\u4E0D\u6B63\u78BA").positive("\u8A02\u55AE\u54C1\u9805\u4E0D\u6B63\u78BA"),
-  rating: z8.number().int("\u8A55\u5206\u9700\u70BA\u6574\u6578").min(1, "\u8ACB\u7D66 1 \u5230 5 \u661F").max(5, "\u8ACB\u7D66 1 \u5230 5 \u661F"),
-  content: z8.string().trim().min(1, "\u8ACB\u8F38\u5165\u5546\u54C1\u5FC3\u5F97").max(REVIEW_CONTENT_MAX_LENGTH, `\u5546\u54C1\u5FC3\u5F97\u6700\u591A ${REVIEW_CONTENT_MAX_LENGTH} \u5B57`),
-  images: z8.array(
-    z8.string().trim().max(1024, "\u5716\u7247\u7DB2\u5740\u904E\u9577").refine(isSafeImageSrc, "\u5716\u7247\u7DB2\u5740\u9700\u70BA https:// \u6216\u7AD9\u5167\u8DEF\u5F91")
+var customerReviewInputSchema = z9.object({
+  orderItemId: z9.number().int("\u8A02\u55AE\u54C1\u9805\u4E0D\u6B63\u78BA").positive("\u8A02\u55AE\u54C1\u9805\u4E0D\u6B63\u78BA"),
+  rating: z9.number().int("\u8A55\u5206\u9700\u70BA\u6574\u6578").min(1, "\u8ACB\u7D66 1 \u5230 5 \u661F").max(5, "\u8ACB\u7D66 1 \u5230 5 \u661F"),
+  content: z9.string().trim().min(1, "\u8ACB\u8F38\u5165\u5546\u54C1\u5FC3\u5F97").max(REVIEW_CONTENT_MAX_LENGTH, `\u5546\u54C1\u5FC3\u5F97\u6700\u591A ${REVIEW_CONTENT_MAX_LENGTH} \u5B57`),
+  images: z9.array(
+    z9.string().trim().max(1024, "\u5716\u7247\u7DB2\u5740\u904E\u9577").refine(isSafeImageSrc, "\u5716\u7247\u7DB2\u5740\u9700\u70BA https:// \u6216\u7AD9\u5167\u8DEF\u5F91")
   ).max(REVIEW_MAX_IMAGES, `\u6700\u591A ${REVIEW_MAX_IMAGES} \u5F35\u5716\u7247`).default([]),
-  anonymous: z8.boolean().default(false)
+  anonymous: z9.boolean().default(false)
 });
 async function uploadReviewImage(input) {
   try {
@@ -10089,27 +10164,27 @@ var reviewRouter = router({
    * 查詢失敗時回空陣列（錯誤已在 reviewDb 記錄）。
    */
   listByProduct: publicProcedure.input(
-    z8.object({
-      productId: z8.string().trim().min(1).max(64),
-      limit: z8.number().int().min(1).max(24).default(REVIEW_PAGE_SIZE),
-      cursor: z8.number().int().min(0).nullish()
+    z9.object({
+      productId: z9.string().trim().min(1).max(64),
+      limit: z9.number().int().min(1).max(24).default(REVIEW_PAGE_SIZE),
+      cursor: z9.number().int().min(0).nullish()
     })
   ).query(
     ({ input }) => listPublishedReviews(input.productId, { limit: input.limit, cursor: input.cursor ?? 0 })
   ),
-  adminList: adminProcedure.input(z8.object({ productId: z8.string().trim().max(64).optional() }).default({})).query(({ input }) => run(() => listAdminReviews({ productId: input.productId || void 0 }))),
-  adminGet: adminProcedure.input(z8.object({ id: z8.number().int().positive() })).query(({ input }) => run(() => getAdminReview(input.id))),
+  adminList: adminProcedure.input(z9.object({ productId: z9.string().trim().max(64).optional() }).default({})).query(({ input }) => run(() => listAdminReviews({ productId: input.productId || void 0 }))),
+  adminGet: adminProcedure.input(z9.object({ id: z9.number().int().positive() })).query(({ input }) => run(() => getAdminReview(input.id))),
   adminCreate: adminProcedure.input(reviewInputSchema).mutation(({ input }) => run(() => createReview(input))),
-  adminUpdate: adminProcedure.input(reviewInputSchema.safeExtend({ id: z8.number().int().positive() })).mutation(({ input }) => run(() => updateReview(input.id, input))),
-  adminSetStatus: adminProcedure.input(z8.object({ id: z8.number().int().positive(), status: z8.enum(REVIEW_STATUSES) })).mutation(({ input }) => run(() => setReviewStatus(input.id, input.status))),
-  adminRemove: adminProcedure.input(z8.object({ id: z8.number().int().positive() })).mutation(({ input }) => run(() => removeReview(input.id))),
+  adminUpdate: adminProcedure.input(reviewInputSchema.safeExtend({ id: z9.number().int().positive() })).mutation(({ input }) => run(() => updateReview(input.id, input))),
+  adminSetStatus: adminProcedure.input(z9.object({ id: z9.number().int().positive(), status: z9.enum(REVIEW_STATUSES) })).mutation(({ input }) => run(() => setReviewStatus(input.id, input.status))),
+  adminRemove: adminProcedure.input(z9.object({ id: z9.number().int().positive() })).mutation(({ input }) => run(() => removeReview(input.id))),
   /** 商品頁的評分摘要；只算已上架 */
-  summaryByProduct: publicProcedure.input(z8.object({ productId: z8.string().trim().min(1).max(64) })).query(({ input }) => getProductReviewSummary(input.productId)),
+  summaryByProduct: publicProcedure.input(z9.object({ productId: z9.string().trim().min(1).max(64) })).query(({ input }) => getProductReviewSummary(input.productId)),
   /**
    * 會員端：一次取得整張訂單每個品項的評價狀態。
    * 權限在 reviewDb 內驗證，知道 orderId 不等於看得到。
    */
-  statusByOrder: protectedProcedure.input(z8.object({ orderId: z8.number().int().positive() })).query(
+  statusByOrder: protectedProcedure.input(z9.object({ orderId: z9.number().int().positive() })).query(
     ({ ctx, input }) => run(async () => {
       const identity = await resolveMemberIdentity(ctx.user);
       return getOrderItemReviewStates(input.orderId, identity);
@@ -10154,7 +10229,7 @@ var reviewRouter = router({
 init_schema();
 import { TRPCError as TRPCError11 } from "@trpc/server";
 import { and as and13, asc as asc4, desc as desc9, eq as eq18, or as or5, sql as sql12 } from "drizzle-orm";
-import { z as z9 } from "zod";
+import { z as z10 } from "zod";
 var VIP_TIERS = ["none", "vip", "vvip"];
 async function ensureMemberVipColumns() {
   const db = await getDb();
@@ -10207,10 +10282,10 @@ var paidValueSql = sql12`
 `;
 var adminMembersRouter = router({
   list: adminProcedure.input(
-    z9.object({
-      search: z9.string().trim().max(100).optional(),
-      limit: z9.number().int().min(1).max(100).default(50),
-      offset: z9.number().int().min(0).default(0)
+    z10.object({
+      search: z10.string().trim().max(100).optional(),
+      limit: z10.number().int().min(1).max(100).default(50),
+      offset: z10.number().int().min(0).default(0)
     }).default({ limit: 50, offset: 0 })
   ).query(async ({ input }) => {
     const db = await ensureMemberVipColumns();
@@ -10271,12 +10346,12 @@ var adminMembersRouter = router({
   }),
   /** 指定月份的壽星名單，以及該年度生日優惠是否已發放。 */
   birthdays: adminProcedure.input(
-    z9.object({
-      month: z9.number().int().min(1).max(12),
-      year: z9.number().int().min(2020).max(2100),
-      search: z9.string().trim().max(100).optional(),
-      limit: z9.number().int().min(1).max(200).default(100),
-      offset: z9.number().int().min(0).default(0)
+    z10.object({
+      month: z10.number().int().min(1).max(12),
+      year: z10.number().int().min(2020).max(2100),
+      search: z10.string().trim().max(100).optional(),
+      limit: z10.number().int().min(1).max(200).default(100),
+      offset: z10.number().int().min(0).default(0)
     })
   ).query(async ({ input }) => {
     const db = await ensureMemberVipColumns();
@@ -10318,7 +10393,7 @@ var adminMembersRouter = router({
       }))
     };
   }),
-  detail: adminProcedure.input(z9.object({ userId: z9.number().int().positive() })).query(async ({ input }) => {
+  detail: adminProcedure.input(z10.object({ userId: z10.number().int().positive() })).query(async ({ input }) => {
     const db = await ensureMemberVipColumns();
     const [member] = await db.select({
       id: users.id,
@@ -10385,7 +10460,7 @@ var adminMembersRouter = router({
     };
   }),
   /** 客服代會員修改生日；birthday 為 null 表示清除，讓會員重新填寫 */
-  updateBirthday: adminProcedure.input(z9.object({ userId: z9.number().int().positive(), birthday: birthdaySchema.nullable() })).mutation(async ({ input }) => {
+  updateBirthday: adminProcedure.input(z10.object({ userId: z10.number().int().positive(), birthday: birthdaySchema.nullable() })).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new TRPCError11({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     const [member] = await db.select({ id: users.id }).from(users).where(eq18(users.id, input.userId)).limit(1);
@@ -10398,10 +10473,10 @@ var adminMembersRouter = router({
     return { success: true };
   }),
   updateVip: adminProcedure.input(
-    z9.object({
-      userId: z9.number().int().positive(),
-      vipTier: z9.enum(VIP_TIERS),
-      vipNote: z9.string().trim().max(1e3).nullable().optional()
+    z10.object({
+      userId: z10.number().int().positive(),
+      vipTier: z10.enum(VIP_TIERS),
+      vipNote: z10.string().trim().max(1e3).nullable().optional()
     })
   ).mutation(async ({ input }) => {
     const db = await ensureMemberVipColumns();
@@ -10414,7 +10489,7 @@ var adminMembersRouter = router({
       `);
     return { success: true };
   }),
-  deleteMember: adminProcedure.input(z9.object({ userId: z9.number().int().positive() })).mutation(async ({ ctx, input }) => {
+  deleteMember: adminProcedure.input(z10.object({ userId: z10.number().int().positive() })).mutation(async ({ ctx, input }) => {
     if (input.userId === ctx.user.id) {
       throw new TRPCError11({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u522A\u9664\u76EE\u524D\u767B\u5165\u7684\u7BA1\u7406\u54E1\u5E33\u865F" });
     }
@@ -10436,7 +10511,7 @@ var adminMembersRouter = router({
 });
 
 // server/routers/siteSettings.ts
-import { z as z10 } from "zod";
+import { z as z11 } from "zod";
 import { eq as eq19, sql as sql13 } from "drizzle-orm";
 import { TRPCError as TRPCError12 } from "@trpc/server";
 init_schema();
@@ -10495,9 +10570,9 @@ var siteSettingsRouter = router({
       announcementEnabled: announcementEnabled == null ? true : announcementEnabled === "true"
     };
   }),
-  update: adminProcedure.input(z10.object({
-    announcementText: z10.string().trim().max(200, "\u516C\u544A\u6587\u5B57\u6700\u591A 200 \u5B57"),
-    announcementEnabled: z10.boolean()
+  update: adminProcedure.input(z11.object({
+    announcementText: z11.string().trim().max(200, "\u516C\u544A\u6587\u5B57\u6700\u591A 200 \u5B57"),
+    announcementEnabled: z11.boolean()
   })).mutation(async ({ input }) => {
     await Promise.all([
       upsertSettingValue(ANNOUNCEMENT_TEXT_KEY, input.announcementText),
@@ -10511,14 +10586,14 @@ var siteSettingsRouter = router({
 });
 
 // server/routers/audit.ts
-import { z as z11 } from "zod";
+import { z as z12 } from "zod";
 var auditRouter = router({
-  list: adminProcedure.input(z11.object({
-    limit: z11.number().int().min(1).max(200).optional().default(50),
-    orderId: z11.number().int().positive().optional(),
-    outcome: z11.enum(["success", "rejected", "failed", "duplicate"]).optional(),
-    source: z11.enum(["admin", "ecpay", "paypal", "logistics", "system", "coupon", "line"]).optional(),
-    hours: z11.number().int().min(1).max(720).optional().default(24)
+  list: adminProcedure.input(z12.object({
+    limit: z12.number().int().min(1).max(200).optional().default(50),
+    orderId: z12.number().int().positive().optional(),
+    outcome: z12.enum(["success", "rejected", "failed", "duplicate"]).optional(),
+    source: z12.enum(["admin", "ecpay", "paypal", "logistics", "system", "coupon", "line"]).optional(),
+    hours: z12.number().int().min(1).max(720).optional().default(24)
   }).optional()).query(({ input }) => {
     const { hours = 24, ...filters } = input ?? {};
     return listAuditEvents({
@@ -10526,14 +10601,14 @@ var auditRouter = router({
       since: new Date(Date.now() - hours * 60 * 6e4)
     });
   }),
-  summary: adminProcedure.input(z11.object({ hours: z11.number().int().min(1).max(720).optional().default(24) }).optional()).query(({ input }) => getAuditSummary(input?.hours ?? 24))
+  summary: adminProcedure.input(z12.object({ hours: z12.number().int().min(1).max(720).optional().default(24) }).optional()).query(({ input }) => getAuditSummary(input?.hours ?? 24))
 });
 
 // server/routers/coupons.ts
 init_schema();
 import { TRPCError as TRPCError13 } from "@trpc/server";
 import { eq as eq20, inArray as inArray8 } from "drizzle-orm";
-import { z as z12 } from "zod";
+import { z as z13 } from "zod";
 
 // server/lineFriendship.ts
 var LINE_API_TIMEOUT_MS = 8e3;
@@ -10607,15 +10682,15 @@ function parseFixedExpiresOn(value) {
   const roundTrip = new Date(date.getTime() + 8 * 60 * 60 * 1e3).toISOString().slice(0, 10);
   return roundTrip === value ? date : null;
 }
-var templateInputSchema = z12.object({
-  name: z12.string().trim().min(1, "\u8ACB\u8F38\u5165\u512A\u60E0\u5238\u540D\u7A31").max(100, "\u512A\u60E0\u5238\u540D\u7A31\u6700\u591A 100 \u5B57"),
-  discountAmount: z12.number().int("\u6298\u62B5\u91D1\u984D\u9700\u70BA\u6574\u6578").min(1, "\u6298\u62B5\u91D1\u984D\u81F3\u5C11 1 \u5143").max(1e5, "\u6298\u62B5\u91D1\u984D\u904E\u5927"),
-  minOrderAmount: z12.number().int("\u6700\u4F4E\u6D88\u8CBB\u9700\u70BA\u6574\u6578").min(0, "\u6700\u4F4E\u6D88\u8CBB\u4E0D\u53EF\u70BA\u8CA0\u6578").max(1e7, "\u6700\u4F4E\u6D88\u8CBB\u904E\u5927"),
-  validityType: z12.enum(["days_after_issue", "fixed_date"]),
-  validDays: z12.number().int("\u5929\u6578\u9700\u70BA\u6574\u6578").min(1, "\u6709\u6548\u5929\u6578\u81F3\u5C11 1 \u5929").max(3650, "\u6709\u6548\u5929\u6578\u6700\u591A 3650 \u5929").nullable(),
-  fixedExpiresOn: z12.string().nullable(),
-  maxPerUser: z12.number().int("\u9818\u53D6\u4E0A\u9650\u9700\u70BA\u6574\u6578").min(1, "\u6BCF\u4F4D\u6703\u54E1\u81F3\u5C11\u53EF\u9818 1 \u5F35").max(100, "\u6BCF\u4F4D\u6703\u54E1\u6700\u591A 100 \u5F35"),
-  isActive: z12.boolean()
+var templateInputSchema = z13.object({
+  name: z13.string().trim().min(1, "\u8ACB\u8F38\u5165\u512A\u60E0\u5238\u540D\u7A31").max(100, "\u512A\u60E0\u5238\u540D\u7A31\u6700\u591A 100 \u5B57"),
+  discountAmount: z13.number().int("\u6298\u62B5\u91D1\u984D\u9700\u70BA\u6574\u6578").min(1, "\u6298\u62B5\u91D1\u984D\u81F3\u5C11 1 \u5143").max(1e5, "\u6298\u62B5\u91D1\u984D\u904E\u5927"),
+  minOrderAmount: z13.number().int("\u6700\u4F4E\u6D88\u8CBB\u9700\u70BA\u6574\u6578").min(0, "\u6700\u4F4E\u6D88\u8CBB\u4E0D\u53EF\u70BA\u8CA0\u6578").max(1e7, "\u6700\u4F4E\u6D88\u8CBB\u904E\u5927"),
+  validityType: z13.enum(["days_after_issue", "fixed_date"]),
+  validDays: z13.number().int("\u5929\u6578\u9700\u70BA\u6574\u6578").min(1, "\u6709\u6548\u5929\u6578\u81F3\u5C11 1 \u5929").max(3650, "\u6709\u6548\u5929\u6578\u6700\u591A 3650 \u5929").nullable(),
+  fixedExpiresOn: z13.string().nullable(),
+  maxPerUser: z13.number().int("\u9818\u53D6\u4E0A\u9650\u9700\u70BA\u6574\u6578").min(1, "\u6BCF\u4F4D\u6703\u54E1\u81F3\u5C11\u53EF\u9818 1 \u5F35").max(100, "\u6BCF\u4F4D\u6703\u54E1\u6700\u591A 100 \u5F35"),
+  isActive: z13.boolean()
 }).superRefine((data, ctx) => {
   if (data.validityType === "days_after_issue" && data.validDays == null) {
     ctx.addIssue({ code: "custom", message: "\u8ACB\u8F38\u5165\u767C\u653E\u5F8C\u6709\u6548\u5929\u6578", path: ["validDays"] });
@@ -10668,14 +10743,14 @@ var lineRewardMessages = {
 var couponRouter = router({
   // ─── 後台 ─────────────────────────────────────────────────────────────────
   adminList: adminProcedure.query(() => listCouponTemplatesWithStats()),
-  adminGet: adminProcedure.input(z12.object({ id: z12.number().int().positive() })).query(async ({ input }) => {
+  adminGet: adminProcedure.input(z13.object({ id: z13.number().int().positive() })).query(async ({ input }) => {
     const detail = await getCouponTemplateDetail(input.id);
     if (!detail) throw new TRPCError13({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
     return detail;
   }),
   adminCreate: adminProcedure.input(templateInputSchema).mutation(({ input }) => withCouponErrors(() => createCouponTemplate(toTemplateInput(input)))),
-  adminUpdate: adminProcedure.input(z12.object({ id: z12.number().int().positive(), data: templateInputSchema })).mutation(({ input }) => withCouponErrors(() => updateCouponTemplate(input.id, toTemplateInput(input.data)))),
-  adminSetActive: adminProcedure.input(z12.object({ id: z12.number().int().positive(), isActive: z12.boolean() })).mutation(
+  adminUpdate: adminProcedure.input(z13.object({ id: z13.number().int().positive(), data: templateInputSchema })).mutation(({ input }) => withCouponErrors(() => updateCouponTemplate(input.id, toTemplateInput(input.data)))),
+  adminSetActive: adminProcedure.input(z13.object({ id: z13.number().int().positive(), isActive: z13.boolean() })).mutation(
     ({ input }) => withCouponErrors(async () => {
       const template = await getCouponTemplate(input.id);
       if (!template) throw new CouponError("NOT_FOUND", "\u627E\u4E0D\u5230\u512A\u60E0\u5238");
@@ -10683,8 +10758,8 @@ var couponRouter = router({
     })
   ),
   adminActiveTemplates: adminProcedure.query(() => listActiveCouponTemplates()),
-  adminMemberCoupons: adminProcedure.input(z12.object({ userId: z12.number().int().positive() })).query(({ input }) => listMemberCoupons(input.userId)),
-  adminIssue: adminProcedure.input(z12.object({ userId: z12.number().int().positive(), templateId: z12.number().int().positive() })).mutation(
+  adminMemberCoupons: adminProcedure.input(z13.object({ userId: z13.number().int().positive() })).query(({ input }) => listMemberCoupons(input.userId)),
+  adminIssue: adminProcedure.input(z13.object({ userId: z13.number().int().positive(), templateId: z13.number().int().positive() })).mutation(
     ({ input, ctx }) => withCouponErrors(async () => {
       const member = await getUserById(input.userId);
       if (!member) throw new CouponError("NOT_FOUND", "\u627E\u4E0D\u5230\u6703\u54E1");
@@ -10699,11 +10774,11 @@ var couponRouter = router({
   ),
   /** 第一版生日優惠：由管理員選取當月壽星後人工批次發放，不含自動排程或通知。 */
   adminIssueBirthdayBatch: adminProcedure.input(
-    z12.object({
-      userIds: z12.array(z12.number().int().positive()).min(1).max(200),
-      templateId: z12.number().int().positive(),
-      birthdayMonth: z12.number().int().min(1).max(12),
-      campaignYear: z12.number().int().min(2020).max(2100)
+    z13.object({
+      userIds: z13.array(z13.number().int().positive()).min(1).max(200),
+      templateId: z13.number().int().positive(),
+      birthdayMonth: z13.number().int().min(1).max(12),
+      campaignYear: z13.number().int().min(2020).max(2100)
     })
   ).mutation(async ({ input, ctx }) => {
     const template = await getCouponTemplate(input.templateId);
@@ -10758,7 +10833,7 @@ var couponRouter = router({
     };
   }),
   adminLineRewardSettings: adminProcedure.query(() => getLineFriendRewardSettings()),
-  adminSaveLineRewardSettings: adminProcedure.input(z12.object({ enabled: z12.boolean(), templateId: z12.number().int().positive().nullable() })).mutation(({ input }) => withCouponErrors(() => saveLineFriendRewardSettings(input))),
+  adminSaveLineRewardSettings: adminProcedure.input(z13.object({ enabled: z13.boolean(), templateId: z13.number().int().positive().nullable() })).mutation(({ input }) => withCouponErrors(() => saveLineFriendRewardSettings(input))),
   // ─── 會員 ─────────────────────────────────────────────────────────────────
   mine: protectedProcedure.query(({ ctx }) => listMemberCoupons(ctx.user.id)),
   lineRewardStatus: protectedProcedure.query(async ({ ctx }) => {
@@ -11027,8 +11102,8 @@ async function lineOAuthCallback(req, res) {
       const db2 = await getDb();
       if (db2) {
         const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-        const { eq: eq22 } = await import("drizzle-orm");
-        await db2.update(users2).set({ role: "admin" }).where(eq22(users2.id, user.id));
+        const { eq: eq23 } = await import("drizzle-orm");
+        await db2.update(users2).set({ role: "admin" }).where(eq23(users2.id, user.id));
         user = await getUserByOpenId(openId);
       }
     }
@@ -11055,9 +11130,9 @@ async function lineOAuthCallback(req, res) {
     res.status(500).send("LINE \u767B\u5165\u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002");
   }
 }
-function withQuery(path2, params) {
-  if (Object.keys(params).length === 0) return path2;
-  const url = new URL(path2, "https://placeholder.local");
+function withQuery(path3, params) {
+  if (Object.keys(params).length === 0) return path3;
+  const url = new URL(path3, "https://placeholder.local");
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -11641,10 +11716,6 @@ var PUBLIC_PATHS = [
   "/products",
   "/quiz",
   "/custom",
-  "/custom/form",
-  "/custom/form-b",
-  "/custom/form-c",
-  "/custom/form-d",
   "/knowledge",
   "/journal",
   ...journalArticles.map((article) => `/journal/${article.slug}`),
@@ -11670,7 +11741,7 @@ async function serveSitemap(_req, res) {
       ...PUBLIC_PATHS,
       ...productIds.sort().map((id) => `/products/${encodeURIComponent(id)}`)
     ];
-    const urls = paths.map((path2) => `  <url><loc>${SITE_ORIGIN}${path2}</loc></url>`);
+    const urls = paths.map((path3) => `  <url><loc>${SITE_ORIGIN}${path3}</loc></url>`);
     const xml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -11685,6 +11756,296 @@ async function serveSitemap(_req, res) {
   }
 }
 
+// server/productPage.ts
+import { eq as eq22, getTableColumns } from "drizzle-orm";
+import superjson2 from "superjson";
+
+// client/src/lib/pricing.ts
+var DEFAULT_CLASP_OPTIONS2 = [
+  "elastic",
+  "lobster",
+  "magnetic"
+];
+var DEFAULT_WRIST_SIZE = "14";
+var PAID_CLASP_SURCHARGE = 200;
+function hasProductWristSize(product) {
+  return product.showWristSize !== false && ["love", "wealth", "protect", "healing"].includes(product.category);
+}
+function buildWristSizes(min = 13, max = 19) {
+  const start = Math.ceil((Number.isFinite(min) ? min : 13) * 2) / 2;
+  const end = Math.floor((Number.isFinite(max) ? max : 19) * 2) / 2;
+  if (start > end) return ["13"];
+  const sizes = [];
+  for (let size = start; size <= end; size += 0.5) sizes.push(String(size));
+  return sizes;
+}
+var DEFAULT_TIERED_BRACELET_PRICES = {
+  small: 1480,
+  medium: 1580,
+  large: 1680
+};
+var TIERED_BRACELET_PRICES_BY_PRODUCT_ID = {
+  "d004-morning-whisper": {
+    small: 1700,
+    medium: 1800,
+    large: 1900
+  },
+  "d005-moon-clear-heart": {
+    small: 1480,
+    medium: 1580,
+    large: 1680
+  }
+};
+function usesTieredBraceletPricing(product) {
+  return product.id !== "d003-venus" && (Boolean(product.wristSizePriceRules?.length) || Boolean(product.howToUse?.some((line) => line.includes("\u624B\u570D"))));
+}
+function getTieredBraceletPrices(productId) {
+  return TIERED_BRACELET_PRICES_BY_PRODUCT_ID[productId] ?? DEFAULT_TIERED_BRACELET_PRICES;
+}
+function getWristSizeRulePrice2(product, wristSize) {
+  const rules = product.wristSizePriceRules?.filter((rule) => Number.isFinite(rule.maxWristSize) && Number.isFinite(rule.price)).sort((a, b) => a.maxWristSize - b.maxWristSize);
+  if (!rules?.length) return null;
+  return rules.find((rule) => wristSize <= rule.maxWristSize)?.price ?? rules[rules.length - 1].price;
+}
+function getSaleRate(product) {
+  if (!product.originalPrice || product.originalPrice <= 0 || product.price >= product.originalPrice) {
+    return null;
+  }
+  return product.price / product.originalPrice;
+}
+function applySaleRate(price, saleRate) {
+  return saleRate ? Math.round(price * saleRate) : price;
+}
+function getTieredBraceletBasePrice(product, wristSize) {
+  const rulePrice = getWristSizeRulePrice2(product, wristSize);
+  if (rulePrice !== null) return rulePrice;
+  const prices = getTieredBraceletPrices(product.id);
+  if (wristSize <= 13.5) return prices.small;
+  if (wristSize <= 17) return prices.medium;
+  return prices.large;
+}
+function getProductDetailPricing(product, option, wristSize, groupWristSizes) {
+  const tiered = hasProductWristSize(product) && usesTieredBraceletPricing(product);
+  const sizeGroups = option?.type === "combo" ? option.wristSizeGroups ?? [] : [];
+  const optionWristPrice = option && !sizeGroups.length ? getWristSizeRulePrice2(option, wristSize) : null;
+  const wristBasePrice = optionWristPrice ?? (tiered ? getTieredBraceletBasePrice(product, wristSize) : product.price);
+  const sizeDelta = tiered ? wristBasePrice - product.price : 0;
+  const comboPrice = sizeGroups.length ? sizeGroups.reduce(
+    (total, group, index2) => total + (getWristSizeRulePrice2(group, groupWristSizes[index2]) ?? 0),
+    0
+  ) : null;
+  const optionPrice = comboPrice ?? optionWristPrice ?? (option ? option.price + sizeDelta : null);
+  const optionOriginalPrice = option?.originalPrice == null ? null : optionWristPrice ?? option.originalPrice + sizeDelta;
+  const originalBasePrice = optionOriginalPrice && optionOriginalPrice > (optionPrice ?? 0) ? optionOriginalPrice : wristBasePrice;
+  const tieredPrice = product.wristSizePriceRules?.length ? originalBasePrice : applySaleRate(originalBasePrice, getSaleRate(product));
+  return {
+    basePrice: optionPrice ?? (tiered ? tieredPrice : product.price),
+    originalBasePrice,
+    tiered
+  };
+}
+
+// client/src/lib/productSeo.ts
+function productPath(id) {
+  return `/products/${encodeURIComponent(id)}`;
+}
+function productSeo(product, availability) {
+  const name = product.name.trim();
+  const details = [product.description, product.crystalType, product.subtitle].map((value) => richTextToPlainText(value ?? "").replace(/\s+/g, " ")).find(Boolean);
+  const description = details ? `${name}\uFF5C${details}` : name;
+  const path3 = productPath(product.id);
+  const url = SITE_ORIGIN + path3;
+  const images = (product.images?.length ? product.images : [product.image]).map(normalizeImageUrl).filter((image2) => isSafeImageSrc(image2) && URL.canParse(image2, SITE_ORIGIN)).map((image2) => new URL(image2, SITE_ORIGIN).href);
+  const image = images[0];
+  const noindex = product.category === "test";
+  if (noindex || product.category === "custom") {
+    return {
+      title: `${name}\uFF5C\u691B LAFLEUR`,
+      description,
+      path: path3,
+      image,
+      name,
+      noindex,
+      jsonLd: []
+    };
+  }
+  const option = product.purchaseOptions?.find((item) => item.active !== false);
+  const sizes = buildWristSizes(product.wristSizeMin, product.wristSizeMax);
+  const size = Number(
+    sizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : sizes[0]
+  );
+  const groupSizes = (option?.wristSizeGroups ?? []).map(() => size);
+  const { basePrice } = getProductDetailPricing(
+    { ...product, howToUse: product.howToUse ?? void 0 },
+    option,
+    size,
+    groupSizes
+  );
+  const clasps = product.claspOptions ?? DEFAULT_CLASP_OPTIONS2;
+  const paidClasp = !clasps.includes("elastic") && (clasps.includes("lobster") || clasps.includes("magnetic"));
+  const price = basePrice + (paidClasp ? PAID_CLASP_SURCHARGE : 0);
+  const optionSoldOut = option?.stock != null && option.stock !== -1 && option.stock <= 0;
+  const stock = optionSoldOut || availability?.available === false ? "OutOfStock" : availability?.isPreorder ? "PreOrder" : "InStock";
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name,
+      description,
+      url,
+      sku: product.id,
+      brand: { "@type": "Brand", name: "\u691B LAFLEUR" },
+      ...images.length ? { image: images } : {},
+      ...availability && price > 0 ? {
+        offers: {
+          "@type": "Offer",
+          url,
+          price,
+          priceCurrency: "TWD",
+          availability: `https://schema.org/${stock}`
+        }
+      } : {}
+    }
+  ];
+  return {
+    title: `${name}\uFF5C\u691B LAFLEUR`,
+    description,
+    path: path3,
+    image,
+    name,
+    noindex,
+    jsonLd,
+    price
+  };
+}
+
+// server/productPage.ts
+init_schema();
+
+// shared/productPageSnapshot.ts
+var PRODUCT_PAGE_DATA_ID = "product-page-data";
+
+// server/productPage.ts
+var EMPTY_PRODUCT = {
+  title: "\u627E\u4E0D\u5230\u5546\u54C1\uFF5C\u691B LAFLEUR",
+  description: "\u8ACB\u8FD4\u56DE\u5546\u54C1\u5217\u8868\u67E5\u770B\u76EE\u524D\u4E0A\u67B6\u7684\u6C34\u6676\u98FE\u54C1\u3002",
+  name: "\u627E\u4E0D\u5230\u5546\u54C1",
+  noindex: true,
+  image: void 0,
+  jsonLd: [],
+  price: void 0
+};
+function escapeHtml2(value) {
+  return value.replace(
+    /[&<>"']/g,
+    (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]
+  );
+}
+function renderProductPage(template, seo, snapshot) {
+  const url = SITE_ORIGIN + seo.path;
+  const markedMeta = (attr, name, value) => `<meta data-product-seo ${attr}="${name}" content="${escapeHtml2(value)}" />`;
+  const head = [
+    `<title data-product-seo>${escapeHtml2(seo.title)}</title>`,
+    markedMeta("name", "description", seo.description),
+    markedMeta(
+      "name",
+      "robots",
+      seo.noindex ? "noindex,follow" : "index,follow"
+    ),
+    `<link data-product-seo rel="canonical" href="${escapeHtml2(url)}" />`,
+    markedMeta("property", "og:title", seo.title),
+    markedMeta("property", "og:description", seo.description),
+    markedMeta("property", "og:url", url),
+    ...seo.image ? [markedMeta("property", "og:image", seo.image)] : [],
+    ...seo.jsonLd.length ? [
+      `<script data-product-seo type="application/ld+json">${JSON.stringify(seo.jsonLd[0]).replace(/</g, "\\u003c")}</script>`
+    ] : []
+  ].join("\n    ");
+  const serializedPage = superjson2.stringify(snapshot).replace(/</g, "\\u003c");
+  const content = `<main class="mx-auto max-w-5xl px-6 py-8">
+    <p><a href="/products">\u6240\u6709\u5546\u54C1</a></p>
+    <h1>${escapeHtml2(seo.name)}</h1>
+    <p>${escapeHtml2(seo.description)}</p>
+    ${seo.price ? `<p>NT$ ${seo.price.toLocaleString("zh-TW")}</p>` : ""}
+  </main>`;
+  return template.replace(/<title>[^]*?<\/title>/, "").replace(/<meta (?:name="description"|property="og:[^"]+")[^>]*>/g, "").replace(
+    "</head>",
+    () => `    ${head}
+    <script id="${PRODUCT_PAGE_DATA_ID}" type="application/json">${serializedPage}</script>
+  </head>`
+  ).replace('<div id="root"></div>', () => `<div id="root">${content}</div>`);
+}
+async function findProductPage(id) {
+  const db = await getDb();
+  if (!db && process.env.NODE_ENV === "production")
+    throw new Error("Database unavailable");
+  const [match] = db ? await db.select({
+    product: getTableColumns(dbProducts),
+    inventory: {
+      stock: productInventory.stock,
+      preorderNote: productInventory.preorderNote
+    }
+  }).from(dbProducts).leftJoin(
+    productInventory,
+    eq22(productInventory.productId, dbProducts.id)
+  ).where(eq22(dbProducts.id, id)).limit(1) : [];
+  if (!match) {
+    const product2 = findLegacyProduct(id);
+    const availability2 = product2 && product2.category !== "custom" && product2.category !== "test" ? await getProductAvailability(id).catch((error) => {
+      console.warn("[product page] failed to load availability", error);
+      return void 0;
+    }) : void 0;
+    return { id, product: product2, availability: availability2 };
+  }
+  const row = match.product;
+  if (!row.active && (!row.scheduledPublishAt || row.scheduledPublishAt > /* @__PURE__ */ new Date())) {
+    return { id, product: null };
+  }
+  const product = toFrontendProduct(
+    row.active ? row : { ...row, active: true, scheduledPublishAt: null }
+  );
+  const availability = product.category !== "custom" && product.category !== "test" ? productAvailability(match.inventory, product.isMonthlyLimited) : void 0;
+  return { id, product, availability };
+}
+function productPageHandler(loadTemplate) {
+  return async (req, res) => {
+    const id = req.params.id ?? req.query.productId;
+    if (typeof id !== "string" || !id.length || Array.from(id).length > 64 || id.includes("/")) {
+      res.status(404).type("text/plain").send("\u627E\u4E0D\u5230\u5546\u54C1");
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    let template;
+    try {
+      template = await loadTemplate(req);
+    } catch (error) {
+      console.error("[product page] failed to load HTML template", error);
+      res.status(503).type("text/plain").send("\u5546\u54C1\u9801\u66AB\u6642\u7121\u6CD5\u8F09\u5165");
+      return;
+    }
+    if (req.query.review === "demo" && (process.env.NODE_ENV === "development" || process.env.VERCEL_ENV === "preview")) {
+      res.type("html").send(template);
+      return;
+    }
+    try {
+      const snapshot = await findProductPage(id);
+      const { product, availability } = snapshot;
+      const seo = product ? productSeo(product, availability) : { ...EMPTY_PRODUCT, path: productPath(id) };
+      const noindex = seo.noindex || process.env.VERCEL_ENV === "preview";
+      res.status(product ? 200 : 404).type("html").send(renderProductPage(template, { ...seo, noindex }, snapshot));
+    } catch (error) {
+      console.error("[product page] failed to load product", error);
+      res.status(503).type("html").send(template);
+    }
+  };
+}
+
 // server/_entry/trpcHandler.ts
 var app = express2();
 app.use(setSecurityHeaders);
@@ -11695,6 +12056,9 @@ app.get(["/api/trpc/ping", "/ping"], (_req, res) => {
   res.json({ ok: true, at: (/* @__PURE__ */ new Date()).toISOString() });
 });
 app.get(["/sitemap.xml", "/api/trpc/sitemap", "/sitemap"], serveSitemap);
+app.get(["/products/:id", "/api/trpc/product-page", "/product-page"], productPageHandler(
+  () => readFile(path2.resolve("dist/public/index.html"), "utf8")
+));
 registerLineOAuthRoutes(app);
 app.use(enforceTrustedOrigin);
 app.use(

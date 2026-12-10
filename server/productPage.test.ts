@@ -1,0 +1,141 @@
+import type { Request, Response } from "express";
+import superjson from "superjson";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getDb } from "./db";
+import { getProductAvailability } from "./inventoryDb";
+import { productPageHandler } from "./productPage";
+
+vi.mock("./db", () => ({ getDb: vi.fn() }));
+vi.mock("./inventoryDb", async importOriginal => ({
+  ...(await importOriginal<typeof import("./inventoryDb")>()),
+  getProductAvailability: vi.fn(),
+}));
+
+const template = `<!doctype html><html><head><title>網站標題</title>
+<meta name="description" content="網站摘要" /><meta property="og:title" content="網站標題" />
+<script type="module" src="/assets/index.js"></script></head><body><div id="root"></div></body></html>`;
+
+const product = {
+  id: "商品&1",
+  name: '天然水晶 <手鍊> "A&B"',
+  description: "<p>白水晶 &amp; 月光石</p>",
+  category: "healing",
+  image: "/images/bracelet.jpg",
+  price: 1500,
+  originalPrice: 1800,
+  active: true,
+  wristSizePriceRules: [{ maxWristSize: 19, price: 1700 }],
+};
+
+function mockDb(rows: unknown[]) {
+  const limit = vi.fn().mockResolvedValue(rows);
+  vi.mocked(getDb).mockResolvedValue({
+    select: () => ({
+      from: () => ({ leftJoin: () => ({ where: () => ({ limit }) }) }),
+    }),
+  } as unknown as Awaited<ReturnType<typeof getDb>>);
+}
+
+async function requestProduct(id: string, viaRewrite = false) {
+  const res = {
+    status: vi.fn().mockReturnThis(),
+    set: vi.fn().mockReturnThis(),
+    type: vi.fn().mockReturnThis(),
+    send: vi.fn().mockReturnThis(),
+  };
+  await productPageHandler(async () => template)(
+    (viaRewrite
+      ? { params: {}, query: { productId: id } }
+      : { params: { id }, query: {} }) as Request,
+    res as unknown as Response
+  );
+  return { res, html: res.send.mock.calls[0][0] as string };
+}
+
+describe("product page HTML", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getProductAvailability).mockResolvedValue({
+      available: true,
+      stock: 10,
+      isPreorder: false,
+      preorderNote: null,
+      isMonthlyLimited: false,
+    });
+  });
+
+  it("serves product content and a correctly priced offer in the initial HTML on the Vercel rewrite", async () => {
+    mockDb([
+      {
+        product: { ...product, createdAt: new Date(0) },
+        inventory: { stock: 10, preorderNote: null },
+      },
+    ]);
+    const { res, html } = await requestProduct(product.id, true);
+    const canonical = "https://goodaytarot.com/products/%E5%95%86%E5%93%81%261";
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(html).toContain(
+      `<link data-product-seo rel="canonical" href="${canonical}"`
+    );
+    expect(html).toContain(
+      "<h1>天然水晶 &lt;手鍊&gt; &quot;A&amp;B&quot;</h1>"
+    );
+    expect(html).toContain("白水晶 &amp; 月光石");
+    expect(html).toContain('src="/assets/index.js"');
+    expect(html).not.toContain("網站標題");
+    const jsonLd = JSON.parse(
+      html.match(/type="application\/ld\+json">([^<]+)/)![1]
+    );
+    expect(jsonLd).toMatchObject({
+      "@type": "Product",
+      name: product.name,
+      image: ["https://goodaytarot.com/images/bracelet.jpg"],
+      offers: {
+        price: 1700,
+        priceCurrency: "TWD",
+        availability: "https://schema.org/InStock",
+        url: canonical,
+      },
+    });
+    const snapshot = superjson.parse(
+      html.match(/id="product-page-data" type="application\/json">([^<]+)/)![1]
+    );
+    expect(snapshot).toMatchObject({
+      id: product.id,
+      product: { name: product.name, price: 1500, createdAt: new Date(0) },
+      availability: { available: true, stock: 10 },
+    });
+    expect(getProductAvailability).not.toHaveBeenCalled();
+  });
+
+  it("uses the static catalogue for older merchandise with no database row", async () => {
+    mockDb([]);
+    const { res, html } = await requestProduct("d001-moon-secret");
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(html).toContain("月下密語手鍊｜椛 LAFLEUR");
+    expect(html).toContain('"price":1244');
+  });
+
+  it("does not publish metadata for an unpublished row over a static match", async () => {
+    mockDb([
+      {
+        product: { ...product, id: "d001-moon-secret", active: false },
+        inventory: null,
+      },
+    ]);
+    const { res, html } = await requestProduct("d001-moon-secret");
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(html).toContain('content="noindex,follow"');
+    expect(html).not.toContain("月下密語手鍊");
+    expect(html).not.toContain('type="application/ld+json"');
+  });
+
+  it("keeps deposit pages viewable without marking the deposit as a merchant price", async () => {
+    mockDb([]);
+    const { res, html } = await requestProduct("custom-deposit-product");
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(html).toContain("客製化商品｜椛 LAFLEUR");
+    expect(html).not.toContain('"offers"');
+  });
+});

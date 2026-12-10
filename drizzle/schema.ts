@@ -529,6 +529,7 @@ export const dbProducts = mysqlTable("products", {
   disclaimer: text("disclaimer"),
   crystalType: text("crystalType"),
   color: varchar("color", { length: 100 }),
+  secondaryColor: varchar("secondaryColor", { length: 100 }),
   featured: boolean("featured").notNull().default(false),
   active: boolean("active").notNull().default(true),
   isMonthlyLimited: boolean("isMonthlyLimited").notNull().default(false),

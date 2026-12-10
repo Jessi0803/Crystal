@@ -1,9 +1,11 @@
-import { useLocation, useSearch } from "wouter";
+import { useLocation, useRoute, useSearch } from "wouter";
 import { getJournalArticle, journalSeo } from "@shared/journal";
 import PageMeta from "./PageMeta";
 export default function RouteMetadata() {
   const [path] = useLocation();
+  const [productPage] = useRoute("/products/:id");
   const search = useSearch();
+  if (productPage) return null;
   if (path === "/journal") return <PageMeta {...journalSeo()} />;
   if (path.startsWith("/journal/")) {
     const article = getJournalArticle(path.slice("/journal/".length));
@@ -32,7 +34,7 @@ export default function RouteMetadata() {
       />
     );
   const titles: Record<string, string> = {
-    "/": "椛 · LaFleur｜天然水晶手鍊・客製化飾品與桃園手作課程",
+    "/": "椛 LaFleur 能量水晶",
     "/products": "水晶飾品｜椛 · LaFleur",
     "/custom": "客製化水晶手鍊｜椛 · LaFleur",
     "/knowledge": "水晶知識｜椛 · LaFleur",
@@ -40,7 +42,7 @@ export default function RouteMetadata() {
   return (
     <PageMeta
       title={titles[path] ?? "椛 · LaFleur｜天然水晶與日常陪伴"}
-      description="細選天然水晶，以設計留下日常的光。探索水晶手鍊、每月限定、客製化飾品與桃園水晶課程。"
+      description="以天然水晶與細緻設計，收藏日常的光。探索水晶手鍊、客製化飾品與手作課程，找到貼近自己的溫柔陪伴。"
       path={path}
       noindex={/^\/(admin|checkout|order|balance|member|login|register|reset-password|forgot-password|verify-email)(\/|$)/.test(
         path

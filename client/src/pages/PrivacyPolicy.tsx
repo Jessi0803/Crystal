@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import LegalDocumentLayout from "@/components/LegalDocumentLayout";
 
-const UPDATED_AT = "2026 年 9 月 14 日";
+const UPDATED_AT = "2026 年 12 月 9 日";
 
 export default function PrivacyPolicy() {
   return (
@@ -93,7 +93,7 @@ export default function PrivacyPolicy() {
           title: "Cookie、登入與網站紀錄",
           content: (
             <p>
-              本網站使用必要 Cookie 維持登入、購物車、安全驗證及網站功能。您可透過瀏覽器限制 Cookie，但可能導致登入或部分購物功能無法正常使用。若未來使用非必要的分析或行銷 Cookie，將依適用規範提供說明或選擇。
+              本網站使用必要 Cookie 維持登入、購物車、安全驗證及網站功能。公開頁面使用 Google Analytics 4，透過分析 Cookie 統計頁面瀏覽、流量來源及裝置資訊，以改善網站體驗。您可透過瀏覽器設定限制或清除 Cookie。若限制必要 Cookie，登入或部分購物功能可能受影響。
             </p>
           ),
         },

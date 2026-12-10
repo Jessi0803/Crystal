@@ -284,7 +284,7 @@ export default function Navbar() {
     <>
       {/* ── Main Header ── */}
       <header
-        className={`${mobileOpen ? "fixed inset-x-0 top-0" : "sticky top-0"} z-50 bg-white transition-shadow duration-300 ${
+        className={`storefront-navbar ${mobileOpen ? "fixed inset-x-0 top-0" : "sticky top-0"} z-50 bg-white transition-shadow duration-300 ${
           scrolled ? "shadow-[0_1px_0_0_var(--sf-line)]" : "border-b border-sf-line"
         }`}
       >

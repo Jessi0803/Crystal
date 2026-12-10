@@ -1,10 +1,13 @@
 // 日日好日 — Energy Quiz Page
 // Design: Vacanza-inspired minimal quiz
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LineIcon } from "@/components/LineIcon";
+import ProductCardTags from "@/components/ProductCardTags";
 import { Link, useLocation } from "wouter";
 import { ArrowRight, Check, RotateCcw, ShoppingBag } from "lucide-react";
-import { quizQuestions, categoryResultMap, products } from "@/lib/data";
+import { quizQuestions } from "@/lib/data";
+import { trpc } from "@/lib/trpc";
+import { isQuizBracelet, quizMatchExplanation, rankQuizRecommendations } from "@shared/quizRecommendations";
 import { useCart } from "@/contexts/CartContext";
 import { getQuickCartActionLabel, requiresCustomFormBeforeCart, requiresDetailSelectionBeforeCart } from "@/lib/productOptions";
 import { toast } from "sonner";
@@ -24,6 +27,21 @@ export default function Quiz() {
 
   const totalSteps = quizQuestions.length;
   const stageRef = useRef<HTMLDivElement>(null);
+  const atResult = currentStep === totalSteps + 1;
+  const catalogQuery = trpc.product.list.useQuery(undefined, { enabled: currentStep > 0 });
+  const bracelets = useMemo(() => (catalogQuery.data ?? []).filter(isQuizBracelet), [catalogQuery.data]);
+  const availabilityQuery = trpc.inventory.getBatchAvailability.useQuery(
+    { productIds: bracelets.map(product => product.id) },
+    { enabled: atResult && catalogQuery.isSuccess && bracelets.length > 0 }
+  );
+  const availability = useMemo(() => new Map(
+    (availabilityQuery.data ?? []).map(item => [item.productId, item])
+  ), [availabilityQuery.data]);
+  const matches = useMemo(() => rankQuizRecommendations(bracelets, answers, availability), [bracelets, answers, availability]);
+  const resultMatch = matches[0];
+  const resultProduct = resultMatch?.product;
+  const resultError = catalogQuery.isError || (bracelets.length > 0 && availabilityQuery.isError);
+  const resultReady = catalogQuery.isSuccess && (bracelets.length === 0 || availabilityQuery.isSuccess);
 
   useEffect(() => {
     if (currentStep === 0) return;
@@ -42,16 +60,7 @@ export default function Quiz() {
     if (currentStep === totalSteps) setCurrentStep(totalSteps + 1);
   };
 
-  const getResult = () => {
-    const counts: Record<string, number> = {};
-    answers.forEach((a) => { counts[a] = (counts[a] || 0) + 1; });
-    const topCategory = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || "healing";
-    return products.find((p) => p.id === categoryResultMap[topCategory]);
-  };
-
   const handleReset = () => { setCurrentStep(0); setAnswers([]); setSelectedOption(null); };
-
-  const resultProduct = currentStep === totalSteps + 1 ? getResult() : null;
 
   const handleAddToCart = () => {
     if (resultProduct) {
@@ -64,7 +73,7 @@ export default function Quiz() {
         setLocation(`/products/${resultProduct.id}`);
         return;
       }
-      addToCart(resultProduct);
+      addToCart(resultProduct, { isPreorder: availability.get(resultProduct.id)?.isPreorder === true });
       toast.success(`已加入購物袋：${resultProduct.name}`);
     }
   };
@@ -168,12 +177,30 @@ export default function Quiz() {
         )}
 
         {/* Result */}
-        {currentStep === totalSteps + 1 && resultProduct && (
+        {atResult && !resultReady && !resultError && (
+          <div className="quiz-result-heading" role="status"><h2 tabIndex={-1}>正在為你挑選合適的手鍊</h2><p className="text-sm mt-4">核對目前商品與可購買狀態中。</p></div>
+        )}
+        {atResult && resultError && (
+          <div className="quiz-result-heading" role="alert">
+            <h2 tabIndex={-1}>商品暫時無法載入</h2>
+            <p className="text-sm mt-4 mb-6">你的選擇已保留，請稍後再試。</p>
+            <button className="btn-outline" onClick={() => { void catalogQuery.refetch(); if (bracelets.length) void availabilityQuery.refetch(); }}>重新載入</button>
+          </div>
+        )}
+        {atResult && resultReady && !resultError && !resultProduct && (
+          <div className="quiz-result-heading">
+            <h2 tabIndex={-1}>讓設計更貼近你的期待</h2>
+            <p className="text-sm mt-4 mb-6">目前沒有可推薦的對應手鍊，可以從客製化方案繼續探索。</p>
+            <Link href="/custom" className="btn-outline">認識客製化方案</Link>
+            <button onClick={handleReset} className="block mx-auto mt-6 text-sm">重新測驗</button>
+          </div>
+        )}
+        {atResult && resultReady && !resultError && resultProduct && resultMatch && (
           <div className="quiz-result">
             <div className="quiz-result-heading">
               <p className="quiz-kicker">YOUR CRYSTAL MATCH</p>
               <h2 tabIndex={-1} className="heading-lg mb-2">此刻，與你相呼應</h2>
-
+              <p className="text-sm font-body text-sf-text leading-relaxed mt-5">{quizMatchExplanation(resultMatch)}</p>
             </div>
 
             {/* Result Card */}
@@ -187,17 +214,13 @@ export default function Quiz() {
               </div>
               <div className="quiz-result-copy p-6">
                 <p className="quiz-kicker">A LITTLE EVERYDAY COMPANION</p>
-                <div className="tag-scroll mb-3">
-                  {resultProduct.tags.map((tag) => (
-                    <span key={tag} className="tag">{tag}</span>
-                  ))}
-                </div>
+                <ProductCardTags product={resultProduct} className="quiz-result-tags" />
                 <h3 className="text-2xl font-light tracking-[0.06em] text-sf-ink mb-2" style={{fontFamily: "'Noto Serif TC', 'Noto Sans TC', serif"}}>
                   {resultProduct.name}
                 </h3>
-                <p className="quiz-result-materials">{resultProduct.crystalType}</p>
+                <p className="quiz-result-materials">{resultProduct.crystalType.split("｜功效")[0].replace(/^水晶[：:]/, "")}</p>
                 <p className="text-sm font-body font-light text-sf-text leading-relaxed mb-5">
-                  {resultProduct.story.length > 120 ? `${resultProduct.story.slice(0, 120)}…` : resultProduct.story}
+                  {resultProduct.story ? (resultProduct.story.length > 120 ? `${resultProduct.story.slice(0, 120)}…` : resultProduct.story) : resultProduct.subtitle}
                 </p>
                 <div className="quiz-result-purchase flex items-center justify-between border-t border-sf-line pt-5">
                   <span className="text-2xl font-medium text-sf-ink" style={{fontFamily: "'Noto Sans TC', 'Helvetica Neue', Helvetica, Arial, sans-serif"}}>
@@ -214,6 +237,21 @@ export default function Quiz() {
               </div>
             </div>
 
+            {matches.length > 1 && (
+              <div className="border-t border-sf-line py-6 mb-6">
+                <p className="quiz-kicker mb-4">也可以參考</p>
+                {matches.slice(1, 3).map((match, index) => (
+                  <Link key={match.product.id} href={`/products/${match.product.id}`} className="quiz-reference-card">
+                    <img src={match.product.image} alt={match.product.name} loading="lazy" />
+                    <div>
+                      <p className="quiz-reference-name">{match.product.name}<ArrowRight size={16} aria-hidden="true" /></p>
+                      <p className="quiz-reference-description">{quizMatchExplanation(match, "reference", index)}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <button
                 onClick={handleReset}
@@ -223,6 +261,10 @@ export default function Quiz() {
                 重新測驗
               </button>
               <Link href="/products" className="btn-outline text-xs">探索更多水晶</Link>
+            </div>
+            <div className="quiz-custom-guidance">
+              <p>如果你已有更明確的想法，<br />讓我們一起完成專屬於你的水晶設計。</p>
+              <Link href="/custom">探索客製化方案 <ArrowRight size={16} strokeWidth={1.2} aria-hidden="true" /></Link>
             </div>
           </div>
         )}

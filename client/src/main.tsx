@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { seedProductPageCache } from "@/lib/productPageCache";
 import { UNAUTHED_ERR_MSG } from "@shared/const";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
@@ -22,6 +23,7 @@ async function start() {
     return;
   }
   const queryClient = new QueryClient();
+  seedProductPageCache(queryClient);
 
   const redirectToLoginIfUnauthorized = (error: unknown) => {
     if (!(error instanceof TRPCClientError)) return;
