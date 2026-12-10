@@ -165,6 +165,9 @@ export function productPageHandler(
       (process.env.NODE_ENV === "development" ||
         process.env.VERCEL_ENV === "preview")
     ) {
+      // 商品 HTML 共用 API function 的 DENY 標頭；僅示範頁允許同站確認總覽內嵌。
+      res.set("X-Frame-Options", "SAMEORIGIN");
+      res.set("Content-Security-Policy", "frame-ancestors 'self'");
       res.type("html").send(template);
       return;
     }

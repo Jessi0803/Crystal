@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import superjson from "superjson";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "./db";
 import { getProductAvailability } from "./inventoryDb";
 import { productPageHandler } from "./productPage";
@@ -36,7 +36,7 @@ function mockDb(rows: unknown[]) {
   } as unknown as Awaited<ReturnType<typeof getDb>>);
 }
 
-async function requestProduct(id: string, viaRewrite = false) {
+async function requestProduct(id: string, viaRewrite = false, reviewDemo = false) {
   const res = {
     status: vi.fn().mockReturnThis(),
     set: vi.fn().mockReturnThis(),
@@ -45,14 +45,15 @@ async function requestProduct(id: string, viaRewrite = false) {
   };
   await productPageHandler(async () => template)(
     (viaRewrite
-      ? { params: {}, query: { productId: id } }
-      : { params: { id }, query: {} }) as Request,
+      ? { params: {}, query: { productId: id, ...(reviewDemo ? { review: "demo" } : {}) } }
+      : { params: { id }, query: reviewDemo ? { review: "demo" } : {} }) as Request,
     res as unknown as Response
   );
   return { res, html: res.send.mock.calls[0][0] as string };
 }
 
 describe("product page HTML", () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getProductAvailability).mockResolvedValue({
@@ -137,5 +138,25 @@ describe("product page HTML", () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect(html).toContain("客製化商品｜椛 LAFLEUR");
     expect(html).not.toContain('"offers"');
+  });
+
+  it("allows same-origin framing only for preview demo HTML without reading live data", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const { res, html } = await requestProduct("d001-moon-secret", true, true);
+    expect(res.set).toHaveBeenCalledWith("X-Frame-Options", "SAMEORIGIN");
+    expect(res.set).toHaveBeenCalledWith("Content-Security-Policy", "frame-ancestors 'self'");
+    expect(html).toBe(template);
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it("does not enable demo framing or skip the live product in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "production");
+    mockDb([]);
+    const { res, html } = await requestProduct("d001-moon-secret", true, true);
+    expect(res.set).not.toHaveBeenCalledWith("X-Frame-Options", "SAMEORIGIN");
+    expect(getDb).toHaveBeenCalled();
+    expect(html).toContain('id="product-page-data"');
   });
 });

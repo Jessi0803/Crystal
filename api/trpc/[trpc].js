@@ -12030,6 +12030,8 @@ function productPageHandler(loadTemplate) {
       return;
     }
     if (req.query.review === "demo" && (process.env.NODE_ENV === "development" || process.env.VERCEL_ENV === "preview")) {
+      res.set("X-Frame-Options", "SAMEORIGIN");
+      res.set("Content-Security-Policy", "frame-ancestors 'self'");
       res.type("html").send(template);
       return;
     }
