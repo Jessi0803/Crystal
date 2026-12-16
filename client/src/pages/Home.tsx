@@ -2,16 +2,16 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { products as staticProducts, type Product } from "@/lib/data";
+import type { Product } from "@/lib/data";
 import { trpc } from "@/lib/trpc";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductCardTags from "@/components/ProductCardTags";
+import ProductCardSeries from "@/components/ProductCardSeries";
 import JournalSection from "@/components/JournalSection";
 import EntrepreneurEditorial from "@/components/EntrepreneurEditorial";
 import { useHomeMotion } from "@/hooks/useHomeMotion";
@@ -43,6 +43,7 @@ function HomeProduct({
           loading={priority ? "eager" : "lazy"}
         />
       </div>
+      <ProductCardSeries product={product} />
       <ProductCardTags product={product} className="editorial-product-tags" />
       <div className={`editorial-product-label${product.priceRange ? " editorial-product-label-expanded" : ""}`}>
         <h3>{product.name}</h3>
@@ -56,19 +57,7 @@ export default function Home() {
   useHomeMotion(homeRoot);
   const { data: dbProducts } = trpc.product.list.useQuery();
   const { data: topSellers } = trpc.product.topSellers.useQuery({ limit: 4 });
-  const products = useMemo(() => {
-    if (!dbProducts?.length)
-      return staticProducts.filter(
-        p => p.category !== "test" && p.category !== "custom"
-      );
-    const ids = new Set(dbProducts.map(p => p.id));
-    return [
-      ...dbProducts,
-      ...staticProducts.filter(
-        p => !ids.has(p.id) && p.category !== "test" && p.category !== "custom"
-      ),
-    ];
-  }, [dbProducts]);
+  const products = (dbProducts ?? []).filter(product => product.category !== "custom");
   const monthly = products.filter(p => p.isMonthlyLimited);
   const best = topSellers?.length ? topSellers : products.slice(0, 4);
   const carousel = useRef<HTMLDivElement>(null);
@@ -124,9 +113,10 @@ export default function Home() {
   return (
     <div ref={homeRoot} className="editorial-page home-editorial">
       <section className="editorial-hero" aria-label="找到屬於你的能量水晶">
-        <img
+        <ResponsiveImage
           className="editorial-hero-image"
           src="/images/editorial/cover.jpg"
+          sizes="100vw"
           alt="柔和自然光下的飾品配戴情境"
           fetchPriority="high"
         />

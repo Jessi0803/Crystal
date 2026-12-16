@@ -17,8 +17,9 @@ export default function Footer() {
             <div className="mb-4">
               <BrandImageMark variant="light" />
             </div>
-            <p className="text-xs font-body font-light leading-relaxed text-white/60 max-w-[260px]">
-              結合能量水晶 × 情緒療癒 × 個人轉運，讓每一天都成為好日子。
+            <p className="text-xs font-body font-light leading-relaxed text-white/60 max-w-[320px]">
+              <span className="block">結合能量水晶 × 情緒療癒 × 個人轉運，</span>
+              <span className="block whitespace-nowrap">讓每一天，都成為好日子。</span>
             </p>
           </div>
 
@@ -27,7 +28,6 @@ export default function Footer() {
             <nav aria-label="頁尾連結" className="footer-text-links">
               <Link href="/custom">客製化方案</Link>
               <Link href="/journal">水晶專欄</Link>
-              <Link href="/knowledge">水晶知識庫</Link>
               <Link href="/contact">聯絡我們</Link>
             </nav>
             <div className="flex items-center gap-3">

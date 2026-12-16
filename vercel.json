@@ -94,6 +94,23 @@
       "destination": "/api/trpc/product-page?productId=:id"
     },
     {
+      "source": "/products",
+      "destination": "/products/index.html"
+    },
+    {
+      "source": "/custom",
+      "destination": "/custom/index.html"
+    },
+    {
+      "source": "/crystal-workshop",
+      "has": [{ "type": "query", "key": "tab", "value": "experience" }],
+      "destination": "/crystal-workshop/experience.html"
+    },
+    {
+      "source": "/crystal-workshop",
+      "destination": "/crystal-workshop/index.html"
+    },
+    {
       "source": "/journal",
       "destination": "/journal/index.html"
     },
@@ -118,11 +135,36 @@
       "destination": "/journal/phantom-quartz-guide/index.html"
     },
     {
-      "source": "/((?!api/|robots\\.txt$).*)",
+      "source": "/:page(quiz|shopping-guide|contact|about|login|register|member|forgot-password|reset-password|verify-email|terms|privacy|__review|checkout)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/checkout/start",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/custom/:form(form|form-b|form-c|form-d)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/:page(orders|revenue|chatbot|inventory|products|members|coupons|promotions|reviews|settings|monitoring)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:page(order|balance)/:merchantTradeNo",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/404",
+      "destination": "/api/trpc/site-not-found"
     }
   ],
   "redirects": [
+    {
+      "source": "/knowledge",
+      "destination": "/journal#journal-notes",
+      "permanent": true
+    },
     {
       "source": "/journal/choose-your-first-crystal",
       "destination": "/journal/wealth-crystals-guide",

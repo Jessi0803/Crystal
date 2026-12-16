@@ -1,31 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
-import dotenv from "dotenv";
-import { readFileSync } from "node:fs";
-import mysql, { type RowDataPacket } from "mysql2/promise";
+import type { RowDataPacket } from "mysql2/promise";
+import { connectToTestDatabase } from "../../scripts/test-db-helpers.mjs";
 import { createAtmCustomDepositOrder, fillPureCustomOrderForm, loginAsAdminByCookie, uploadTransferReceipt } from "./helpers";
 import { generateCheckMacValue } from "../../server/ecpay";
 
 const CLEAR_QUARTZ_CHIPS_PRODUCT_ID = "prod-1781070485343";
 
-async function connectTestDb() {
-  const env = dotenv.parse(readFileSync(".env.test.local"));
-  const url = new URL(env.DATABASE_URL);
-  return mysql.createConnection({
-    host: url.hostname,
-    port: Number(url.port || 3306),
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: decodeURIComponent(url.pathname.replace(/^\//, "")),
-    ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true },
-  });
+async function connectTestDb(write = false) {
+  const { connection } = await connectToTestDatabase({ write });
+  return connection;
 }
 
-async function createDirectBalancePayment(options: { amount?: number; freeShippingOverride?: boolean } = {}) {
-  const connection = await connectTestDb();
+async function createDirectBalancePayment(options: { amount?: number; freeShippingOverride?: boolean; withPaidLimitedItem?: boolean } = {}) {
+  const connection = await connectTestDb(true);
   try {
     const suffix = Date.now().toString(36).toUpperCase();
     const orderNo = `E2EBAL${suffix}`.slice(0, 32);
     const balanceOrderNo = `CB${suffix}`.slice(0, 20);
+    const buyerEmail = `${orderNo.toLowerCase()}@example.com`;
 
     await connection.execute(
       `INSERT INTO orders (
@@ -34,7 +26,7 @@ async function createDirectBalancePayment(options: { amount?: number; freeShippi
         shippingAddress, receiverZipCode, freeShippingOverride, confirmedAt, createdAt, updatedAt
       ) VALUES (?, 'confirmed', 'atm', 'domestic', 'home', 'deposit_paid', true, 1200,
         'E2E 尾款測試', ?, '0912345678', '台北市中正區測試路 1 號', '100', ?, NOW(), NOW(), NOW())`,
-      [orderNo, `${orderNo.toLowerCase()}@example.com`, options.freeShippingOverride === true]
+      [orderNo, buyerEmail, options.freeShippingOverride === true]
     );
     const [rows] = await connection.execute<RowDataPacket[]>(
       "SELECT id FROM orders WHERE merchantTradeNo = ? LIMIT 1",
@@ -46,18 +38,35 @@ async function createDirectBalancePayment(options: { amount?: number; freeShippi
        VALUES (?, 'custom-product-deposit', '客製化商品訂金', 1, 500, 500, false)`,
       [orderId]
     );
+    if (options.withPaidLimitedItem) {
+      await connection.execute(
+        `INSERT INTO orderItems (orderId, productId, productName, quantity, unitPrice, subtotal)
+         VALUES (?, 'e2e-monthly-sold-out', 'E2E 限量已售完商品', 1, 1800, 1800)`,
+        [orderId]
+      );
+      await connection.execute(
+        `UPDATE orders SET inventoryDeducted = true, totalAmount = totalAmount + 1800 WHERE id = ?`,
+        [orderId]
+      );
+    }
     await connection.execute(
       `INSERT INTO orderBalancePayments (
         orderId, merchantTradeNo, amount, shippingFee, paymentFee, totalAmount,
         paymentMethod, paymentStatus, createdAt, updatedAt
-      ) VALUES (?, ?, ?, 0, 0, ?, 'atm', 'pending', NOW(), NOW())`,
+      ) VALUES (?, ?, ?, 0, 0, ?, 'credit', 'pending', NOW(), NOW())`,
       [orderId, balanceOrderNo, options.amount ?? 700, options.amount ?? 700]
     );
 
-    return { orderNo, balanceOrderNo };
+    return { orderNo, balanceOrderNo, buyerEmail };
   } finally {
     await connection.end();
   }
+}
+
+async function openGuestBalance(page: Page, balance: { balanceOrderNo: string; buyerEmail: string }) {
+  await page.goto(`/balance/${balance.balanceOrderNo}`);
+  await page.getByRole("textbox", { name: "訂購 Email" }).fill(balance.buyerEmail);
+  await page.getByRole("button", { name: "驗證並查看" }).click();
 }
 
 async function getOrderDeliveryState(orderNo: string) {
@@ -75,7 +84,7 @@ async function getOrderDeliveryState(orderNo: string) {
 }
 
 async function setClearQuartzChipsStock(stock: number) {
-  const connection = await connectTestDb();
+  const connection = await connectTestDb(true);
   try {
     await connection.execute(
       `UPDATE productInventory SET stock = ?, allowPreorder = false WHERE productId = ?`,
@@ -154,7 +163,8 @@ async function fillBalanceHomeDelivery(page: Page) {
 
 test("failed credit balance payment keeps the original link and creates a new ECPay attempt on retry", async ({ page, request }) => {
   test.setTimeout(60_000);
-  const { balanceOrderNo } = await createDirectBalancePayment();
+  const balance = await createDirectBalancePayment();
+  const { balanceOrderNo } = balance;
   const postedAttempts: string[] = [];
 
   await page.route("https://payment-stage.ecpay.com.tw/**", async (route) => {
@@ -163,7 +173,7 @@ test("failed credit balance payment keeps the original link and creates a new EC
     await route.fulfill({ status: 200, contentType: "text/html", body: "<p>Mock ECPay checkout</p>" });
   });
 
-  await page.goto(`/balance/${balanceOrderNo}`);
+  await openGuestBalance(page, balance);
   await fillBalanceHomeDelivery(page);
   await page.getByRole("button", { name: "前往信用卡付款" }).click();
   await expect.poll(() => postedAttempts.length).toBe(1);
@@ -214,9 +224,8 @@ test("failed credit balance payment keeps the original link and creates a new EC
 });
 
 test("zero product balance still charges the selected shipping fee", async ({ page }) => {
-  const { balanceOrderNo } = await createDirectBalancePayment({ amount: 0 });
-
-  await page.goto(`/balance/${balanceOrderNo}`);
+  const balance = await createDirectBalancePayment({ amount: 0 });
+  await openGuestBalance(page, balance);
   await expect(page.getByRole("heading", { name: "請確認配送資料" })).toBeVisible();
   await expect(page.locator("body")).toContainText("運費");
   await expect(page.locator("body")).toContainText("應付總額");
@@ -225,12 +234,12 @@ test("zero product balance still charges the selected shipping fee", async ({ pa
 });
 
 test("free-shipping zero balance confirms delivery without opening a payment flow", async ({ page }) => {
-  const { orderNo, balanceOrderNo } = await createDirectBalancePayment({
+  const balance = await createDirectBalancePayment({
     amount: 0,
     freeShippingOverride: true,
   });
 
-  await page.goto(`/balance/${balanceOrderNo}`);
+  await openGuestBalance(page, balance);
   await expect(page.getByRole("heading", { name: "請確認配送資料" })).toBeVisible();
   await expect(page.getByText("選擇付款方式")).toHaveCount(0);
   await page.locator('input[placeholder="郵遞區號"]').fill("100");
@@ -240,7 +249,7 @@ test("free-shipping zero balance confirms delivery without opening a payment flo
   await page.getByRole("button", { name: "確認配送資料" }).click();
 
   await expect(page.getByRole("heading", { name: "配送資料已確認" })).toBeVisible();
-  await expect.poll(() => getOrderDeliveryState(orderNo)).toMatchObject({
+  await expect.poll(() => getOrderDeliveryState(balance.orderNo)).toMatchObject({
     paymentStatus: "confirmed",
     orderStatus: "paid",
     shippingMethod: "home",
@@ -253,7 +262,7 @@ test("custom deposit order can receive a balance payment link and submit ATM bal
   test.setTimeout(90_000);
   const depositOrderNo = await createAtmCustomDepositOrder(page, `e2e-balance-${Date.now()}@example.com`);
 
-  await expect(page.getByRole("heading", { name: "接下來，告訴我們你的故事。" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "接下來，告訴我們你的故事" })).toBeVisible();
   await expect(page.locator("body")).toContainText("客製化商品");
 
   await loginAsAdminByCookie(page);
@@ -270,7 +279,7 @@ test("custom deposit order can receive a balance payment link and submit ATM bal
   await expect(page.locator("body")).toContainText("【純客製水晶飾品諮詢表單】");
 
   page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toContain("請輸入商品尾款金額");
+    expect(dialog.message()).toMatch(/客製商品尾款|商品尾款金額/);
     await dialog.accept("700");
   });
   await page.getByRole("button", { name: "產生尾款／配送連結" }).click();
@@ -322,9 +331,8 @@ test("custom deposit order can receive a balance payment link and submit ATM bal
 });
 
 test("ATM balance payment requires transfer last five digits and receipt before submission", async ({ page }) => {
-  const { balanceOrderNo } = await createDirectBalancePayment();
-
-  await page.goto(`/balance/${balanceOrderNo}`);
+  const balance = await createDirectBalancePayment();
+  await openGuestBalance(page, balance);
   await expect(page.getByRole("heading", { name: "請完成客製化尾款" })).toBeVisible();
 
   await page.locator('input[placeholder="郵遞區號"]').fill("100");
@@ -349,16 +357,17 @@ test("ATM balance payment requires transfer last five digits and receipt before 
   await expect(page.locator("body")).toContainText("67890");
 });
 
-test("clear quartz balance add-on stock is deducted only after ATM receipt submission", async ({ page }, testInfo) => {
+test("an ATM balance with a sold-out deposit item deducts only the new add-on on confirmation", async ({ page }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "Balance payment database assertions only need one browser project.",
   );
 
-  const { orderNo, balanceOrderNo } = await createDirectBalancePayment();
+  const balance = await createDirectBalancePayment({ withPaidLimitedItem: true });
+  const { orderNo, balanceOrderNo } = balance;
   await setClearQuartzChipsStock(5);
 
-  await page.goto(`/balance/${balanceOrderNo}`);
+  await openGuestBalance(page, balance);
   await expect(page.getByRole("heading", { name: "請完成客製化尾款" })).toBeVisible();
   await page.getByLabel(/加購白水晶碎石/).check();
   await expect(page.locator("body")).toContainText("加購白水晶碎石");
@@ -372,13 +381,21 @@ test("clear quartz balance add-on stock is deducted only after ATM receipt submi
   await expect(page.locator("body")).toContainText("轉帳資訊");
 
   await expect.poll(getClearQuartzChipsStock).toBe(5);
-  await expect.poll(() => getOrderInventoryDeducted(orderNo)).toBe(false);
+  await expect.poll(() => getOrderInventoryDeducted(orderNo)).toBe(true);
 
   await page.locator('input[placeholder="12345"]').fill("67890");
   await uploadTransferReceipt(page);
   await page.getByRole("button", { name: "確認送出" }).click();
 
   await expect(page.locator("body")).toContainText("已收到您的匯款末五碼");
+  await expect.poll(getClearQuartzChipsStock).toBe(5);
+  await expect.poll(() => getOrderInventoryDeducted(orderNo)).toBe(true);
+
+  await loginAsAdminByCookie(page);
+  const response = await page.request.post("/api/trpc/order.confirmBalanceTransfer", {
+    data: { json: { merchantTradeNo: balanceOrderNo } },
+  });
+  expect(response.ok()).toBe(true);
   await expect.poll(getClearQuartzChipsStock).toBe(4);
   await expect.poll(() => getOrderInventoryDeducted(orderNo)).toBe(true);
 });

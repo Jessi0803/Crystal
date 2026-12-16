@@ -1,4 +1,5 @@
 import { SITE_ORIGIN } from "@shared/journal";
+import { BRAND_NAME, SITE_NAME } from "@shared/branding";
 import { isSafeImageSrc, richTextToPlainText } from "@shared/richText";
 import type { Product } from "./data";
 import { normalizeImageUrl } from "./purchaseOptions";
@@ -28,7 +29,7 @@ type SeoProduct = Pick<
   wristSizeMax?: number;
 };
 
-type Availability = { available: boolean; isPreorder: boolean };
+type Availability = { available: boolean; isPreorder: boolean; heldOptionQuantities?: Record<string, number> };
 type ProductSeo = {
   title: string;
   description: string;
@@ -63,7 +64,7 @@ export function productSeo(
   const noindex = product.category === "test";
   if (noindex || product.category === "custom") {
     return {
-      title: `${name}｜椛 LAFLEUR`,
+      title: `${name}｜${SITE_NAME}`,
       description,
       path,
       image,
@@ -79,21 +80,16 @@ export function productSeo(
     sizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : sizes[0]
   );
   const groupSizes = (option?.wristSizeGroups ?? []).map(() => size);
-  const { basePrice } = getProductDetailPricing(
-    { ...product, howToUse: product.howToUse ?? undefined },
-    option,
-    size,
-    groupSizes
-  );
+  const { basePrice } = getProductDetailPricing(product, option, size, groupSizes);
   const clasps = product.claspOptions ?? DEFAULT_CLASP_OPTIONS;
   const paidClasp =
     !clasps.includes("elastic") &&
     (clasps.includes("lobster") || clasps.includes("magnetic"));
   const price = basePrice + (paidClasp ? PAID_CLASP_SURCHARGE : 0);
-  const optionSoldOut =
-    option?.stock != null && option.stock !== -1 && option.stock <= 0;
+  const held = option ? new Map(Object.entries(availability?.heldOptionQuantities ?? {})).get(option.id) ?? 0 : 0;
+  const soldOut = option?.stock != null ? option.stock !== -1 && option.stock <= held : availability?.available === false;
   const stock =
-    optionSoldOut || availability?.available === false
+    soldOut
       ? "OutOfStock"
       : availability?.isPreorder
         ? "PreOrder"
@@ -107,7 +103,7 @@ export function productSeo(
       description,
       url,
       sku: product.id,
-      brand: { "@type": "Brand", name: "椛 LAFLEUR" },
+      brand: { "@type": "Brand", name: BRAND_NAME },
       ...(images.length ? { image: images } : {}),
       ...(availability && price > 0
         ? {
@@ -124,7 +120,7 @@ export function productSeo(
   ];
 
   return {
-    title: `${name}｜椛 LAFLEUR`,
+    title: `${name}｜${SITE_NAME}`,
     description,
     path,
     image,

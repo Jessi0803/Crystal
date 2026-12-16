@@ -53,7 +53,7 @@ function orderFor(number: string, spec = "bracelet") {
         : state === "paid"
           ? "paid"
           : "pending_payment",
-    paymentMethod: state === "atm" ? "atm" : "credit",
+    paymentMethod: ["atm", "bank"].includes(state) ? "atm" : "credit",
     deliveryRegion: "domestic",
     shippingMethod: "home",
     totalAmount: deposit ? 2000 : 1680,
@@ -94,12 +94,11 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
       name: "林小姐",
       email: "preview@example.com",
       role: "user",
-      loginMethod: "email",
       emailVerified: true,
-      openId: "preview-member",
-      birthdayYear: null,
-      birthdayMonth: null,
-      birthdayDay: null,
+      lineConnected: false,
+      birthYear: null,
+      birthMonth: null,
+      birthDay: null,
     };
   if (name === "member.myOrders")
     return ["deposit", "shipped", "pending", "paid"].map((state, index) => ({
@@ -143,7 +142,7 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
       totalAmount: 1310,
       paymentMethod: ["atm", "transfer"].includes(state) ? "atm" : "credit",
       paymentStatus:
-        ["atm", "transfer"].includes(state) ? "transfer_pending" : state,
+        state === "atm" ? "transfer_pending" : state === "transfer" ? "pending" : state,
       transferLastFive: state === "atm" ? "12345" : null,
       bankInfo,
       originalDomesticFreeShipping: false,
@@ -157,6 +156,10 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
     };
   }
 
+  if (name === "coupons.adminActiveTemplates") return [];
+  if (name === "coupons.adminLineRewardSettings") return { enabled: false, templateId: null };
+  if (name === "siteSettings.admin") return { announcementText: "示範公告", announcementEnabled: true };
+  if (name === "siteSettings.bankAccount") return { bankName: "示範銀行（000）", accountName: "僅供預覽", accountNumber: "000000000000" };
   if (name === "siteSettings.public")
     return { announcementText: "", announcementEnabled: false };
   if (name === "product.list")
@@ -185,7 +188,7 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
       stock: 20,
       availableQty: 20,
     }));
-  if (name === "order.getProductSalesTotals") return [];
+  if (name === "product.salesRanking") return [];
   if (name === "promotions.active") return null;
   return null;
 }

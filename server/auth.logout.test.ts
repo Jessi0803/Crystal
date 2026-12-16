@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { appRouter } from "./appRouter";
 import { COOKIE_NAME } from "../shared/const";
 import type { TrpcContext } from "./_core/context";
@@ -17,6 +17,10 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
     id: 1,
     openId: "sample-user",
     email: "sample@example.com",
+    passwordHash: "fake-password-hash",
+    resetToken: "fake-password-reset",
+    verifyToken: "fake-email-verification",
+    sessionVersion: 1,
     name: "Sample User",
     loginMethod: "manus",
     role: "user",
@@ -58,5 +62,19 @@ describe("auth.logout", () => {
       httpOnly: true,
       path: "/",
     });
+  });
+});
+
+describe("auth.me", () => {
+  it("only includes fields used by the storefront and the admin layout", async () => {
+    const { ctx } = createAuthContext();
+    ctx.res.setHeader = vi.fn();
+    const caller = appRouter.createCaller(ctx);
+
+    expect(Object.keys((await caller.auth.me()) ?? {}).sort()).toEqual([
+      "birthDay", "birthMonth", "birthYear", "email", "emailVerified", "id", "lineConnected", "name", "role",
+    ]);
+    expect(ctx.res.setHeader).toHaveBeenCalledWith("Cache-Control", "private, no-store");
+    expect(await appRouter.createCaller({ ...ctx, user: null }).auth.me()).toBeNull();
   });
 });

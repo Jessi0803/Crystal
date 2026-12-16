@@ -3,58 +3,58 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { Redirect, Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { CartProvider } from "./contexts/CartContext";
 import Home from "./pages/Home";
-import Journal from "./pages/Journal";
-import JournalArticle from "./pages/JournalArticle";
 import RouteMetadata from "./components/RouteMetadata";
 import StorefrontAnalytics from "./components/StorefrontAnalytics";
-import Products from "./pages/Products";
-import ProductDetail from "./pages/ProductDetail";
-import Quiz from "./pages/Quiz";
-import Custom from "./pages/Custom";
-import CustomForm from "./pages/CustomForm"
-import CustomFormB from "./pages/CustomFormB"
-import CustomFormC from "./pages/CustomFormC"
-import CustomFormD from "./pages/CustomFormD";
-import Knowledge from "./pages/Knowledge";
-import ShoppingGuide from "./pages/ShoppingGuide";
-import Contact from "./pages/Contact";
-import About from "./pages/About";
-import CrystalWorkshop from "./pages/CrystalWorkshop";
-import Checkout from "./pages/Checkout";
-import CheckoutStart from "./pages/CheckoutStart";
-import OrderResult from "./pages/OrderResult";
-import BalancePayment from "./pages/BalancePayment";
-import AdminOrders from "./pages/AdminOrders";
-import AdminRevenue from "./pages/AdminRevenue";
-import AdminChatbot from "./pages/AdminChatbot";
-import AdminInventory from "./pages/AdminInventory";
-import AdminProducts from "./pages/AdminProducts";
-import AdminMembers from "./pages/AdminMembers";
-import AdminSettings from "./pages/AdminSettings";
-import AdminCoupons from "./pages/AdminCoupons";
-import AdminPromotions from "./pages/AdminPromotions";
-import AdminReviews from "./pages/AdminReviews";
-import AdminMonitoring from "./pages/AdminMonitoring";
-import AdminLayout from "./components/AdminLayout";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import ForgotPassword from "./pages/ForgotPassword";
-import MemberCenter from "./pages/MemberCenter";
-import ResetPassword from "./pages/ResetPassword";
-import VerifyEmail from "./pages/VerifyEmail";
-import TermsOfService from "./pages/TermsOfService";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import CartDrawer from "./components/CartDrawer";
-import ChatBot from "./components/ChatBot";
 import { useLocation, useSearch } from "wouter";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+
+const Journal = lazy(() => import("./pages/Journal"));
+const JournalArticle = lazy(() => import("./pages/JournalArticle"));
+const Products = lazy(() => import("./pages/Products"));
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const Quiz = lazy(() => import("./pages/Quiz"));
+const Custom = lazy(() => import("./pages/Custom"));
+const CustomForm = lazy(() => import("./pages/CustomForm"));
+const CustomFormB = lazy(() => import("./pages/CustomFormB"));
+const CustomFormC = lazy(() => import("./pages/CustomFormC"));
+const CustomFormD = lazy(() => import("./pages/CustomFormD"));
+const ShoppingGuide = lazy(() => import("./pages/ShoppingGuide"));
+const Contact = lazy(() => import("./pages/Contact"));
+const About = lazy(() => import("./pages/About"));
+const CrystalWorkshop = lazy(() => import("./pages/CrystalWorkshop"));
+const Checkout = lazy(() => import("./pages/Checkout"));
+const CheckoutStart = lazy(() => import("./pages/CheckoutStart"));
+const OrderResult = lazy(() => import("./pages/OrderResult"));
+const BalancePayment = lazy(() => import("./pages/BalancePayment"));
+const AdminOrders = lazy(() => import("./pages/AdminOrders"));
+const AdminRevenue = lazy(() => import("./pages/AdminRevenue"));
+const AdminChatbot = lazy(() => import("./pages/AdminChatbot"));
+const AdminInventory = lazy(() => import("./pages/AdminInventory"));
+const AdminProducts = lazy(() => import("./pages/AdminProducts"));
+const AdminMembers = lazy(() => import("./pages/AdminMembers"));
+const AdminSettings = lazy(() => import("./pages/AdminSettings"));
+const AdminCoupons = lazy(() => import("./pages/AdminCoupons"));
+const AdminPromotions = lazy(() => import("./pages/AdminPromotions"));
+const AdminReviews = lazy(() => import("./pages/AdminReviews"));
+const AdminMonitoring = lazy(() => import("./pages/AdminMonitoring"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const MemberCenter = lazy(() => import("./pages/MemberCenter"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
+const TermsOfService = lazy(() => import("./pages/TermsOfService"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const AdminLayout = lazy(() => import("./components/AdminLayout"));
+const ChatBot = lazy(() => import("./components/ChatBot"));
 
 const LINE_OFFICIAL_URL = "https://line.me/R/ti/p/@011tymeh";
 
@@ -138,6 +138,11 @@ function LineWelcomeModal() {
     </div>
   );
 }
+function KnowledgeRedirect() {
+  const search = useSearch();
+  return <Redirect to={`/journal${search ? `?${search}` : ""}#journal-notes`} replace />;
+}
+
 function Router() {
   // make sure to consider if you need authentication for certain routes
   return (
@@ -151,7 +156,7 @@ function Router() {
       <Route path="/custom/form-b" component={CustomFormB} />
       <Route path="/custom/form-c" component={CustomFormC} />
       <Route path="/custom/form-d" component={CustomFormD} />
-      <Route path="/knowledge" component={Knowledge} />
+      <Route path="/knowledge" component={KnowledgeRedirect} />
       <Route path="/journal" component={Journal} />
       <Route path="/journal/:slug" component={JournalArticle} />
       <Route path="/shopping-guide" component={ShoppingGuide} />
@@ -187,9 +192,13 @@ function Router() {
   );
 }
 
+function RouteLoading() {
+  return <div role="status" className="px-6 py-16 text-center text-sm">頁面載入中…</div>;
+}
+
 function App() {
   const [location] = useLocation();
-  const isAdminPage = location.startsWith("/admin");
+  const isAdminPage = location.startsWith("/admin/");
   const isUtilityPage = [
     "/login", "/register", "/forgot-password", "/reset-password", "/verify-email",
     "/member", "/checkout", "/quiz", "/knowledge", "/contact", "/shopping-guide",
@@ -206,23 +215,27 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <CartProvider>
           <TooltipProvider>
-            <RouteScrollManager />
             <RouteMetadata />
             <StorefrontAnalytics />
             <Toaster position="top-right" />
             {isAdminPage ? (
-              <AdminLayout><Router /></AdminLayout>
+              <Suspense fallback={<RouteLoading />}>
+                <AdminLayout><RouteScrollManager /><Router /></AdminLayout>
+              </Suspense>
             ) : (
               <div className="flex flex-col min-h-screen">
                 <Navbar />
                 <main className={`flex-1${isUtilityPage ? " storefront-utility" : ""}`}>
-                  <Router />
+                  <Suspense fallback={<RouteLoading />}>
+                    <RouteScrollManager />
+                    <Router />
+                  </Suspense>
                 </main>
                 <Footer />
               </div>
             )}
             {!isAdminPage && <CartDrawer />}
-            {!isAdminPage && <ChatBot />}
+            {!isAdminPage && <Suspense fallback={null}><ChatBot /></Suspense>}
             <LineWelcomeModal />
           </TooltipProvider>
         </CartProvider>

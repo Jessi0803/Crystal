@@ -31,7 +31,7 @@ describe("sitemap", () => {
     const xml = res.send.mock.calls[0][0];
     expect(res.type).toHaveBeenCalledWith("application/xml");
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
-    expect(xml).toContain("<loc>https://goodaytarot.com/knowledge</loc>");
+    expect(xml).not.toContain("<loc>https://goodaytarot.com/knowledge</loc>");
     expect(xml).toContain("<loc>https://goodaytarot.com/custom</loc>");
     expect(xml).not.toMatch(/\.com\/custom\/form(?:-[bcd])?<\/loc>/);
     expect(xml).toContain("<loc>https://goodaytarot.com/journal</loc>");

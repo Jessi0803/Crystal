@@ -34,6 +34,20 @@ beforeEach(() => {
 });
 
 describe("searchKnowledge", () => {
+  it("keeps a named product in the top ten even when prior recommendations all score higher", async () => {
+    fakeDb([
+      ...Array.from({ length: 12 }, (_, i) => row({ id: `product-other-${i}`, question: `其他款${i}適合什麼需求？`, relatedProductIds: [`other-${i}`], category: "商品推薦", keywords: ["魅力", "自信", "人緣", "招財"] })),
+      row({ id: "product-winter", question: "冬暮花語手鍊適合什麼需求？", category: "商品推薦", relatedProductIds: ["winter"], keywords: ["冬暮花語手鍊"] }),
+    ]);
+    const results = await searchKnowledge("魅力 自信 人緣 招財 冬暮花語手鍊 金屬材質", [], 10, .45, { message: "冬暮花語手鍊 金屬材質" });
+    expect(results).toHaveLength(10);
+    expect(results[0].id).toBe("product-winter");
+  });
+  it("includes the current product page even when a short material question has no keyword hit", async () => {
+    fakeDb([row({ id: "product-winter", question: "冬暮花語手鍊適合什麼需求？", category: "商品推薦", relatedProductIds: ["winter"] })]);
+    const results = await searchKnowledge("這款金屬是什麼材質？", [], 10, .45, { message: "這款金屬是什麼材質？", pagePath: "/products/winter" });
+    expect(results.map(x => x.id)).toEqual(["product-winter"]);
+  });
   it("matches database FAQ by keywords", async () => {
     fakeDb([
       row({ id: "faq-pre-shipping-cleanse", question: "商品或水晶出貨前會消磁嗎？", keywords: ["消磁", "出貨"] }),

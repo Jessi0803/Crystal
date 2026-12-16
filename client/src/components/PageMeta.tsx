@@ -1,6 +1,7 @@
 import { isReviewDemo } from "@/review/config";
 import { useEffect } from "react";
 import { SITE_ORIGIN } from "@shared/journal";
+import { SITE_NAME } from "@shared/branding";
 
 type Props = {
   title: string;
@@ -72,9 +73,9 @@ export default function PageMeta({
       description,
       url,
       image: img,
-      "image:alt": image === "/og-lafleur-brand.jpg" ? "LaFleur CRYSTAL 品牌形象" : title,
+      "image:alt": image === "/og-lafleur-brand.jpg" ? "LaFleur Crystal 品牌形象" : title,
       type: article ? "article" : "website",
-      site_name: "椛 LaFleur 能量水晶",
+      site_name: SITE_NAME,
     }).forEach(([key, value]) =>
       set(`meta[property="og:${key}"]`, "meta", {
         property: `og:${key}`,
@@ -100,8 +101,7 @@ export default function PageMeta({
       "\\u003c"
     );
     // 建置時產生的 JSON-LD 由此元件接手，避免同時存在兩份。
-    const prerendered = document.head.querySelector("script[data-journal-seo]");
-    prerendered?.remove();
+    document.head.querySelectorAll("script[data-journal-seo], script[data-home-seo]").forEach(node => node.remove());
     document.head.append(structured);
     return () => {
       document.title = originalTitle;

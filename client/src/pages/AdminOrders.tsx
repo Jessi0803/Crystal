@@ -1036,7 +1036,7 @@ export default function AdminOrders() {
       await utils.order.getOrderDetail.invalidate();
       refetchListAndStats();
     },
-    onError: () => toast.error("操作失敗，請重試"),
+    onError: error => toast.error(error.message || "操作失敗，請重試"),
   });
 
   const createLogistics = trpc.order.createLogistics.useMutation({

@@ -17,7 +17,22 @@ import { couponRouter } from "./routers/coupons";
 export const appRouter = router({
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query(({ ctx }) => {
+      ctx.res.setHeader?.("Cache-Control", "private, no-store");
+      const user = ctx.user;
+      if (!user) return null;
+      return {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        emailVerified: user.emailVerified,
+        role: user.role,
+        lineConnected: user.openId.startsWith("line:"),
+        birthYear: user.birthYear,
+        birthMonth: user.birthMonth,
+        birthDay: user.birthDay,
+      };
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });

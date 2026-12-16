@@ -8,21 +8,9 @@ import { birthdaySchema } from "./member";
 
 const VIP_TIERS = ["none", "vip", "vvip"] as const;
 
-async function ensureMemberVipColumns() {
+async function requireMemberDb() {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
-
-  try {
-    await db.execute(sql`ALTER TABLE \`users\` ADD COLUMN \`vipTier\` varchar(32) NOT NULL DEFAULT 'none'`);
-  } catch (error) {
-    if (!String(error).includes("Duplicate column")) console.warn("[adminMembers] ensure vipTier column:", error);
-  }
-
-  try {
-    await db.execute(sql`ALTER TABLE \`users\` ADD COLUMN \`vipNote\` text NULL`);
-  } catch (error) {
-    if (!String(error).includes("Duplicate column")) console.warn("[adminMembers] ensure vipNote column:", error);
-  }
 
   return db;
 }
@@ -90,7 +78,7 @@ export const adminMembersRouter = router({
         .default({ limit: 50, offset: 0 })
     )
     .query(async ({ input }) => {
-      const db = await ensureMemberVipColumns();
+      const db = await requireMemberDb();
       const where = buildMemberSearchWhere(input.search);
 
       const [totalRow] = where
@@ -173,7 +161,7 @@ export const adminMembersRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const db = await ensureMemberVipColumns();
+      const db = await requireMemberDb();
       const searchWhere = buildMemberSearchWhere(input.search);
       const where = and(eq(users.birthMonth, input.month), sql`${users.birthDay} IS NOT NULL`, searchWhere);
       const campaignKey = `birthday:${input.year}`;
@@ -229,7 +217,7 @@ export const adminMembersRouter = router({
   detail: adminProcedure
     .input(z.object({ userId: z.number().int().positive() }))
     .query(async ({ input }) => {
-      const db = await ensureMemberVipColumns();
+      const db = await requireMemberDb();
       const [member] = await db
         .select({
           id: users.id,
@@ -337,7 +325,7 @@ export const adminMembersRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const db = await ensureMemberVipColumns();
+      const db = await requireMemberDb();
       await db.execute(sql`
         UPDATE \`users\`
         SET \`vipTier\` = ${input.vipTier},
@@ -356,7 +344,7 @@ export const adminMembersRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "不能刪除目前登入的管理員帳號" });
       }
 
-      const db = await ensureMemberVipColumns();
+      const db = await requireMemberDb();
       const [member] = await db
         .select({
           id: users.id,

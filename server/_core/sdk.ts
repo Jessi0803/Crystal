@@ -1,4 +1,4 @@
-import { AXIOS_TIMEOUT_MS, COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
+import { AXIOS_TIMEOUT_MS, COOKIE_NAME } from "@shared/const";
 import { ForbiddenError } from "@shared/_core/errors";
 import axios, { type AxiosInstance } from "axios";
 import { parse as parseCookieHeader } from "cookie";
@@ -7,6 +7,7 @@ import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
+import { sessionLifetime } from "./cookies";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -20,8 +21,8 @@ const isNonEmptyString = (value: unknown): value is string =>
 
 export type SessionPayload = {
   openId: string;
-  appId: string;
-  name: string;
+  sessionVersion: number;
+  admin: boolean;
 };
 
 const EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
@@ -159,38 +160,16 @@ class SDKServer {
     return new TextEncoder().encode(secret);
   }
 
-  /**
-   * Create a session token for a Manus user openId
-   * @example
-   * const sessionToken = await sdk.createSessionToken(userInfo.openId);
-   */
   async createSessionToken(
-    openId: string,
-    options: { expiresInMs?: number; name?: string } = {}
+    user: Pick<User, "openId" | "sessionVersion" | "role">
   ): Promise<string> {
-    return this.signSession(
-      {
-        openId,
-        appId: ENV.appId,
-        name: options.name || "",
-      },
-      options
-    );
-  }
-
-  async signSession(
-    payload: SessionPayload,
-    options: { expiresInMs?: number } = {}
-  ): Promise<string> {
-    const issuedAt = Date.now();
-    const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
-    const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1000);
+    const expirationSeconds = Math.floor((Date.now() + sessionLifetime(user)) / 1000);
     const secretKey = this.getSessionSecret();
 
     return new SignJWT({
-      openId: payload.openId,
-      appId: payload.appId,
-      name: payload.name,
+      openId: user.openId,
+      sessionVersion: user.sessionVersion,
+      admin: user.role === "admin",
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
       .setExpirationTime(expirationSeconds)
@@ -199,7 +178,7 @@ class SDKServer {
 
   async verifySession(
     cookieValue: string | undefined | null
-  ): Promise<{ openId: string; appId: string; name: string } | null> {
+  ): Promise<SessionPayload | null> {
     if (!cookieValue) {
       console.warn("[Auth] Missing session cookie");
       return null;
@@ -210,23 +189,14 @@ class SDKServer {
       const { payload } = await jwtVerify(cookieValue, secretKey, {
         algorithms: ["HS256"],
       });
-      const { openId, appId, name } = payload as Record<string, unknown>;
-
-      // Only openId is truly required. appId was a Manus multi-tenant concept
-      // and may be an empty string on self-hosted deployments. name can also
-      // be empty for users who never set one. Rejecting on empty appId/name
-      // made our own freshly-signed tokens fail verification → endless login
-      // loop on admin pages.
+      const { openId, sessionVersion = 0, admin } = payload;
       if (!isNonEmptyString(openId)) {
         console.warn("[Auth] Session payload missing openId");
         return null;
       }
 
-      return {
-        openId,
-        appId: typeof appId === "string" ? appId : "",
-        name: typeof name === "string" ? name : "",
-      };
+      if (typeof sessionVersion !== "number" || !Number.isSafeInteger(sessionVersion) || sessionVersion < 0) return null;
+      return { openId, sessionVersion, admin: admin === true };
     } catch (error) {
       console.warn("[Auth] Session verification failed", String(error));
       return null;
@@ -291,6 +261,10 @@ class SDKServer {
 
     if (!user) {
       throw ForbiddenError("User not found");
+    }
+
+    if (session.sessionVersion !== user.sessionVersion || (user.role === "admin" && !session.admin)) {
+      throw ForbiddenError("Session expired");
     }
 
     await db.upsertUser({

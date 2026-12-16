@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import dotenv from "dotenv";
 import { readFileSync } from "node:fs";
 import mysql, { type RowDataPacket } from "mysql2/promise";
-import { fillDomesticHomeCheckout, fillTransferCheckoutFields, loginAsAdminByCookie } from "./helpers";
+import { fillDomesticHomeCheckout, loginAsAdminByCookie, proceedThroughCheckoutGate } from "./helpers";
 
 // 手機版有固定購買列（StickyBuyBar），頁面上會有兩顆「加入購物袋」，
 // 所以一律從商品選項區 #product-options 內點。
@@ -44,7 +44,8 @@ async function createUniqueStockProduct(page: Page, productName: string, stock: 
   await page.getByRole("button", { name: "新增商品" }).click();
   await page.locator('input[placeholder="或貼上圖片網址"]').fill("/images/d-design/d001.jpg");
   await page.getByRole("button", { name: "加入" }).click();
-  await expect(page.locator('img[src="/images/d-design/d001.jpg"]')).toBeVisible();
+  const newProductForm = page.getByRole("heading", { name: "新增商品" }).locator("../..");
+  await expect(newProductForm.locator('img[src="/images/d-design/d001.jpg"]')).toBeVisible();
   await page.locator('input[placeholder="例：紫水晶手鍊"]').fill(productName);
   await page.locator('input[placeholder="1200"]').fill("777");
   await page.locator('input[placeholder="紫水晶, 愛情"]').fill("E2E, 庫存");
@@ -62,16 +63,38 @@ async function addProductAndCreateAtmOrder(page: Page, productName: string, emai
   await expect(page.getByRole("heading", { name: productName })).toBeVisible();
   await page.locator("#product-options").getByRole("button", { name: /加入購物袋/ }).click();
   await page.getByRole("button", { name: "前往結帳" }).click();
+  await proceedThroughCheckoutGate(page);
   await fillDomesticHomeCheckout(page, email);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
-  await page.getByRole("button", { name: "確認下單" }).click();
-  await expect(page).toHaveURL(/\/order\//);
+  await placeAtmOrder(page);
+  await submitTransferProof(page);
 
   return page.url().split("/order/")[1]?.split("?")[0] ?? "";
 }
 
-test("ATM order deducts test stock and admin cancellation restores it", async ({ page }) => {
+async function placeAtmOrder(page: Page) {
+  const responsePromise = page.waitForResponse(response => response.url().includes("/api/trpc/order.createAndPay"));
+  await page.getByRole("button", { name: "確認下單" }).click();
+  const response = await responsePromise;
+  if (!response.ok()) {
+    const entries = await response.json();
+    throw new Error(entries[0]?.error?.json?.message ?? `Checkout returned ${response.status()}`);
+  }
+  await expect(page).toHaveURL(/\/order\//);
+}
+
+async function submitTransferProof(page: Page) {
+  await page.getByRole("textbox", { name: "轉出帳號末五碼" }).fill("54321");
+  await page.getByLabel(/轉帳成功截圖/).setInputFiles({
+    name: "receipt.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lZn+7QAAAABJRU5ErkJggg==", "base64"),
+  });
+  await page.getByRole("button", { name: "送出轉帳資料" }).click();
+  await expect(page.getByText("轉帳資料已送出，待核對收款")).toBeVisible();
+}
+
+test("ATM proof preserves physical stock until confirmation and cancellation restores it", async ({ page }) => {
   test.setTimeout(60_000);
   const productName = `E2E 庫存恢復手鍊 ${Date.now()}`;
   await createUniqueStockProduct(page, productName, 3);
@@ -82,6 +105,16 @@ test("ATM order deducts test stock and admin cancellation restores it", async ({
     `e2e-stock-${Date.now()}@example.com`,
   );
   expect(orderNo).not.toBe("");
+
+  await page.goto("/admin/products");
+  await page.locator('input[placeholder="搜尋商品名稱或分類"]').fill(productName);
+  await expect(page.getByRole("button", { name: `編輯 ${productName} 庫存` })).toHaveText("3");
+  await expect.poll(() => getInventoryDeducted(orderNo)).toBe(false);
+
+  await page.goto("/admin/orders");
+  await page.getByText(orderNo).click();
+  await page.getByRole("button", { name: "確認收款", exact: true }).click();
+  await expect(page.getByText("已確認收款，訂單更新為已付款")).toBeVisible();
 
   await page.goto("/admin/products");
   await page.locator('input[placeholder="搜尋商品名稱或分類"]').fill(productName);
@@ -114,13 +147,12 @@ test("ATM preorder order is displayed as preorder after it is stored", async ({ 
   const drawer = page.locator("div.fixed").filter({ hasText: "SHOPPING BAG" });
   await expect(drawer).toContainText("E2E 預購手鍊（預購）");
   await page.getByRole("button", { name: "前往結帳" }).click();
+  await proceedThroughCheckoutGate(page);
   await expect(page.locator("body")).toContainText("E2E 預購手鍊（預購）");
   await fillDomesticHomeCheckout(page, `e2e-preorder-${Date.now()}@example.com`);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
-  await page.getByRole("button", { name: "確認下單" }).click();
-
-  await expect(page).toHaveURL(/\/order\//);
+  await placeAtmOrder(page);
+  await submitTransferProof(page);
   const orderNo = page.url().split("/order/")[1]?.split("?")[0] ?? "";
   expect(orderNo).not.toBe("");
   await expect(page.locator("body")).toContainText("預購商品");

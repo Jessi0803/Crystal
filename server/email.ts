@@ -8,7 +8,7 @@ import { ENV } from "./_core/env";
 import { formatCustomConsultationNoteForDisplay } from "../shared/customConsultationNote";
 
 const FROM_ADDRESS = "service@goodaytarot.com";
-const BRAND_NAME = "椛 · LaFleur";
+const BRAND_NAME = "LaFleur";
 const ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
 /**
  * 維運類告警（例如網域憑證快到期）的收件人。
@@ -28,7 +28,7 @@ function getSiteUrl() {
 /** 郵件以完整網址載入品牌圖，不依賴網站 CSS 或裁切。 */
 function renderCustomerEmailBrand() {
   const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
-  return `<img src="${src}" alt="椛 LaFleur 能量水晶" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+  return `<img src="${src}" alt="LaFleur" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 
 function getResend() {

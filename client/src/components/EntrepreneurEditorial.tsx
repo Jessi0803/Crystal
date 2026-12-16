@@ -77,7 +77,7 @@ export default function EntrepreneurEditorial() {
         <header className="course-heading">
           <div>
             <p className="editorial-kicker">04 / ENTREPRENEUR COURSE</p>
-            <h2 id="entrepreneur-heading">水晶創業全能班</h2>
+            <h2 id="entrepreneur-heading">水晶創業全科班</h2>
           </div>
           <p className="course-scroll-hint">
             四個章節，認識課程

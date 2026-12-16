@@ -72,7 +72,6 @@ const vite = await createViteServer({
   plugins: [{
     name: "preview-only-bank-details", enforce: "pre",
     transform(_code, id) {
-      if (id.split("?")[0].endsWith("/shared/bankAccount.ts")) return `export const STORE_BANK_INFO = ${JSON.stringify(bankInfo)};`;
     },
   }],
 });

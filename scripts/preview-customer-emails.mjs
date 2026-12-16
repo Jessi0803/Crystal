@@ -53,7 +53,7 @@ await copyFile(path.join("client/public", logoPath.slice(1)), path.join(out, "br
 await writeFile(path.join("client/src/review", "brandLogo.ts"),
   `// 由 scripts/preview-customer-emails.mjs 依目前品牌 LOGO 產生；只供 review 預覽內嵌。\nexport { default } from ${JSON.stringify(`../../public${logoPath}?inline`)};\n`);
 for (const [index, message] of messages.entries()) {
-  if ((message.html.match(/alt="椛 LaFleur 能量水晶"/g) ?? []).length !== 1) {
+  if ((message.html.match(/alt="LaFleur"/g) ?? []).length !== 1) {
     throw new Error(`${names[index]} 的品牌標頭數量不正確`);
   }
   const html = message.html.replace(`https://example.test${logoPath}`, "./brand-logo.png");

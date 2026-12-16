@@ -57,6 +57,8 @@ describe("product page HTML", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getProductAvailability).mockResolvedValue({
+      productId: product.id,
+      heldOptionQuantities: {},
       available: true,
       stock: 10,
       isPreorder: false,
@@ -114,8 +116,28 @@ describe("product page HTML", () => {
     mockDb([]);
     const { res, html } = await requestProduct("d001-moon-secret");
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(html).toContain("月下密語手鍊｜椛 LAFLEUR");
-    expect(html).toContain('"price":1244');
+    expect(html).toContain("月下密語手鍊｜LaFleur Crystal");
+    expect(html).toContain('"price":1480');
+  });
+
+  it("uses availability after inventory holds in the initial HTML for limited products", async () => {
+    mockDb([{
+      product: { ...product, isMonthlyLimited: true },
+      inventory: { stock: 1, preorderNote: null },
+    }]);
+    vi.mocked(getProductAvailability).mockResolvedValue({
+      productId: product.id,
+      available: false,
+      stock: 0,
+      isPreorder: false,
+      preorderNote: null,
+      isMonthlyLimited: true,
+      heldOptionQuantities: {},
+    });
+
+    const { html } = await requestProduct(product.id);
+    expect(html).toContain('https://schema.org/OutOfStock');
+    expect(getProductAvailability).toHaveBeenCalledWith(product.id);
   });
 
   it("does not publish metadata for an unpublished row over a static match", async () => {
@@ -136,7 +158,7 @@ describe("product page HTML", () => {
     mockDb([]);
     const { res, html } = await requestProduct("custom-deposit-product");
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(html).toContain("客製化商品｜椛 LAFLEUR");
+    expect(html).toContain("客製化商品｜LaFleur Crystal");
     expect(html).not.toContain('"offers"');
   });
 

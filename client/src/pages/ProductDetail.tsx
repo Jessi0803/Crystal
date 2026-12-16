@@ -6,6 +6,8 @@ import { getQueryKey } from "@trpc/react-query";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductReviews from "@/components/ProductReviews";
 import ProductCardTags from "@/components/ProductCardTags";
+import { SITE_NAME } from "@shared/branding";
+import ProductCardSeries from "@/components/ProductCardSeries";
 import PageMeta from "@/components/PageMeta";
 import { useParams, Link } from "wouter";
 import { CircleAlert, Minus, Plus, ShoppingBag } from "lucide-react";
@@ -192,8 +194,8 @@ function ProductDetailPage({ id }: { id?: string }) {
     <PageMeta {...productSeo(product, availability)} preserveProductSource />
   ) : (
     <PageMeta
-      title={isLoading || isError ? "水晶飾品｜椛 LAFLEUR" : "找不到商品｜椛 LAFLEUR"}
-      description={isLoading ? "探索椛 LAFLEUR 的水晶飾品。" : "請返回商品列表查看目前上架的水晶飾品。"}
+      title={`${isLoading || isError ? "水晶飾品" : "找不到商品"}｜${SITE_NAME}`}
+      description={isLoading ? "探索LaFleur 的水晶飾品。" : "請返回商品列表查看目前上架的水晶飾品。"}
       path={productPath(id ?? "")}
       noindex={!isLoading}
       preserveProductSource
@@ -341,14 +343,18 @@ function ProductDetailPage({ id }: { id?: string }) {
     tarotReadingCategories[0].items;
   const selectedTarotReading =
     activeTarotPriceList.find((item) => item.name === selectedTarotReadingName);
+  const heldOptionQuantities = new Map(Object.entries(availability?.heldOptionQuantities ?? {}));
+  const purchaseOptionSoldOut = (option?: { id: string; stock?: number | null }) =>
+    option?.stock != null && option.stock !== -1 && option.stock <= (heldOptionQuantities.get(option.id) ?? 0);
   const isPreorderItem =
     product.category !== "custom" &&
     availability?.available !== false &&
     (availability?.isPreorder === true || (availability?.stock ?? 1) <= 0);
   const isSoldOutItem =
     product.category !== "custom" &&
-    ((selectedPurchaseOption?.stock != null && selectedPurchaseOption.stock !== -1 && selectedPurchaseOption.stock <= 0) ||
-      (availability?.isMonthlyLimited === true && availability.available === false));
+    (selectedPurchaseOption?.stock != null
+      ? purchaseOptionSoldOut(selectedPurchaseOption)
+      : availability?.isMonthlyLimited === true && availability.available === false);
   const fulfillmentNote = isSoldOutItem
       ? "本月限量商品已售完"
       : IN_STOCK_FULFILLMENT_NOTE;
@@ -519,7 +525,7 @@ function ProductDetailPage({ id }: { id?: string }) {
             {/* Category + Tags */}
             {product.category !== "custom" && (
               <div className="mb-5">
-                <span className="eyebrow">{product.categoryLabel}</span>
+                <ProductCardSeries product={product} limit={Infinity} className="eyebrow" />
                 <ProductCardTags product={{ tags: visibleTags }} className="mt-1.5 text-[0.68rem] sm:max-w-[32rem]" />
               </div>
             )}
@@ -822,7 +828,7 @@ function ProductDetailPage({ id }: { id?: string }) {
                     <p className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text mb-2">選擇方案</p>
                     <div className={`grid gap-2 ${purchaseOptions.length === 1 ? "grid-cols-1" : purchaseOptions.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
                       {purchaseOptions.map((option) => {
-                        const optionSoldOut = option.stock != null && option.stock !== -1 && option.stock <= 0;
+                        const optionSoldOut = purchaseOptionSoldOut(option);
                         const isActive = selectedPurchaseOption?.id === option.id;
                         return (
                           <button

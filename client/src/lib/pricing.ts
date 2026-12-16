@@ -4,7 +4,6 @@ type ProductPricingFields = {
   id: string;
   price: number;
   originalPrice?: number | null;
-  howToUse?: string[];
   wristSizePriceRules?: { maxWristSize: number; price: number }[] | null;
 };
 
@@ -73,10 +72,7 @@ function formatPrice(price: number) {
 }
 
 export function usesTieredBraceletPricing(product: ProductPricingFields) {
-  return product.id !== "d003-venus" && (
-    Boolean(product.wristSizePriceRules?.length) ||
-    Boolean(product.howToUse?.some((line) => line.includes("手圍")))
-  );
+  return Boolean(product.wristSizePriceRules?.length);
 }
 
 export function getTieredBraceletPrices(productId: string) {

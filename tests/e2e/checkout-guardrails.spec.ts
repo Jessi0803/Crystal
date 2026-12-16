@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import dotenv from "dotenv";
 import { readFileSync } from "node:fs";
 import mysql, { type RowDataPacket } from "mysql2/promise";
-import { fillDomesticHomeCheckout, fillTransferCheckoutFields, goToCheckoutWithSeededBracelet } from "./helpers";
+import { fillDomesticHomeCheckout, goToCheckoutWithSeededBracelet } from "./helpers";
 
 async function connectTestDb() {
   const env = dotenv.parse(readFileSync(".env.test.local"));
@@ -70,7 +70,6 @@ async function fillCheckoutForAtm(page: Page, email: string) {
   await goToCheckoutWithSeededBracelet(page);
   await fillDomesticHomeCheckout(page, email);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
 }
 
 test("overseas checkout shows shipping fees and validates address before PayPal submission", async ({ page }) => {
@@ -103,6 +102,7 @@ test("overseas checkout shows shipping fees and validates address before PayPal 
 });
 
 test("server rejects an ATM checkout request tampered to contain a sold-out monthly product", async ({ page }) => {
+  const email = `e2e-soldout-guard-${Date.now()}@example.com`;
   let tamperedRequestSent = false;
   await page.route("**/api/trpc/order.createAndPay**", async (route) => {
     const body = route.request().postData() ?? "";
@@ -115,14 +115,14 @@ test("server rejects an ATM checkout request tampered to contain a sold-out mont
   });
 
   await goToCheckoutWithSeededBracelet(page);
-  await fillDomesticHomeCheckout(page, `e2e-soldout-guard-${Date.now()}@example.com`);
+  await fillDomesticHomeCheckout(page, email);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
   await page.getByRole("button", { name: "確認下單" }).click();
 
-  await expect(page.locator("body")).toContainText("已售完，無法預購");
+  await expect(page.getByText("活動或商品金額已更新，請重新整理結帳頁確認金額")).toBeVisible();
   await expect(page).toHaveURL(/\/checkout/);
   expect(tamperedRequestSent).toBe(true);
+  expect(await countOrdersForEmail(email)).toBe(0);
 });
 
 test("server rejects direct empty checkout API calls without creating an order", async ({ request }) => {
@@ -156,7 +156,7 @@ test("server rejects direct sold-out monthly checkout API calls without creating
   await expect.poll(() => countOrdersForEmail(email)).toBe(before);
 });
 
-test("server rejects direct ATM checkout API calls without a transfer receipt", async ({ request }) => {
+test("ATM checkout creates an unpaid order and exposes bank information only through the order access flow", async ({ request }) => {
   const email = `e2e-missing-receipt-${Date.now()}@example.com`;
   const before = await countOrdersForEmail(email);
 
@@ -169,10 +169,18 @@ test("server rejects direct ATM checkout API calls without a transfer receipt", 
     image: "/images/d-design/d001.jpg",
   }], false);
 
-  expect(response.status()).toBe(400);
-  const text = await response.text();
-  expect(text).toContain("請上傳轉帳成功截圖");
-  await expect.poll(() => countOrdersForEmail(email)).toBe(before);
+  expect(response.ok()).toBe(true);
+  const [entry] = await response.json();
+  const result = entry.result.data.json;
+  expect(result.kind).toBe("atm");
+  expect(result.bankInfo).toBeUndefined();
+  const orderResponse = await request.get("/api/trpc/order.getOrder", { params: { input: JSON.stringify({ json: { merchantTradeNo: result.merchantTradeNo, accessToken: result.orderAccessToken } }) } });
+  expect(orderResponse.ok()).toBe(true);
+  const order = (await orderResponse.json()).result.data.json;
+  expect(order.paymentStatus).toBe("pending");
+  expect(order.transferReceiptUrl).toBeNull();
+  expect(order.bankInfo.accountNumber).toBeTruthy();
+  await expect.poll(() => countOrdersForEmail(email)).toBe(before + 1);
 });
 
 test("double-clicking ATM checkout submits only one create order request", async ({ page }) => {

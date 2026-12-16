@@ -95,7 +95,7 @@ describe("adminMembers router", () => {
       orderCount: 2,
       totalSpent: 3600,
     });
-    expect(db.execute).toHaveBeenCalledTimes(2);
+    expect(db.execute).not.toHaveBeenCalled();
     expect(db.select).toHaveBeenCalledTimes(2);
   });
 
@@ -160,7 +160,7 @@ describe("adminMembers router", () => {
       totalAmount: 1680,
       itemCount: 1,
     });
-    expect(db.execute).toHaveBeenCalledTimes(2);
+    expect(db.execute).not.toHaveBeenCalled();
     expect(db.select).toHaveBeenCalledTimes(2);
   });
 
@@ -222,7 +222,7 @@ describe("adminMembers router", () => {
     });
 
     expect(result).toEqual({ success: true });
-    expect(db.execute).toHaveBeenCalledTimes(3);
+    expect(db.execute).toHaveBeenCalledTimes(1);
   });
 
   it("deletes a regular member and clears user links from related records", async () => {
@@ -241,8 +241,8 @@ describe("adminMembers router", () => {
 
     expect(result).toEqual({ success: true, deletedUserId: 7 });
     expect(db.select).toHaveBeenCalledTimes(1);
-    // 2 次 ensure VIP 欄位 + 訂單、客服紀錄、未使用優惠券、會員本身
-    expect(db.execute).toHaveBeenCalledTimes(6);
+    // 訂單、客服紀錄、未使用優惠券、會員本身
+    expect(db.execute).toHaveBeenCalledTimes(4);
     const statements = db.execute.mock.calls.map(([query]: [{ queryChunks: unknown[] }]) =>
       JSON.stringify(query.queryChunks)
     );
@@ -274,7 +274,7 @@ describe("adminMembers router", () => {
     await expect(caller.deleteMember({ userId: 2 })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
-    expect(db.execute).toHaveBeenCalledTimes(2);
+    expect(db.execute).not.toHaveBeenCalled();
   });
 });
 

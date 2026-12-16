@@ -134,12 +134,18 @@ describe.skipIf(!runIntegration)("couponDb against the test database", () => {
 
   it("enforces the per-member limit even for concurrent issuance", async () => {
     const member = await createUser("limit");
+    const otherMember = await createUser("independent-limit");
     const template = await createTemplate({ maxPerUser: 2 });
     const results = await Promise.allSettled(
       Array.from({ length: 5 }, () => couponDb.issueCoupon({ templateId: template.id, userId: member.id, source: "ADMIN_GIFT" }))
     );
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
+    expect(results.flatMap((result) => result.status === "rejected" ? [result.reason.code] : [])).toEqual([
+      "LIMIT_REACHED", "LIMIT_REACHED", "LIMIT_REACHED",
+    ]);
     expect(await couponDb.listMemberCoupons(member.id)).toHaveLength(2);
+    await expect(couponDb.issueCoupon({ templateId: template.id, userId: otherMember.id, source: "ADMIN_GIFT" }))
+      .resolves.toMatchObject({ userId: otherMember.id, couponTemplateId: template.id });
   });
 
   it("refuses to issue a disabled template", async () => {
@@ -314,6 +320,21 @@ describe.skipIf(!runIntegration)("couponDb against the test database", () => {
       const coupons = await couponDb.listMemberCoupons(member.id);
       expect(coupons).toHaveLength(1);
       expect(coupons[0]).toMatchObject({ source: "LINE_FRIEND", discountAmount: 50 });
+    });
+
+    it("shares the template limit between a concurrent admin gift and LINE reward", async () => {
+      const member = await createUser("line-admin-race");
+      const [gift, reward] = await Promise.allSettled([
+        couponDb.issueCoupon({ templateId: rewardTemplateId, userId: member.id, source: "ADMIN_GIFT" }),
+        couponDb.grantLineFriendReward({ userId: member.id, lineUserId: `Utest${runId}adminrace` }),
+      ]);
+
+      expect(reward.status).toBe("fulfilled");
+      if (gift.status === "rejected") expect(gift.reason).toMatchObject({ code: "LIMIT_REACHED" });
+      if (reward.status === "fulfilled") {
+        expect(reward.value.status).toBe(gift.status === "fulfilled" ? "already" : "granted");
+      }
+      expect(await couponDb.listMemberCoupons(member.id)).toHaveLength(1);
     });
 
     it("does not grant again after re-binding a different LINE account", async () => {

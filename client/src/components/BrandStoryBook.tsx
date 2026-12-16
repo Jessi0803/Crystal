@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { PageFlip } from "page-flip/dist/js/page-flip.module.js";
 import StoryReadingMode from "./StoryReadingMode";
+import { brandStory } from "@shared/brandStory";
+import { BrandImageMark } from "./BrandMark";
 
 const TOTAL_PAGES = 8;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -158,7 +160,7 @@ export default function BrandStoryBook() {
       <header className="story-magazine-heading">
         <StoryReadingMode magazine />
         <div><p className="editorial-kicker">LAFLEUR / VOLUME 01</p><h1>品牌故事</h1></div>
-        <p>光、材質，與日常的陪伴。</p>
+        <p>{brandStory.slogan}</p>
       </header>
       <section className={`story-book-region${ready ? " is-ready" : ""}`} aria-label="品牌故事雜誌" tabIndex={0} onKeyDown={handleKey}>
         {!ready && !failed && <p className="story-book-loading" role="status">正在展開品牌故事…</p>}
@@ -175,74 +177,69 @@ export default function BrandStoryBook() {
       </nav>}
       {/* React 持有原始內容；套件只操作複製的 DOM，避免卸載及切換尺寸時互相干擾。 */}
       <div ref={templates} className={failed ? "story-book-fallback" : undefined} hidden={!failed}>
-        <Sheet index={0} kind="cover" title="光與日常">
+        <Sheet index={0} kind="cover" title="讓星星，為妳選一顆屬於妳的石頭">
           <img className="story-cover-photo" src="/images/editorial/brand-light-v1.jpg" alt="晨光穿過水晶，在石面留下柔和光影" />
-          <div className="story-cover-top">LAFLEUR<br /><span>CRYSTAL JOURNAL</span></div>
-          <div className="story-cover-title"><p>光、材質，<br />與日常的陪伴。</p><span>OUR STORY / VOL. 01</span></div>
+          <div className="story-cover-top"><BrandImageMark /><span className="story-cover-subtitle">CRYSTAL JOURNAL</span></div>
+          <div className="story-cover-title"><p>讓星星，為妳選一顆<br />屬於妳的石頭</p><span>{brandStory.slogan}</span></div>
         </Sheet>
-        <Sheet index={1} kind="opening" title="從材質開始">
+        <Sheet index={1} kind="opening" title="挑選手鍊的心意">
           <img className="story-opening-photo" src="/images/editorial/course-knowledge-v1.jpg" alt="自然光下，白水晶與月光石的光澤細節" />
           <div className="story-opening-copy">
-            <p className="story-eyebrow">01 / LIGHT & MATERIAL</p>
-            <h2>從材質開始，<br />回到配戴本身。</h2>
-            <p>我們在意光穿過水晶的樣子，<br />也在意它戴在手上的感受。</p>
-            <p>從晶體、色澤到金屬配件，慢慢調整比例與搭配，留下日常配戴的餘裕。</p>
+            <p className="story-eyebrow">01 / A LITTLE WISH</p>
+            <p>{brandStory.opening}</p>
           </div>
         </Sheet>
-        <Sheet index={2} kind="work" title="作品與配戴">
-          <p className="story-eyebrow">02 / A PERSONAL DETAIL</p>
-          <img src="/hero-cover.jpg" alt="Lafleur 白水晶與銀色配件手鍊作品實拍" />
-          <span className="story-work-note" aria-hidden="true">COLOUR · TEXTURE · YOU</span>
-          <div className="story-work-copy">
-            <h2>從你的喜歡，<br />找到配戴的樣子。</h2>
-            <p>偏愛的色彩、常穿的衣服，<br />都是一件飾品的起點。</p>
-            <p>讓晶石的光澤與銀飾的細節，<br />自然融進你的日常。</p>
+        <Sheet index={2} kind="name" title="LaFleur 與花期">
+          <img className="story-name-photo" src="/images/editorial/course-flowers-9566058.jpg" alt="窗邊柔光下的陶瓶與乾燥花" />
+          <div className="story-name-copy">
+            <p className="story-eyebrow">02 / LAFLEUR</p>
+            <h2 className="story-name-logo"><BrandImageMark /></h2>
+            <p>{brandStory.introduction}</p>
+            <p>{brandStory.name}</p>
           </div>
         </Sheet>
-        <Sheet index={3} kind="design" title="你的設計">
-          <p className="story-eyebrow">THE WAY WE DESIGN</p>
+        <Sheet index={3} kind="design" title="怎麼為妳挑選">
+          <p className="story-eyebrow">03 / LET THE STARS CHOOSE YOUR STONE</p>
           <span className="story-margin-note">MADE FOR YOU</span>
-          <h2>一件飾品，<br />一點自己的樣子。</h2>
-          <p>有時是一種喜歡的顏色，有時是一段想留下的心意。我們從這些小事出發，將你的偏好整理成能夠配戴的設計。</p>
-          <p>一條手鍊可以很輕，卻在熟悉的日常裡，成為讓你安心的一個細節。</p>
+          <h2>{brandStory.designHeading}</h2>
+          <p>{brandStory.design}</p>
           <div className="story-design-swatch"><span /><span /><span /><span /></div>
           <a href="/custom">認識客製化方案 <span aria-hidden="true">↗</span></a>
         </Sheet>
-        <Sheet index={4} kind="name" title="名字，椛">
-          <img className="story-name-photo" src="/images/editorial/course-flowers-9566058.jpg" alt="窗邊柔光下的陶瓶與乾燥花" />
-          <div className="story-name-copy">
-            <span className="story-name-watermark" aria-hidden="true">椛</span>
-            <p className="story-eyebrow">03 / THE NAME</p>
-            <h2>把自然的變化，<br />留在細節裡。</h2>
-            <p>「椛」是我們的名字，<br />也是設計的起點。</p>
-            <p>從植物的色彩、季節的光線，<br />到礦石各自不同的紋理，<br />我們喜歡那些安靜、細微，<br />值得多看一眼的事物。</p>
+        <Sheet index={4} kind="work" title="專屬的晶石寓意">
+          <p className="story-eyebrow">A STONE OF YOUR OWN</p>
+          <img src="/hero-cover.jpg" alt="LaFleur 白水晶與銀色配件手鍊作品實拍" />
+          <span className="story-work-note" aria-hidden="true">COLOUR · TEXTURE · YOU</span>
+          <div className="story-work-copy">
+            <p className="story-personal-lead">{brandStory.personal}</p>
+            <p>{brandStory.meaning}</p>
           </div>
         </Sheet>
-        <Sheet index={5} kind="companion" title="日常陪伴">
-          <img src="/images/editorial/brand-companionship-v1.jpg" alt="窗邊自然光下，雙手輕放於衣袖的日常情境" />
-          <div><p className="story-eyebrow">A LITTLE LIGHT, EVERY DAY</p><h2>陪伴，藏在平常的時刻。</h2><p>出門前戴上手鍊，忙碌時看見手腕上的光。那些不需要特別安排的片刻，也可以留一點注意力給自己。</p></div>
-        </Sheet>
-        <Sheet index={6} kind="materials" title="晶石的質感">
+        <Sheet index={5} kind="materials" title="為什麼堅持高品水晶">
           <div className="story-material-heading">
             <p className="story-eyebrow">04 / OUR MATERIALS</p>
-            <h2>晶石的質感，<br />值得細看。</h2>
-            <div className="story-material-grade"><span>7A–9A</span><small>選品方向</small></div>
+            <h2>為什麼堅持<br />高品水晶</h2>
+            <div className="story-material-grade"><span>7A–9A</span><small>選品標準</small></div>
           </div>
           <figure className="story-material-image">
             <img src="/images/about-crystal.jpg" alt="晶珠的天然內含物、紋理與切磨細節實拍" />
           </figure>
           <div className="story-material-copy">
-            <p className="story-material-caption">晶體 · 色澤 · 天然紋理</p>
-            <p>從完整度到切磨質感，<br />逐一挑選適合的材料。</p>
-            <p>保留天然的差異，<br />也留意整體搭配的協調。</p>
+            <p>{brandStory.quality}</p>
+            <p>{brandStory.selection}</p>
+            <p>{brandStory.standard}</p>
           </div>
         </Sheet>
-        <Sheet index={7} kind="closing" title="戴進日常">
-          <p className="story-eyebrow">LAFLEUR CRYSTAL</p>
-          <h2>選一件，<br />想經常戴著的飾品。</h2>
-          <p>你喜歡它的樣子，<br />也喜歡戴著它生活的感覺。</p>
+        <Sheet index={6} kind="companion" title="天天戴得出去的日常飾品">
+          <img src="/images/editorial/brand-companionship-v1.jpg" alt="窗邊自然光下，雙手輕放於衣袖的日常情境" />
+          <div><p className="story-eyebrow">05 / EVERYDAY COMPANION</p><h2>{brandStory.everydayHeading}</h2><p>{brandStory.everyday}</p></div>
+        </Sheet>
+        <Sheet index={7} kind="closing" title="讓每一天，都成為好日子">
+          <p className="story-eyebrow">LaFleur</p>
+          <h2>讓每一天，<br />都成為好日子。</h2>
+          <p>{brandStory.slogan}</p>
           <a href="/products">探索水晶飾品 <span aria-hidden="true">↗</span></a>
-          <span className="story-signature">Lafleur</span>
+          <span className="story-signature"><BrandImageMark variant="light" /></span>
         </Sheet>
       </div>
     </div>

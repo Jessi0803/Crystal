@@ -7,6 +7,7 @@ import { Link, useLocation } from "wouter";
 import { ArrowRight, Check, RotateCcw, ShoppingBag } from "lucide-react";
 import { quizQuestions } from "@/lib/data";
 import { trpc } from "@/lib/trpc";
+import { useBatchAvailability } from "@/hooks/useBatchAvailability";
 import { isQuizBracelet, quizMatchExplanation, rankQuizRecommendations } from "@shared/quizRecommendations";
 import { useCart } from "@/contexts/CartContext";
 import { getQuickCartActionLabel, requiresCustomFormBeforeCart, requiresDetailSelectionBeforeCart } from "@/lib/productOptions";
@@ -30,13 +31,11 @@ export default function Quiz() {
   const atResult = currentStep === totalSteps + 1;
   const catalogQuery = trpc.product.list.useQuery(undefined, { enabled: currentStep > 0 });
   const bracelets = useMemo(() => (catalogQuery.data ?? []).filter(isQuizBracelet), [catalogQuery.data]);
-  const availabilityQuery = trpc.inventory.getBatchAvailability.useQuery(
-    { productIds: bracelets.map(product => product.id) },
-    { enabled: atResult && catalogQuery.isSuccess && bracelets.length > 0 }
+  const availabilityQuery = useBatchAvailability(
+    bracelets.map(product => product.id),
+    atResult && catalogQuery.isSuccess
   );
-  const availability = useMemo(() => new Map(
-    (availabilityQuery.data ?? []).map(item => [item.productId, item])
-  ), [availabilityQuery.data]);
+  const availability = new Map(availabilityQuery.data.map(item => [item.productId, item]));
   const matches = useMemo(() => rankQuizRecommendations(bracelets, answers, availability), [bracelets, answers, availability]);
   const resultMatch = matches[0];
   const resultProduct = resultMatch?.product;

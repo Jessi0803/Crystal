@@ -1,4 +1,9 @@
 import type { CookieOptions, Request } from "express";
+import { ONE_YEAR_MS } from "@shared/const";
+
+export function sessionLifetime(user: { role: "user" | "admin" }) {
+  return user.role === "admin" ? 8 * 60 * 60 * 1000 : ONE_YEAR_MS;
+}
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 

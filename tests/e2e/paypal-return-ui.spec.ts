@@ -48,7 +48,7 @@ test("PayPal return page captures a sandbox-style callback and shows paid status
 
   await expect.poll(() => captured).toBe(true);
   await expect(page).toHaveURL(new RegExp(`/order/${merchantTradeNo}$`));
-  await expect(page.getByRole("heading", { name: "付款成功！" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "付款完成", exact: true })).toBeVisible();
   await expect(page.locator("body")).toContainText("PayPal");
-  await expect(page.locator("body")).toContainText("✅ 已付款");
+  await expect(page.getByText("已付款", { exact: true })).toBeVisible();
 });

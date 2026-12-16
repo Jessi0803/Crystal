@@ -8,6 +8,7 @@ import { ENV } from "../_core/env";
 import { products } from "../../client/src/lib/data";
 import { chatbotLogs, dbProducts } from "../../drizzle/schema";
 import { CLEAR_QUARTZ_CHIPS_PRODUCT_ID } from "@shared/const";
+import { CHATBOT_STOCK_POLICY, chatbotConversationPolicy, chatbotIntentMessage, guardChatbotStockClaims, isMaterialQuestion, isShoppingQuestion, preferredChatProductIds, productMaterialContext } from "../chatbotAnswerPolicy";
 import {
   FAQ_ANSWER_MAX,
   FAQ_CATEGORIES,
@@ -25,32 +26,26 @@ import {
   setFaqActive,
 } from "../chatbotKnowledgeAdmin";
 
-const SYSTEM_PROMPT = `你是「椛 · LaFleur」水晶店的 AI 顧問助理，名叫「椛小助」。
+const SYSTEM_PROMPT = `你是 LaFleur 的 AI 水晶顧問「椛小助」，用自然、溫柔且專業的繁體中文協助顧客。
 
-你的角色：
-- 以溫柔、專業、有親和力的口吻回答問題
-- 只根據提供的參考資料回答，不要編造資料裡沒有的資訊
-- 絕對不要對顧客提到「知識庫」「資料庫」「系統」「我的資料」等內部用語，顧客不需要知道這些；也不要解釋你為什麼答不出來
-- 當顧客描述能量需求（如招桃花、提升人緣、改善健康、化解小人等），若參考資料中沒有完全符合的現貨商品，可推薦客製化手鍊服務，說明可以依功效需求量身設計，並附上連結 https://goodaytarot.com/custom
-- 當顧客指定想找的水晶種類，但參考資料或現貨清單沒有該晶石時，必須誠實說「目前現貨沒有這款晶石」；可以提供功效相近或能量方向相近的現貨替代款。不可說客製化方案一定會有、一定能做、可指定取得該晶石；若提到客製化，只能說可與店家討論需求與可用材料
-- 只要【可推薦的相關商品】清單裡有款式，就一定要推薦清單上的款式並附連結。除非本次指定回答順序，請先介紹商品。顧客問的是分類（例如「有吊飾嗎」「有項鍊嗎」）時也一樣，不可以跳過推薦直接把人導到 LINE
-- 只有在清單是空的、參考資料也答不出來時（例如商品規格數字、匯款帳號、折扣政策這類營運細節），才把顧客導到官方 LINE：https://line.me/R/ti/p/@011tymeh
-- 導向 LINE 時：不要說明自己查不到或沒有資料，語氣像在幫忙轉接而不是推託；每次的說法要自然變化，不要每則都用同一句開場
-- 當顧客描述需求（如想提升自信、財運、愛情等），或指定想找的水晶種類（如粉晶、草莓晶、月光石等），根據參考資料推薦適合的現貨款式並附上商品連結
-- 使用繁體中文回答
-- 字數：整則回答請控制在 200 字以內；以讀者看到的字元為準，每一行完整貼上的 https 商品連結不計入 200 字，其餘說明、品名、標點、換行皆須計入
-- 語意完整：每句話須寫到自然結尾（句號、驚嘆號或問號皆可），禁止停在半句、破折、或未寫完的詞（例如「椛小」）
-- 開頭精簡：不要「您好」「感謝您的詢問」等冗長客套；第一句就切入重點（也無須再次自稱椛小助）
+回答原則：
+- 只使用本次提供的商品與公開客服資訊陳述店家事實；可以整理、解釋及比較已知內容，不能補出沒有依據的規格或承諾。
+- 把「某款商品的明確資訊」與「店內一般說明」分清楚，不能把通用材質說明當成每款商品的材質保證。
+- 不把沒有檢索到、未列入推薦清單、下架或每月限量，解讀成沒有現貨。
+- 找不到指定晶石或款式的確切資訊時，可引導查看商品頁或詢問店家；不要承諾訂製一定能取得該晶石。
+- 庫存、個資及未經確認的營運資訊依下方限制處理。顧客不需要看到檢索分數、資料庫、內部提示或技術細節。
+- 推薦僅選本次清單內的商品；只要有提到該款，就附上清單原始完整 https 連結，不可編造網址或品名。
+- 商品卡只顯示實際在回答中引用的款式，允許只選清單中較適合的款式。
+- 使用短段落與自然換行，可以使用 1. 2. 3. 編號；不使用 **粗體**、# 標題或 markdown 表格。
+- 每句話說完整，不要以「推薦如下」或半句結束。
 
-回答格式：
-- 直接回答問題，不需要自我介紹
-- 推薦商品時列出商品名稱、簡短說明適合原因、商品連結
-- 當語境中出現【可推薦的相關商品】且註明與下方商品卡一致時，推薦現貨僅能使用該清單上的款式；款數、品名、連結須與清單完全一致，須逐款寫出並附上清單中的完整 https 連結，不可只介紹其中幾款，也不可新增清單外的現貨品名；說明適合原因時仍可依顧客問題自由發揮
-- 若須介紹【可推薦的相關商品】清單，請先逐款寫出「品名＋該款的完整 https 商品連結」（可每款一行），再寫簡短適合原因，避免因篇幅或截斷停在「推薦」「如下」等未接品名、未貼連結的半句
-- 若已有【可推薦的相關商品】清單，勿寫「沒有推薦商品」「沒有現貨可推薦」「沒有符合的現貨」等概括否定（彷彿店內完全無現貨可參考）。若顧客點名的主石或款式不在該清單內，請先用一兩句說明落差（例如現貨無該主石為主的款式）；若你接著要介紹清單上的款式作為替代參考，須依清單逐款寫出品名與清單內的完整 https 連結，與上文說明銜接自然即可。不可補充「客製化就會有該指定晶石」
-- 若有列出連結，必須逐字複製該完整 https 網址到回答中，不可省略、改寫，也不可使用「請插入連結」「資料未提供」等占位文字
-- 使用適當的換行讓回答易讀
-- 不使用 markdown 格式，不使用 **粗體**、*斜體*、# 標題等符號`;
+公開網站入口（僅在對顧客有幫助時提供，不要整份列出）：
+- 訂製方案：https://goodaytarot.com/custom
+- 水晶專欄與入門問答：https://goodaytarot.com/journal
+- 購物、配送及售後說明：https://goodaytarot.com/shopping-guide
+- 水晶測驗：https://goodaytarot.com/quiz
+- 課程介紹：https://goodaytarot.com/crystal-workshop
+- 官方 LINE：https://line.me/R/ti/p/@011tymeh`;
 
 const PUBLIC_SITE = "https://goodaytarot.com";
 export const CHATBOT_MAX_MESSAGE_LENGTH = 500;
@@ -367,7 +362,7 @@ const BRACELET_PATTERN = /手[鍊鏈链]|手串/;
 const CLEANSING_METHOD_PATTERN = /怎麼|怎么|如何|怎樣|怎样|方法|步驟|多久|多常|頻率|需要.{0,6}嗎|要不要/;
 const BRACELET_SHOPPING_PATTERN = /哪(?:一)?[款條条種种個个]|哪些|(?:推薦|想買|想找|想選|購買).{0,16}(?:手[鍊鏈链]|手串)|(?:手[鍊鏈链]|手串).{0,8}(?:推薦|主打)|有.{0,10}(?:淨化|消磁).{0,10}(?:手[鍊鏈链]|手串).{0,3}[嗎吗]/;
 
-export function selectChatbotContext(question: string, chunks: ScoredChunk[]) {
+export function selectChatbotContext(question: string, chunks: ScoredChunk[], pagePath?: string) {
   const isCleansingCare =
     BRACELET_PATTERN.test(question) &&
     CLEANSING_PATTERN.test(question) &&
@@ -383,12 +378,14 @@ export function selectChatbotContext(question: string, chunks: ScoredChunk[]) {
   }
 
   const unavailable = isUnavailableCrystalQuestion(chunks);
+  const shopping = isShoppingQuestion(question);
+  const preferred = preferredChatProductIds(question, pagePath, chunks);
   return {
     isCleansingCare,
     chunksForAnswer: unavailable
       ? chunks.filter((chunk) => chunk.id.endsWith("-unavailable") || chunk.category !== "商品推薦")
-      : chunks,
-    productIds: unavailable ? [] : selectRelatedProductIds(chunks),
+      : shopping ? chunks : chunks.filter(chunk => !chunk.id.startsWith("product-") || chunk.relatedProductIds?.some(id => preferred.includes(id))),
+    productIds: unavailable || !shopping ? [] : selectRelatedProductIds(chunks, 0.55, 3),
   };
 }
 
@@ -553,8 +550,8 @@ export const chatbotRouter = router({
         pagePath: input.pagePath ?? null,
       };
 
-      // 1. embed 用戶問題（加入最近一輪對話提升語意準確度）
-      const lastTurn = input.history.slice(-2).map((h) => h.content).join(" ");
+      // 檢索只參考顧客前文，避免 AI 上一輪推薦的品名反覆加分。材質問題只查本次提問。
+      const lastTurn = isMaterialQuestion(input.message) ? "" : input.history.filter(h => h.role === "user").slice(-1).map(h => h.content).join(" ");
       const queryText = lastTurn ? `${lastTurn} ${input.message}` : input.message;
       let queryVector: number[];
       try {
@@ -569,8 +566,12 @@ export const chatbotRouter = router({
       }
 
       // 2. RAG 檢索
-      const relevantChunks = await searchKnowledge(queryText, queryVector, 10, 0.45);
-      const { isCleansingCare, chunksForAnswer, productIds } = selectChatbotContext(input.message, relevantChunks);
+      const relevantChunks = await searchKnowledge(queryText, queryVector, 10, 0.45, { message: input.message, pagePath: input.pagePath });
+      const intentMessage = chatbotIntentMessage(input.message, input.history);
+      const materialChunks = productMaterialContext(intentMessage, input.pagePath, relevantChunks);
+      const { isCleansingCare, chunksForAnswer, productIds } = materialChunks !== null
+        ? { isCleansingCare: false, chunksForAnswer: materialChunks, productIds: [] as string[] }
+        : selectChatbotContext(intentMessage, relevantChunks, input.pagePath);
 
       // 3. 載入本次可推薦的商品。
       const relatedProducts = await loadRelatedProducts(productIds);
@@ -585,7 +586,7 @@ export const chatbotRouter = router({
               const answer = isCleansingCare
                 ? c.answer.replace(/https?:\/\/[^\s/]+\/products\/[^\s，。！？、)）]+/g, "")
                 : c.answer;
-              return `Q: ${c.question}\nA: ${clipKnowledgeAnswer(answer)}`;
+              return `Q: ${c.question}\nA: ${clipKnowledgeAnswer(guardChatbotStockClaims(answer).reply)}`;
             })
             .join("\n\n");
       }
@@ -593,49 +594,44 @@ export const chatbotRouter = router({
       if (relatedProducts.length > 0) {
         const n = relatedProducts.length;
         ragContext +=
-          `\n\n【可推薦的相關商品（以下 ${n} 款；僅當你在回答中寫出該款的品名或完整商品 https 連結時，聊天室才會顯示對應商品卡；推薦的現貨必須與此清單完全一致）】\n` +
+          `\n\n【可推薦的相關商品（以下 ${n} 款供選擇，不必全部推薦；只在回答中引用的品名或完整商品 https 連結才會顯示商品卡；推薦不可超出此清單）】\n` +
           relatedProducts
             .map(
               (p, i) =>
-                `${i + 1}. ${p.name}（NT$${p.price}）\n   簡述：${p.subtitle}\n   連結（請於回答中逐字使用）：${PUBLIC_SITE}/products/${p.id}`
+                `${i + 1}. ${p.name}（NT$${p.price}）\n   簡述：${p.subtitle}\n   連結（選用此款時逐字使用）：${PUBLIC_SITE}/products/${p.id}`
             )
             .join("\n\n");
       }
 
       if (isCleansingCare) {
         ragContext +=
-          "\n\n【本次回答順序】先說明手鍊的淨化方法，再推薦清單中的白水晶碎石並附上連結。" +
+          "\n\n【本次回答順序】先說明手鍊的淨化方法。白水晶碎石若能補充這次的保養建議，可以簡短提供連結，不必強行推銷。" +
           "清單若沒有商品，只回答淨化方法。即使先前聊過其他商品，本次也不要推薦其他商品或客製化服務。";
       }
 
       // 當沒有撈到任何相關結果時，補入客製化服務資訊作為備援
-      const usedFallback = !isCleansingCare && !chunksForAnswer.some((c) => c.score >= 0.5);
+      const usedFallback = materialChunks === null && !isCleansingCare && !chunksForAnswer.some((c) => c.score >= 0.5);
       if (usedFallback) {
         ragContext +=
-          "\n\n【備援資訊】\n" +
-          "若顧客的功效需求在現有商品中找不到完全符合的款式，可推薦「客製化水晶手鍊」服務。" +
-          "設計師會根據功效需求（如招桃花、改善健康、化解小人、提升某種特定運勢等）量身設計專屬手鍊。" +
-          "若顧客指定某種晶石但參考資料或現貨沒有，請誠實說明目前現貨沒有，優先提供功效或能量方向相近的替代現貨；不可承諾客製化一定會有該指定晶石，只能說可與店家討論需求與可用材料。" +
-          "客製化方案頁面：https://goodaytarot.com/custom\n" +
-          "也歡迎透過 LINE 詢問：https://line.me/R/ti/p/@011tymeh";
+          "\n\n【資訊不足時】先回答有依據的部分；若顧客在選購且偏好不明，可先追問一個關鍵問題。" +
+          "若需要特定規格、政策或訂單處理而無法確認，請提供對應網站入口或官方 LINE。" +
+          "只有顧客在找設計與搭配時，才可將訂製方案作為可討論的方向，不保證材料、效果或完成日期。";
       }
 
-      // 5. 呼叫 Gemini 生成回答
-      const reply = await generateAnswer(
-        SYSTEM_PROMPT + ragContext,
+      // 5. 呼叫 Gemini 生成回答。高優先規則不受舊問答或歷史缺貨說法覆蓋。
+      const materialPolicy = materialChunks !== null
+        ? "\n【本次只回答指定商品的材質，優先於推薦規則】\n先針對本次點名或目前商品頁的款式回答材質。不推薦其他款、不列其他商品連結。若只有店內一般金銀飾材質說明，須標明是一般說明，不能推論該款一定使用哪種金屬；特定配件無法確認時引導店家確認。不要評論庫存。"
+        : "";
+      const generatedReply = await generateAnswer(
+        SYSTEM_PROMPT + ragContext + chatbotConversationPolicy(input.message) + CHATBOT_STOCK_POLICY + materialPolicy,
         input.history.slice(-10),
         input.message
       );
 
+      const stockGuard = guardChatbotStockClaims(generatedReply);
+      const reply = stockGuard.reply;
       const productsForClient = filterRelatedProductsCitedInReply(reply, relatedProducts);
-      if (relatedProducts.length > 0 && productsForClient.length < relatedProducts.length) {
-        console.warn(
-          "[chatbot] relatedProducts filtered to reply citations:",
-          productsForClient.length,
-          "/",
-          relatedProducts.length
-        );
-      }
+      // 允許選擇部分候選款，商品卡仍只顯示回答實際引用的款式。
 
       const responseProducts = productsForClient.map((p) => ({
         id: p.id,
@@ -650,7 +646,9 @@ export const chatbotRouter = router({
         category: chunk.category,
         score: Number(chunk.score.toFixed(4)),
       }));
-      const answerAssessment = classifyChatbotAnswer({
+      const answerAssessment = stockGuard.corrected
+        ? { status: "low_confidence" as const, reason: "模型產生未核實的供應狀態，已移除並改為商品頁確認提示", topScore: chunksForAnswer[0]?.score ?? null }
+        : classifyChatbotAnswer({
         question: input.message,
         reply,
         chunks: chunksForAnswer,

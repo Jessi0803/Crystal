@@ -1,8 +1,9 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { chatbotKnowledge, dbProducts } from "../drizzle/schema";
 import { getDb } from "./db";
 import { ENV } from "./_core/env";
 import { richTextToPlainText } from "@shared/richText";
+import { preferredChatProductIds } from "./chatbotAnswerPolicy";
 
 export interface KnowledgeChunk {
   id: string;
@@ -37,7 +38,6 @@ type ProductKnowledgeSource = {
 };
 
 const PUBLIC_SITE = "https://goodaytarot.com";
-let chatbotKnowledgeTableEnsured = false;
 
 function asStringArray(value: string[] | null | undefined): string[] {
   return Array.isArray(value) ? value.filter((item) => item.trim().length > 0) : [];
@@ -119,37 +119,6 @@ export function buildProductKnowledgeChunk(product: ProductKnowledgeSource): Kno
   };
 }
 
-export async function ensureChatbotKnowledgeTable() {
-  if (chatbotKnowledgeTableEnsured) return;
-  const db = await getDb();
-  if (!db) return;
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS \`chatbotKnowledge\` (
-      \`id\` varchar(128) NOT NULL,
-      \`sourceType\` varchar(32) NOT NULL,
-      \`sourceId\` varchar(64) NOT NULL,
-      \`question\` text NOT NULL,
-      \`answer\` text NOT NULL,
-      \`embedText\` text NOT NULL,
-      \`keywords\` json,
-      \`category\` varchar(64) NOT NULL,
-      \`relatedProductIds\` json,
-      \`vector\` json,
-      \`active\` boolean NOT NULL DEFAULT true,
-      \`createdAt\` timestamp NOT NULL DEFAULT (now()),
-      \`updatedAt\` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
-      PRIMARY KEY (\`id\`)
-    )
-  `);
-  try {
-    await db.execute(sql`CREATE INDEX \`chatbot_knowledge_source_idx\` ON \`chatbotKnowledge\` (\`sourceType\`, \`sourceId\`)`);
-  } catch { /* index already exists */ }
-  try {
-    await db.execute(sql`CREATE INDEX \`chatbot_knowledge_active_idx\` ON \`chatbotKnowledge\` (\`active\`)`);
-  } catch { /* index already exists */ }
-  chatbotKnowledgeTableEnsured = true;
-}
-
 export async function embedKnowledgeText(text: string): Promise<number[] | null> {
   if (!ENV.geminiApiKey) return null;
   try {
@@ -179,7 +148,6 @@ export async function embedKnowledgeText(text: string): Promise<number[] | null>
 export async function syncProductKnowledge(product: ProductKnowledgeSource) {
   const db = await getDb();
   if (!db) return;
-  await ensureChatbotKnowledgeTable();
 
   if (product.category === "test") {
     await removeProductKnowledge(product.id);
@@ -237,14 +205,12 @@ export async function syncProductKnowledgeById(productId: string) {
 export async function removeProductKnowledge(productId: string) {
   const db = await getDb();
   if (!db) return;
-  await ensureChatbotKnowledgeTable();
   await db.delete(chatbotKnowledge).where(eq(chatbotKnowledge.id, `product-${productId}`));
 }
 
 async function loadDynamicKnowledgeChunks(): Promise<DynamicKnowledgeChunk[]> {
   const db = await getDb();
   if (!db) return [];
-  await ensureChatbotKnowledgeTable();
   const rows = await db
     .select()
     .from(chatbotKnowledge)
@@ -298,10 +264,13 @@ export async function searchKnowledge(
   query: string,
   queryVector: number[],
   topK = 3,
-  threshold = 0.45
+  threshold = 0.45,
+  focus?: { message: string; pagePath?: string }
 ): Promise<ScoredChunk[]> {
   // 問答與商品知識都存在資料庫（chatbotKnowledge），由後台與商品資料維護
   const chunks = await loadDynamicKnowledgeChunks();
+  const preferredIds = focus ? preferredChatProductIds(focus.message, focus.pagePath, chunks) : [];
+  const preferred = (chunk: KnowledgeChunk) => chunk.id.startsWith("product-") && Boolean(chunk.relatedProductIds?.some(id => preferredIds.includes(id)));
 
   const scoreChunk = (chunk: DynamicKnowledgeChunk): ScoredChunk => {
     const { vector, ...rest } = chunk;
@@ -313,7 +282,7 @@ export async function searchKnowledge(
 
   return chunks
     .map(scoreChunk)
-    .filter((c) => c.score >= threshold)
-    .sort((a, b) => b.score - a.score)
+    .filter((c) => preferred(c) || c.score >= threshold)
+    .sort((a, b) => Number(preferred(b)) - Number(preferred(a)) || b.score - a.score)
     .slice(0, topK);
 }

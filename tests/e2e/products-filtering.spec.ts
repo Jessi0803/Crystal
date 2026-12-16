@@ -46,3 +46,15 @@ test("sort selector changes the visible product order", async ({ page }) => {
   expect(morningIndexDesc).toBeGreaterThanOrEqual(0);
   expect(morningIndexDesc).toBeLessThan(venusIndexDesc);
 });
+
+test("product card purchase action is visible and keyboard accessible", async ({ page }) => {
+  await page.goto("/products");
+  const card = page.locator(".product-card").filter({ hasText: "E2E 現貨手鍊" });
+  const action = card.getByRole("button", { name: "選擇規格" });
+  await expect(action).toBeVisible();
+  await expect(action).toHaveCSS("opacity", "1");
+  await action.focus();
+  await expect(action).toBeFocused();
+  await action.press("Enter");
+  await expect(page).toHaveURL(/\/products\/e2e-bracelet-in-stock$/);
+});

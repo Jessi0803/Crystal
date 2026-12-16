@@ -38,7 +38,7 @@ test("regular members cannot access protected admin workspaces", async ({ page }
 
 test("invalid reset and verification links are rejected without sending email", async ({ page }) => {
   await page.goto("/reset-password");
-  await expect(page.locator("body")).toContainText("無效的重設連結");
+  await expect(page.getByRole("heading", { name: "重設連結無效" })).toBeVisible();
 
   await page.goto("/reset-password?token=e2e-invalid-reset-token");
   await page.locator('input[placeholder="至少 8 個字元"]').fill("NewPassword123");

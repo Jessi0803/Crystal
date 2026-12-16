@@ -4,13 +4,13 @@ import {
   type BrowserContext,
   type APIRequestContext,
 } from "@playwright/test";
-import { SignJWT } from "jose";
+import bcrypt from "bcryptjs";
 import superjson from "superjson";
 import fs from "node:fs/promises";
 import { connectToTestDatabase } from "../../scripts/test-db-helpers.mjs";
 import { generateCheckMacValue } from "../../server/ecpay";
 
-const baseURL = "http://127.0.0.1:3200";
+const baseURL = `http://127.0.0.1:${process.env.E2E_PORT ?? "3200"}`;
 const run = `PA${Date.now().toString(36)}`;
 let db: any, admin: BrowserContext, member: BrowserContext;
 let userId: number,
@@ -164,29 +164,15 @@ test.beforeAll(async ({ browser }) => {
   ).toBe(0);
   async function session(role: string) {
     const openId = `${run}-${role}`;
+    const email = `${run}-${role}@example.com`;
+    const password = "PromotionAcceptanceTest123";
     const [result] = await db.execute(
-      "INSERT INTO users(openId,name,email,emailVerified,role,loginMethod) VALUES (?,?,?,true,?,'email')",
-      [openId, `活動驗收 ${role}`, `${run}-${role}@example.com`, role]
+      "INSERT INTO users(openId,name,email,emailVerified,role,loginMethod,passwordHash) VALUES (?,?,?,true,?,'email',?)",
+      [openId, `活動驗收 ${role}`, email, role, await bcrypt.hash(password, 10)]
     );
     if (role === "user") userId = Number(result.insertId);
     const context = await browser.newContext({ baseURL });
-    const value = await new SignJWT({
-      openId,
-      appId: "",
-      name: `活動驗收 ${role}`,
-    })
-      .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-      .setExpirationTime("2h")
-      .sign(new TextEncoder().encode("e2e-local-jwt-secret-min-32-chars"));
-    await context.addCookies([
-      {
-        name: "app_session_id",
-        value,
-        url: baseURL,
-        httpOnly: true,
-        sameSite: "Lax",
-      },
-    ]);
+    await rpc(context.request, "member.login", { email, password });
     return context;
   }
   admin = await session("admin");
@@ -554,6 +540,7 @@ test("優惠超過商品尾款可折運費到零，不建立金流交易", async
 });
 
 test("同單客製與一般手鍊：門檻含首單商品，尾款不重收已付款項", async () => {
+  await activity(true, 111);
   const created = await rpc(member.request, "order.createAndPay", {
     buyerName: "混合訂單驗收",
     buyerEmail: `${run}@example.com`,

@@ -1,5 +1,5 @@
 import CustomFormHeader from "@/components/CustomFormHeader";
-// 椛 · LaFleur — 生命靈數 × 水晶飾品報名表單
+// LaFleur — 生命靈數 × 水晶飾品報名表單
 import { useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { Link } from "wouter";

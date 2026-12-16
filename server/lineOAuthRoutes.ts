@@ -15,8 +15,8 @@
 import type { Express, Request, Response } from "express";
 import * as crypto from "node:crypto";
 import { parse as parseCookieHeader } from "cookie";
-import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
+import { COOKIE_NAME } from "@shared/const";
+import { getSessionCookieOptions, sessionLifetime } from "./_core/cookies";
 import { normalizeOrderEmail } from "./_core/emailNormalize";
 import { sdk } from "./_core/sdk";
 import * as db from "./db";
@@ -257,12 +257,9 @@ export async function lineOAuthCallback(req: Request, res: Response): Promise<vo
       });
 
       // 綁定後 openId 已改變，需重新簽發 session
-      const sessionToken = await sdk.createSessionToken(openId, {
-        name: user.name ?? "",
-        expiresInMs: ONE_YEAR_MS,
-      });
+      const sessionToken = await sdk.createSessionToken(user);
       clearStateCookie();
-      const sessionCookieOpts = { ...getSessionCookieOptions(req), maxAge: ONE_YEAR_MS };
+      const sessionCookieOpts = { ...getSessionCookieOptions(req), maxAge: sessionLifetime(user) };
       res.cookie(COOKIE_NAME, sessionToken, sessionCookieOpts);
       const destination = isLinkMode
         ? returnTo ?? "/member"

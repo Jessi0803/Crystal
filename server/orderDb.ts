@@ -1,9 +1,11 @@
 import { usesPromotionFlow } from "../shared/promotions";
+import { TRPCError } from "@trpc/server";
+import { deductOrderInventory, getBalanceTransferInventoryItemId, reserveInventoryForTransfer } from "./inventoryDb";
 import { quoteCustomPromotion, PROMOTION_DISCOUNT_PRODUCT_ID, type PromotionQuote } from "../shared/promotions";
 /**
  * 訂單資料庫查詢函式
  */
-import { eq, desc, asc, and, gte, sql, inArray, SQL, or } from "drizzle-orm";
+import { eq, desc, asc, and, gte, sql, inArray, notInArray, SQL, or } from "drizzle-orm";
 import crypto from "node:crypto";
 import { normalizeOrderEmail } from "./_core/emailNormalize";
 import { memberVisibleOrdersWhere } from "./memberOrderAccess";
@@ -243,45 +245,6 @@ function hydrateBalancePayment(
     paymentFee: row.paymentFee ?? 0,
     totalAmount: row.totalAmount ?? row.amount,
   };
-}
-
-let balancePaymentColumnsEnsured = false;
-async function ensureBalancePaymentColumns(db: DbInstance) {
-  if (balancePaymentColumnsEnsured) return;
-  try {
-    await db.execute(sql`ALTER TABLE \`orderBalancePayments\` ADD COLUMN \`transferReceiptUrl\` longtext NULL`);
-  } catch {
-    /* column already exists */
-  }
-  balancePaymentColumnsEnsured = true;
-}
-
-let balancePaymentAttemptTableEnsured = false;
-async function ensureBalancePaymentAttemptTable(db: DbInstance) {
-  if (balancePaymentAttemptTableEnsured) return;
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS \`orderBalancePaymentAttempts\` (
-      \`id\` int AUTO_INCREMENT NOT NULL,
-      \`balancePaymentId\` int NOT NULL,
-      \`merchantTradeNo\` varchar(32) NOT NULL,
-      \`amount\` int NOT NULL,
-      \`shippingFee\` int NOT NULL DEFAULT 0,
-      \`paymentFee\` int NOT NULL DEFAULT 0,
-      \`totalAmount\` int NOT NULL,
-      \`paymentMethod\` enum('credit') NOT NULL DEFAULT 'credit',
-      \`paymentStatus\` enum('pending','paid','failed','superseded') NOT NULL DEFAULT 'pending',
-      \`checkoutData\` json NULL,
-      \`tradeNo\` varchar(64) NULL,
-      \`ecpayNotifyData\` json NULL,
-      \`paidAt\` timestamp NULL,
-      \`createdAt\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      \`updatedAt\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      PRIMARY KEY (\`id\`),
-      UNIQUE KEY \`orderBalancePaymentAttempts_merchantTradeNo_unique\` (\`merchantTradeNo\`),
-      KEY \`order_balance_payment_attempts_balance_id_idx\` (\`balancePaymentId\`)
-    )
-  `);
-  balancePaymentAttemptTableEnsured = true;
 }
 
 async function getMergeInfoForOrderIds(db: DbInstance, orderIds: number[]) {
@@ -552,7 +515,6 @@ export function toCustomerFacingOrder<T extends { adminNote?: unknown; customFor
 export async function getOrderWithItems(merchantTradeNo: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
 
   const [order] = await db
     .select()
@@ -672,41 +634,60 @@ export async function updateOrderPaymentStatus(
   return getAffectedRows(result) > 0;
 }
 
-export async function updateOrderTransferLastFive(
-  merchantTradeNo: string,
-  lastFive: string
-) {
+export async function submitOrderTransferReceipt(orderId: number, lastFive: string, transferReceiptUrl: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
+  return db.transaction(async tx => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1).for("update");
+    if (!order || order.paymentMethod !== "atm" || order.paymentStatus !== "pending" || order.orderStatus === "cancelled") {
+      throw new TRPCError({ code: "CONFLICT", message: "訂單狀態已更新，請重新整理" });
+    }
 
-  await db
-    .update(orders)
-    .set({
-      transferLastFive: lastFive,
-      paymentStatus: "transfer_pending",
-    })
-    .where(eq(orders.merchantTradeNo, merchantTradeNo));
+    await reserveInventoryForTransfer(tx, order);
+    await tx.update(orders)
+      .set({ transferLastFive: lastFive, transferReceiptUrl, paymentStatus: "transfer_pending" })
+      .where(eq(orders.id, orderId));
+  });
 }
 
 export async function confirmTransferPayment(merchantTradeNo: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
+  return db.transaction(async tx => {
+    const [order] = await tx.select().from(orders)
+      .where(eq(orders.merchantTradeNo, merchantTradeNo)).limit(1).for("update");
+    if (!order || order.paymentMethod !== "atm" || order.orderStatus === "cancelled") {
+      throw new TRPCError({ code: "CONFLICT", message: "此訂單目前不可確認轉帳" });
+    }
+    if (order.paymentStatus === "confirmed" || order.paymentStatus === "paid") return;
+    if (!["pending", "transfer_pending"].includes(order.paymentStatus)) {
+      throw new TRPCError({ code: "CONFLICT", message: "此訂單目前不可確認轉帳" });
+    }
 
-  const [order] = await db
-    .select({ isCustomOrder: orders.isCustomOrder })
-    .from(orders)
-    .where(eq(orders.merchantTradeNo, merchantTradeNo))
-    .limit(1);
-
-  await db
-    .update(orders)
-    .set({
+    if (!order.inventoryDeducted) await deductOrderInventory(order.id, tx, true);
+    const now = new Date();
+    await tx.update(orders).set({
       paymentStatus: "confirmed",
-      orderStatus: order?.isCustomOrder ? "deposit_paid" : "paid",
-      confirmedAt: new Date(),
-      paidAt: new Date(),
-    })
-    .where(eq(orders.merchantTradeNo, merchantTradeNo));
+      orderStatus: order.isCustomOrder ? "deposit_paid" : "paid",
+      confirmedAt: now,
+      paidAt: now,
+    }).where(eq(orders.id, order.id));
+  });
+}
+
+export async function markOrderPaidManually(orderId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db.transaction(async tx => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).limit(1).for("update");
+    if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "找不到訂單" });
+    if (!order.inventoryDeducted) await deductOrderInventory(order.id, tx, order.paymentMethod === "atm");
+    await tx.update(orders).set({
+      paymentStatus: order.paymentStatus === "confirmed" ? "confirmed" : "paid",
+      orderStatus: "paid",
+      paidAt: order.paidAt ?? new Date(),
+    }).where(eq(orders.id, order.id));
+  });
 }
 
 export async function updateOrderStatus(
@@ -939,8 +920,6 @@ export async function getAdminOrderSummaries(
 export async function getAdminOrderDetail(orderId: number): Promise<AdminOrderWithItemsAndLogistics | null> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
-  await ensureBalancePaymentAttemptTable(db);
 
   const [order] = await db
     .select()
@@ -1116,44 +1095,21 @@ export async function getProductSalesTotals() {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
-  // 取得所有已付款訂單的商品明細
-  const paidOrders = await db
-    .select({ id: orders.id })
-    .from(orders)
-    .where(
-      sql`${orders.orderStatus} IN ('paid', 'processing', 'shipped', 'arrived', 'picked_up', 'completed')`
-    );
-
-  if (paidOrders.length === 0) return [];
-
-  const orderIds = paidOrders.map((o) => o.id);
-
-  const allItems = await db
-    .select()
+  const totalQty = sql<number>`SUM(${orderItems.quantity})`.mapWith(Number);
+  return db.select({
+    productId: orderItems.productId,
+    productName: sql<string>`MAX(${orderItems.productName})`,
+    totalQty,
+    totalRevenue: sql<number>`SUM(${orderItems.subtotal})`.mapWith(Number),
+  })
     .from(orderItems)
-    .where(sql`${orderItems.orderId} IN (${sql.join(orderIds.map((id) => sql`${id}`), sql`, `)})`);
-
-  // 統計各商品銷售量
-  const productMap = new Map<string, { productId: string; productName: string; totalQty: number; totalRevenue: number }>();
-
-  for (const item of allItems) {
-    if (NON_PRODUCT_ORDER_ITEM_IDS.includes(item.productId)) continue;
-    const existing = productMap.get(item.productId);
-    if (existing) {
-      existing.totalQty += item.quantity;
-      existing.totalRevenue += item.subtotal;
-    } else {
-      productMap.set(item.productId, {
-        productId: item.productId,
-        productName: item.productName,
-        totalQty: item.quantity,
-        totalRevenue: item.subtotal,
-      });
-    }
-  }
-
-  return Array.from(productMap.values())
-    .sort((a, b) => b.totalQty - a.totalQty);
+    .innerJoin(orders, eq(orderItems.orderId, orders.id))
+    .where(and(
+      inArray(orders.orderStatus, ["paid", "processing", "shipped", "arrived", "picked_up", "completed"]),
+      notInArray(orderItems.productId, NON_PRODUCT_ORDER_ITEM_IDS),
+    ))
+    .groupBy(orderItems.productId)
+    .orderBy(desc(totalQty), asc(orderItems.productId));
 }
 
 // ─── 物流訂單 ─────────────────────────────────────────────────────────────────
@@ -1523,7 +1479,6 @@ async function legacyCreateOrReplaceBalancePayment(opts: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
 
   const [order] = await db
     .select()
@@ -1620,8 +1575,6 @@ export async function createOrReplaceBalancePayment(opts: {
       amount: opts.amount,
     });
   }
-  await ensureBalancePaymentColumns(db);
-  await ensureBalancePaymentAttemptTable(db);
   return db.transaction(async tx => {
     await tx.execute(
       sql`SELECT \`id\` FROM \`orders\` WHERE \`id\` = ${opts.orderId} FOR UPDATE`
@@ -1737,7 +1690,6 @@ export async function createOrReplaceBalancePayment(opts: {
 export async function getBalancePaymentByMerchantTradeNo(merchantTradeNo: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
 
   const [row] = await db
     .select(balancePaymentLegacySelect)
@@ -1758,7 +1710,6 @@ export async function createBalancePaymentAttempt(opts: {
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentAttemptTable(db);
 
   return db.transaction(async tx => {
     await tx.execute(
@@ -1862,7 +1813,6 @@ export async function createBalancePaymentAttempt(opts: {
 export async function getBalancePaymentAttemptByMerchantTradeNo(merchantTradeNo: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentAttemptTable(db);
 
   const [attempt] = await db
     .select()
@@ -1888,7 +1838,6 @@ export async function updateBalancePaymentAttemptStatus(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentAttemptTable(db);
 
   return db.transaction(async tx => {
     const [attempt] = await tx
@@ -2081,8 +2030,6 @@ export async function updateBalancePaymentAttemptStatus(
 export async function getBalancePaymentDetail(merchantTradeNo: string) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
-  await ensureBalancePaymentAttemptTable(db);
 
   const [row] = await db
     .select(balancePaymentLegacySelect)
@@ -2101,12 +2048,14 @@ export async function getBalancePaymentDetail(merchantTradeNo: string) {
   const orderMergeInfo = await getMergeDetailForOrder(db, order.id);
   if (usesPromotionFlow(order) && orderMergeInfo?.role === "member") return null;
 
+  const balanceInventoryItemId = getBalanceTransferInventoryItemId(row.ecpayNotifyData);
   const [clearQuartzChipsItem] = await db
     .select()
     .from(orderItems)
     .where(and(
       eq(orderItems.orderId, row.orderId),
       eq(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID),
+      balanceInventoryItemId ? eq(orderItems.id, balanceInventoryItemId) : undefined,
     ))
     .limit(1);
 
@@ -2143,7 +2092,6 @@ export async function updateBalancePaymentStatus(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
 
   return db.transaction(async (tx) => {
     const [balance] = await tx
@@ -2192,66 +2140,29 @@ export async function updateBalancePaymentTransferCode(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
+  const [reference] = await db.select({ id: orderBalancePayments.id, orderId: orderBalancePayments.orderId })
+    .from(orderBalancePayments).where(eq(orderBalancePayments.merchantTradeNo, merchantTradeNo)).limit(1);
+  if (!reference) throw new TRPCError({ code: "NOT_FOUND", message: "找不到尾款資料" });
 
-  const [balance] = await db
-    .select({ orderId: orderBalancePayments.orderId })
-    .from(orderBalancePayments)
-    .where(eq(orderBalancePayments.merchantTradeNo, merchantTradeNo))
-    .limit(1);
+  return db.transaction(async tx => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, reference.orderId)).limit(1).for("update");
+    const [balance] = await tx.select().from(orderBalancePayments)
+      .where(and(eq(orderBalancePayments.id, reference.id), eq(orderBalancePayments.merchantTradeNo, merchantTradeNo)))
+      .limit(1).for("update");
+    if (!order || order.orderStatus === "cancelled" || !balance || balance.paymentMethod !== "atm" || balance.paymentStatus !== "pending") {
+      throw new TRPCError({ code: "CONFLICT", message: "尾款狀態已更新，請重新整理" });
+    }
 
-  await db
-    .update(orderBalancePayments)
-    .set({ transferLastFive: lastFive, transferReceiptUrl, paymentStatus: "transfer_pending" })
-    .where(eq(orderBalancePayments.merchantTradeNo, merchantTradeNo));
-
-  if (balance) {
-    await db
-      .update(orders)
-      .set({ paymentStatus: "transfer_pending" })
-      .where(eq(orders.id, balance.orderId));
-  }
-}
-
-async function legacyConfirmBalanceTransfer(
-  merchantTradeNo: string,
-  audit?: { adminUserId: number; note?: string }
-) {
-  const db = await getDb();
-  if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
-
-  const [balance] = await db
-    .select(balancePaymentLegacySelect)
-    .from(orderBalancePayments)
-    .where(eq(orderBalancePayments.merchantTradeNo, merchantTradeNo))
-    .limit(1);
-  if (!balance) throw new Error("Balance payment not found");
-
-  if (balance.paymentStatus === "paid") return;
-  if (balance.paymentStatus === "failed" || balance.paymentStatus === "cancelled") {
-    throw new Error("Inactive balance payment cannot be confirmed");
-  }
-
-  const now = new Date();
-  const manualAudit = audit
-    ? {
-        source: "admin_manual_balance_confirmation",
-        adminUserId: audit.adminUserId,
-        note: audit.note?.trim() || null,
-        confirmedAt: now.toISOString(),
-      }
-    : balance.ecpayNotifyData;
-
-  await db
-    .update(orderBalancePayments)
-    .set({ paymentStatus: "paid", paidAt: now, ecpayNotifyData: manualAudit })
-    .where(eq(orderBalancePayments.id, balance.id));
-
-  await db
-    .update(orders)
-    .set({ orderStatus: "paid", paymentStatus: "confirmed", confirmedAt: now })
-    .where(eq(orders.id, balance.orderId));
+    const inventoryItemId = getBalanceTransferInventoryItemId(balance.ecpayNotifyData);
+    if (inventoryItemId || !order.inventoryDeducted) {
+      await reserveInventoryForTransfer(tx, order, inventoryItemId
+        ? eq(orderItems.id, inventoryItemId)
+        : eq(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID));
+    }
+    await tx.update(orderBalancePayments).set({ transferLastFive: lastFive, transferReceiptUrl, paymentStatus: "transfer_pending" })
+      .where(eq(orderBalancePayments.id, balance.id));
+    await tx.update(orders).set({ paymentStatus: "transfer_pending" }).where(eq(orders.id, order.id));
+  });
 }
 
 export async function confirmBalanceTransfer(
@@ -2260,7 +2171,6 @@ export async function confirmBalanceTransfer(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
   const [reference] = await db
     .select({
       orderId: orderBalancePayments.orderId,
@@ -2270,8 +2180,6 @@ export async function confirmBalanceTransfer(
     .where(eq(orderBalancePayments.merchantTradeNo, merchantTradeNo))
     .limit(1);
   if (!reference) throw new Error("Balance payment not found");
-  const [targetOrder] = await db.select().from(orders).where(eq(orders.id, reference.orderId)).limit(1);
-  if (!targetOrder || !usesPromotionFlow(targetOrder)) return legacyConfirmBalanceTransfer(merchantTradeNo, audit);
   return db.transaction(async tx => {
     const [order] = await tx
       .select()
@@ -2282,7 +2190,7 @@ export async function confirmBalanceTransfer(
     const [balance] = await tx
       .select()
       .from(orderBalancePayments)
-      .where(eq(orderBalancePayments.id, reference.id))
+      .where(and(eq(orderBalancePayments.id, reference.id), eq(orderBalancePayments.merchantTradeNo, merchantTradeNo)))
       .limit(1)
       .for("update");
     if (!order || order.orderStatus === "cancelled")
@@ -2291,6 +2199,12 @@ export async function confirmBalanceTransfer(
     if (balance.paymentStatus === "paid") return;
     if (!["pending", "transfer_pending"].includes(balance.paymentStatus))
       throw new Error("Inactive balance payment cannot be confirmed");
+    const inventoryItemId = getBalanceTransferInventoryItemId(balance.ecpayNotifyData);
+    if (inventoryItemId || !order.inventoryDeducted) {
+      await deductOrderInventory(order.id, tx, true, inventoryItemId
+        ? eq(orderItems.id, inventoryItemId)
+        : eq(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID));
+    }
     const now = new Date();
     const manualAudit = audit
       ? {
@@ -2298,6 +2212,7 @@ export async function confirmBalanceTransfer(
           adminUserId: audit.adminUserId,
           note: audit.note?.trim() || null,
           confirmedAt: now.toISOString(),
+          inventoryItemId,
         }
       : balance.ecpayNotifyData;
     await tx
@@ -2312,6 +2227,7 @@ export async function confirmBalanceTransfer(
         confirmedAt: now,
       })
       .where(eq(orders.id, balance.orderId));
+    if (!usesPromotionFlow(order)) return;
     await tx
       .update(memberCoupons)
       .set({ status: "used", usedAt: now })
@@ -2330,7 +2246,6 @@ export async function settleZeroBalancePayment(
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
 
   return db.transaction(async (tx) => {
     const [order] = await tx

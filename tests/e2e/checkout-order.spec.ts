@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createAtmHomeDeliveryOrder, fillDomesticHomeCheckout, goToCheckoutWithSeededBracelet, login, loginAsAdminByCookie, loginAsUserByCookie, uploadTransferReceipt } from "./helpers";
+import { createAtmHomeDeliveryOrder, fillDomesticHomeCheckout, goToCheckoutWithSeededBracelet, login, loginAsAdminByCookie, loginAsUserByCookie, transferReceiptFixture } from "./helpers";
 
 async function openAdminOrder(page: Page, merchantTradeNo: string) {
   await page.goto("/admin/orders");
@@ -84,9 +84,8 @@ test("getOrder 不把後台內部欄位送給顧客", async ({ page, request }) 
 
 test("會員中心的訂單列表也不帶後台內部欄位", async ({ page, request }) => {
   // getOrder 與 member.myOrders 是顧客端的兩個出口，兩邊都要剝乾淨
-  const email = `e2e-member-no-admin-note-${Date.now()}@example.com`;
-  await createAtmHomeDeliveryOrder(page, email);
   await loginAsUserByCookie(page);
+  const orderNo = await createAtmHomeDeliveryOrder(page, "e2e-user@example.com");
 
   const cookies = await page.context().cookies();
   const res = await request.get(
@@ -96,7 +95,7 @@ test("會員中心的訂單列表也不帶後台內部欄位", async ({ page, re
   expect(res.status()).toBe(200);
   const orders = (await res.json())[0].result.data.json;
   expect(Array.isArray(orders), "應該拿到訂單陣列").toBe(true);
-  expect(orders.length, "測試會員要有訂單，否則下面的斷言會假性通過").toBeGreaterThan(0);
+  expect(orders.some((order: { merchantTradeNo: string }) => order.merchantTradeNo === orderNo)).toBe(true);
 
   for (const order of orders) {
     expect(Object.keys(order)).not.toContain("adminNote");
@@ -151,24 +150,25 @@ test("ATM home-delivery checkout creates an order and accepts transfer last five
   await expect(page.locator("body")).toContainText("手圍 14 cm ・ 龍蝦扣 ・ 剛好");
 });
 
-test("ATM checkout requires last five and transfer receipt before submit", async ({ page }) => {
+test("ATM checkout creates the order before requiring both proof fields", async ({ page }) => {
   await goToCheckoutWithSeededBracelet(page);
   await fillDomesticHomeCheckout(page, `e2e-atm-receipt-required-${Date.now()}@example.com`);
   await page.getByRole("button", { name: /^轉帳/ }).click();
 
-  const submitButton = page.getByRole("button", { name: "確認下單" });
-  await expect(page.locator("body")).toContainText("銀行帳號末五碼");
-  await expect(page.locator("body")).toContainText("轉帳成功截圖");
+  await page.getByRole("button", { name: "確認下單" }).click();
+  await expect(page).toHaveURL(/\/order\//);
+  const lastFive = page.getByRole("textbox", { name: "轉出帳號末五碼" });
+  const submitButton = page.getByRole("button", { name: "送出轉帳資料" });
   await expect(submitButton).toBeDisabled();
 
-  await page.getByPlaceholder("請輸入 5 位數字").fill("12345");
+  await lastFive.fill("12345");
   await expect(submitButton).toBeDisabled();
 
-  await page.getByPlaceholder("請輸入 5 位數字").fill("");
-  await uploadTransferReceipt(page);
+  await lastFive.fill("");
+  await page.getByLabel(/轉帳成功截圖/).setInputFiles(transferReceiptFixture);
   await expect(submitButton).toBeDisabled();
 
-  await page.getByPlaceholder("請輸入 5 位數字").fill("12345");
+  await lastFive.fill("12345");
   await expect(submitButton).toBeEnabled();
 });
 

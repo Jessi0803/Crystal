@@ -18,41 +18,6 @@ export type AuditEventInput = {
   details?: Record<string, unknown> | null;
 };
 
-let ensurePromise: Promise<void> | null = null;
-
-async function ensureAuditTable() {
-  const db = await getDb();
-  if (!db) return null;
-  if (!ensurePromise) {
-    ensurePromise = db.execute(sql`
-      CREATE TABLE IF NOT EXISTS \`operationAuditEvents\` (
-        \`id\` int AUTO_INCREMENT NOT NULL,
-        \`source\` varchar(32) NOT NULL,
-        \`category\` varchar(32) NOT NULL,
-        \`action\` varchar(96) NOT NULL,
-        \`outcome\` varchar(24) NOT NULL,
-        \`severity\` varchar(16) NOT NULL DEFAULT 'info',
-        \`orderId\` int NULL,
-        \`merchantTradeNo\` varchar(32) NULL,
-        \`actorUserId\` int NULL,
-        \`summary\` varchar(255) NOT NULL,
-        \`details\` json NULL,
-        \`createdAt\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (\`id\`),
-        INDEX \`operation_audit_created_at_idx\` (\`createdAt\`),
-        INDEX \`operation_audit_order_created_at_idx\` (\`orderId\`, \`createdAt\`),
-        INDEX \`operation_audit_merchant_created_at_idx\` (\`merchantTradeNo\`, \`createdAt\`),
-        INDEX \`operation_audit_outcome_created_at_idx\` (\`outcome\`, \`createdAt\`)
-      )
-    `).then(() => undefined).catch((error) => {
-      ensurePromise = null;
-      throw error;
-    });
-  }
-  await ensurePromise;
-  return db;
-}
-
 const SENSITIVE_KEY = /(password|secret|hash|token|receipt|image|base64|checkmac|authorization|cookie)/i;
 
 function sanitizeValue(value: unknown, depth: number): unknown {
@@ -78,7 +43,7 @@ export function sanitizeAuditDetails(value: unknown): Record<string, unknown> | 
 }
 
 export async function recordAuditEvent(event: AuditEventInput) {
-  const db = await ensureAuditTable();
+  const db = await getDb();
   if (!db) return false;
   await db.insert(operationAuditEvents).values({
     source: event.source,
@@ -117,7 +82,7 @@ export async function listAuditEvents(input: {
   source?: AuditEventInput["source"];
   since?: Date;
 }) {
-  const db = await ensureAuditTable();
+  const db = await getDb();
   if (!db) throw new Error("Database not available");
   const conditions: SQL[] = [];
   if (input.orderId) conditions.push(eq(operationAuditEvents.orderId, input.orderId));
@@ -133,7 +98,7 @@ export async function listAuditEvents(input: {
 }
 
 export async function getAuditSummary(hours = 24) {
-  const db = await ensureAuditTable();
+  const db = await getDb();
   if (!db) throw new Error("Database not available");
   const since = new Date(Date.now() - hours * 60 * 60_000);
   const rows = await db

@@ -28,9 +28,8 @@ const groups: { title: string; entries: Entry[] }[] = [
       entry("塔羅客製商品詳細", "/products/tarot-crystal-deposit-product"),
       entry("客製化方案", "/custom"),
       entry("品牌故事", "/about", "可切換長頁與雜誌模式"),
-      entry("水晶創業全能班", "/crystal-workshop"),
+      entry("水晶創業全科班", "/crystal-workshop"),
       entry("生命靈數體驗課", "/crystal-workshop?tab=experience"),
-      entry("水晶知識庫", "/knowledge"),
       entry("水晶測驗", "/quiz", "可操作選項查看結果"),
       entry("水晶專欄列表", "/journal"),
       ...journalArticles.map(article =>
@@ -71,6 +70,7 @@ const groups: { title: string; entries: Entry[] }[] = [
       entry("付款完成", "/order/REVIEW-paid"),
       entry("客製訂金完成", "/order/REVIEW-deposit"),
       entry("等待付款", "/order/REVIEW-pending"),
+      entry("轉帳付款與回報", "/order/REVIEW-bank"),
       entry("匯款資料已送出", "/order/REVIEW-atm"),
       entry("付款未完成", "/order/REVIEW-failed"),
       entry("已出貨", "/order/REVIEW-shipped"),
@@ -139,7 +139,7 @@ export default function ReviewDashboard() {
   }, []);
   useEffect(() => {
     document.documentElement.classList.add("storefront");
-    document.title = "確認總覽｜椛 · LaFleur";
+    document.title = "確認總覽｜LaFleur";
     const robots = document.createElement("meta");
     robots.name = "robots";
     robots.content = "noindex, nofollow";

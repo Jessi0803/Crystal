@@ -3,8 +3,19 @@ import { existsSync } from 'node:fs';
 import { getJournalArticle, journalArticles, journalSeo, SITE_ORIGIN } from '../shared/journal';
 import { entrepreneurModules, experienceFeatures } from '../shared/workshopContent';
 import vercel from '../vercel.json';
+import { journalNotes } from '../shared/journalNotes';
 
 describe('static journal publishing contract', () => {
+  it('preserves the legacy knowledge URL as a permanent redirect to the merged journal notes', () => {
+    expect(vercel.redirects).toContainEqual({ source: '/knowledge', destination: '/journal#journal-notes', permanent: true });
+    expect(journalNotes).toHaveLength(8);
+    for (const note of journalNotes) {
+      expect(note.content).not.toContain('日日好日');
+      if (note.href?.startsWith('/journal/')) {
+        expect(getJournalArticle(note.href.slice('/journal/'.length))).toBeDefined();
+      }
+    }
+  });
   it('has five unique complete articles with local images and working production rewrites', () => {
     expect(journalArticles).toHaveLength(5);
     expect(new Set(journalArticles.map(a => a.slug)).size).toBe(5);

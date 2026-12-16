@@ -1,11 +1,13 @@
 // 日日好日 — Products Page
 // Design: Vacanza-inspired minimal grid layout
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductCardTags from "@/components/ProductCardTags";
+import ProductCardSeries from "@/components/ProductCardSeries";
 import { Link, useLocation, useSearch } from "wouter";
 import { SlidersHorizontal, X } from "lucide-react";
-import { products as staticProducts } from "@/lib/data";
+import type { Product } from "@/lib/data";
+import { useBatchAvailability } from "@/hooks/useBatchAvailability";
 import { useCart } from "@/contexts/CartContext";
 import { getDiscountLabel } from "@/lib/pricing";
 import { getQuickCartActionLabel, requiresCustomFormBeforeCart, requiresDetailSelectionBeforeCart } from "@/lib/productOptions";
@@ -82,28 +84,12 @@ export default function Products() {
   const categoryButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [, setLocation] = useLocation();
   const { addToCart } = useCart();
-  const { data: productSalesTotals = [] } = trpc.order.getProductSalesTotals.useQuery();
-  const { data: dbProducts, isLoading: productsLoading } = trpc.product.list.useQuery();
-  const salesQtyByProductId = new Map(
-    productSalesTotals.map((item) => [item.productId, item.totalQty])
-  );
-
-  const products = useMemo(() => {
-    if (!dbProducts) {
-      return staticProducts.filter((p) => p.category !== "test");
-    }
-    if (dbProducts.length === 0) {
-      return staticProducts.filter((p) => p.category !== "test");
-    }
-    const dbIds = new Set(dbProducts.map((p) => p.id));
-    const staticExtras = staticProducts.filter(
-      (p) => !dbIds.has(p.id) && p.category !== "test"
-    );
-    return [...dbProducts, ...staticExtras];
-  }, [dbProducts]);
-  const { data: batchAvailability = [] } = trpc.inventory.getBatchAvailability.useQuery(
-    { productIds: products.map((p) => p.id) },
-    { enabled: products.length > 0 }
+  const salesSort = sortBy === "sales" || sortBy === "default";
+  const { data: salesRanking = [] } = trpc.product.salesRanking.useQuery(undefined, { enabled: salesSort });
+  const { data: products = [], isLoading: productsLoading, isError, refetch } = trpc.product.list.useQuery();
+  const rankById = new Map(salesRanking.map((id, index) => [id, index]));
+  const { data: batchAvailability } = useBatchAvailability(
+    products.map(product => product.id)
   );
 
   const availabilityByProductId = new Map(
@@ -143,17 +129,15 @@ export default function Products() {
     })
     .sort((a, b) => {
       if (sortBy === "newest") return (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0);
-      if (sortBy === "sales" || sortBy === "default") {
-        return (salesQtyByProductId.get(b.id) ?? 0) - (salesQtyByProductId.get(a.id) ?? 0);
+      if (salesSort) {
+        return (rankById.get(a.id) ?? salesRanking.length) - (rankById.get(b.id) ?? salesRanking.length);
       }
       if (sortBy === "price-asc") return a.price - b.price;
       if (sortBy === "price-desc") return b.price - a.price;
       return 0;
     });
 
-  const handleAddToCart = (product: typeof staticProducts[0], e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleAddToCart = (product: Product) => {
     const availability = availabilityByProductId.get(product.id);
     if (availability?.isMonthlyLimited === true && availability.available === false) {
       toast.error("此每月限量商品已售完，無法預購");
@@ -243,6 +227,11 @@ export default function Products() {
               </div>
             ))}
           </div>
+        ) : isError && products.length === 0 ? (
+          <div className="py-20 text-center">
+            <p className="mb-3 font-body" role="status">商品暫時無法載入</p>
+            <button type="button" onClick={() => void refetch()} className="btn-ghost">重新載入</button>
+          </div>
         ) : filtered.length === 0 ? (
           <div className="py-20 text-center">
             <p className="text-2xl font-light text-sf-muted mb-3" style={{fontFamily: "'Noto Sans TC', 'Helvetica Neue', Helvetica, Arial, sans-serif"}}>
@@ -264,20 +253,11 @@ export default function Products() {
               const soldOut = availability?.isMonthlyLimited === true && availability.available === false;
               const discountLabel = getDiscountLabel(product);
               return (
-              <Link key={product.id} href={`/products/${product.id}`}>
-                <div className="product-card group">
+              <div key={product.id} className="product-card">
+                <Link href={`/products/${product.id}`} className="block">
                   <div className="product-card-image">
                     <ProductCardImage src={product.image} alt={product.name} priority={index < 8} />
                     {soldOut && <span className="sold-out-card">已售完</span>}
-                    {/* Hover Add to Cart */}
-                    {!soldOut && (
-                      <button
-                        onClick={(e) => handleAddToCart(product, e)}
-                        className="absolute bottom-0 left-0 right-0 bg-sf-accent text-white text-[0.65rem] tracking-[0.15em] py-3 font-body opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                      >
-                        {getQuickCartActionLabel(product) ?? "加入購物袋"}
-                      </button>
-                    )}
                     {/* Sale Badge */}
                     {discountLabel && (
                       <span className="absolute top-3 left-3 bg-white text-[0.6rem] tracking-[0.08em] font-body px-2 py-1">
@@ -286,6 +266,7 @@ export default function Products() {
                     )}
                   </div>
                   <div className="product-card-info">
+                    <ProductCardSeries product={product} />
                     <ProductCardTags product={product} />
                     <p className="product-card-name">{product.name}</p>
                     <div className="flex flex-col gap-0.5 mt-1">
@@ -308,8 +289,17 @@ export default function Products() {
                       )}
                     </div>
                   </div>
-                </div>
-              </Link>
+                </Link>
+                {!soldOut && (
+                  <button
+                    type="button"
+                    onClick={() => handleAddToCart(product)}
+                    className="mt-3 min-h-11 w-full border border-sf-line px-2 py-2 text-xs font-body tracking-wide text-sf-ink hover:bg-sf-selected focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sf-accent"
+                  >
+                    {getQuickCartActionLabel(product) ?? "加入購物袋"}
+                  </button>
+                )}
+              </div>
             );
             })}
           </div>

@@ -13,7 +13,7 @@ import { TRPCError } from "@trpc/server";
 import * as bcrypt from "bcryptjs";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
-import { getSessionCookieOptions } from "../_core/cookies";
+import { getSessionCookieOptions, sessionLifetime } from "../_core/cookies";
 import { protectedProcedure, rateLimitedProtectedProcedure, rateLimitedPublicProcedure, router } from "../_core/trpc";
 import { isOrderOwnedByMember, resolveMemberIdentity } from "../memberOrderAccess";
 import { sdk } from "../_core/sdk";
@@ -78,7 +78,7 @@ export const memberRouter = router({
       }
 
       // 自動登入：建立 session cookie
-      const token = await sdk.createSessionToken(user.openId, { name: user.name ?? "" });
+      const token = await sdk.createSessionToken(user);
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 
@@ -145,9 +145,9 @@ export const memberRouter = router({
       }
 
       // 建立 session cookie
-      const token = await sdk.createSessionToken(user.openId, { name: user.name ?? "" });
+      const token = await sdk.createSessionToken(user);
       const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
+      ctx.res.cookie(COOKIE_NAME, token, user.role === "admin" ? { ...cookieOptions, maxAge: sessionLifetime(user) } : cookieOptions);
 
       return { success: true, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
     }),
@@ -248,7 +248,9 @@ export const memberRouter = router({
       }
 
       const passwordHash = await bcrypt.hash(input.newPassword, SALT_ROUNDS);
-      await db.updatePasswordAndClearToken(user.id, passwordHash);
+      if (!await db.updatePasswordAndClearToken(user.id, input.token, passwordHash)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "重設連結已失效或不存在，請重新申請" });
+      }
 
       return { success: true, message: "密碼已重設，請重新登入" };
     }),

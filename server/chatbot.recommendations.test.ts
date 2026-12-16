@@ -20,6 +20,16 @@ function productChunk(productId: string) {
 }
 
 describe("chatbot product recommendations", () => {
+  it("does not attach unrelated products to warranty, size or delivery questions", () => {
+    const chunks = [{ ...productChunk("d001-moon-secret"), score: .9 }];
+    for (const question of ["手鍊有保固嗎？", "手圍怎麼量？", "配送需要多久？"]) {
+      expect(selectChatbotContext(question, chunks).productIds).toEqual([]);
+    }
+  });
+  it("limits a shopping answer to three candidates instead of forcing six", () => {
+    const chunks = Array.from({ length: 6 }, (_, i) => ({ ...productChunk(`item-${i}`), score: .9 - i * .01 }));
+    expect(selectChatbotContext("推薦招財手鍊", chunks).productIds).toEqual(["item-0", "item-1", "item-2"]);
+  });
   it("limits bracelet cleansing instructions to the quartz chips even when bracelets score higher", () => {
     const faq = {
       ...productChunk("cleanse"),

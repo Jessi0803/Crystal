@@ -6,6 +6,8 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { productPageHandler } from "../productPage";
+import { isSiteRoute } from "@shared/siteRoutes";
+import { getLandingPage } from "@shared/landingSeo";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -38,7 +40,8 @@ export async function setupVite(app: Express, server: Server) {
 
     try {
       const page = await loadPage(url);
-      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+      const pathname = new URL(url, "http://localhost").pathname;
+      res.status(isSiteRoute(pathname) || pathname === "/__review" ? 200 : 404).type("html").send(page);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
       next(e);
@@ -57,11 +60,19 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
+  app.use(express.static(distPath, { redirect: false }));
   app.get("/products/:id", productPageHandler(() => fs.promises.readFile(path.join(distPath, "index.html"), "utf8")));
 
-  // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+  app.get("*", (req, res) => {
+    const url = new URL(req.originalUrl, "http://localhost");
+    const pathname = url.pathname.replace(/\/+$/, "") || "/";
+    const exists = isSiteRoute(pathname) || (pathname === "/__review" && process.env.VERCEL_ENV === "preview");
+    if (!exists) {
+      res.status(404).set("X-Robots-Tag", "noindex").sendFile(path.resolve(distPath, "index.html"));
+      return;
+    }
+    const landing = getLandingPage(pathname, url.search);
+    const file = landing?.file ?? (pathname.startsWith("/journal") ? `.${pathname}/index.html` : "index.html");
+    res.sendFile(path.resolve(distPath, file));
   });
 }

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { STORE_BANK_INFO } from "@/lib/storeBankInfo";
+import OrderTransferProof from "@/components/OrderTransferProof";
 import { canFillCustomForm, getCustomFormEntries } from "@/lib/customFormEntries";
 import {
   Dialog,
@@ -137,10 +137,10 @@ export default function OrderResult() {
         bg: "bg-red-50",
       };
     }
-    if (order.paymentStatus === "transfer_pending") {
+    if (order.paymentStatus === "transfer_pending" || (order.paymentMethod === "atm" && order.paymentStatus === "pending")) {
       return {
         icon: <Banknote className="w-12 h-12 text-sf-accent" />,
-        title: "等待轉帳確認",
+        title: order.paymentStatus === "pending" ? "等待轉帳付款" : "等待轉帳確認",
         desc: order.transferLastFive
           ? "我們已收到您的匯款資訊，確認收款後將更新訂單狀態。"
           : "請依照下方資訊完成匯款，確認收款後將更新訂單狀態。",
@@ -232,10 +232,7 @@ export default function OrderResult() {
     return order.paymentMethod;
   };
 
-  const bankInfo = {
-    ...STORE_BANK_INFO,
-    ...((order as any)?.bankInfo ?? {}),
-  };
+  const bankInfo = order?.bankInfo;
   // 與會員中心共用同一份判斷（client/src/lib/customFormEntries.ts）
   const customFormEntries = getCustomFormEntries(order);
   const pendingCustomFormEntries = customFormEntries.filter(entry => !entry.isSubmitted);
@@ -515,7 +512,7 @@ export default function OrderResult() {
 
         {/* 轉帳資訊 */}
         {order.paymentMethod === "atm" &&
-          order.paymentStatus === "transfer_pending" && (
+          bankInfo && ["pending", "transfer_pending"].includes(order.paymentStatus) && (
             <div className="rounded-md border border-sf-line bg-sf-cream p-5 mb-6">
               <div className="flex items-start gap-3">
                 <Banknote className="w-5 h-5 text-sf-accent shrink-0 mt-0.5" />
@@ -552,6 +549,7 @@ export default function OrderResult() {
                     </div>
                   </div>
 
+                  {order.paymentStatus === "pending" && <OrderTransferProof merchantTradeNo={order.merchantTradeNo} access={orderAccess} onSuccess={() => { refetch(); }} />}
                   <div className="rounded-md text-sm font-body text-sf-text bg-sf-selected px-3 py-2 text-center">
                     {order.transferLastFive ? (
                       <>
@@ -560,7 +558,7 @@ export default function OrderResult() {
                         ，設計師確認後將更新訂單狀態。
                       </>
                     ) : (
-                      "此訂單正在等待轉帳確認，若需要補充匯款資訊請聯繫客服。"
+                      "請完成轉帳後，於上方送出匯款資訊。"
                     )}
                   </div>
                 </div>

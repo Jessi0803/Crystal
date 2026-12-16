@@ -27,12 +27,12 @@ import {
   toCustomerFacingOrder,
   getAdminOrderDetail,
   getAdminOrderSummaries,
-  updateOrderTransferLastFive,
   confirmTransferPayment,
+  markOrderPaidManually,
+  submitOrderTransferReceipt,
   getOrderStats,
   getMonthlyRevenue,
   getTopProducts,
-  getProductSalesTotals,
   updateOrderStatus as dbUpdateOrderStatus,
   createLogisticsOrder,
   markOrderPaidPayPal,
@@ -48,8 +48,8 @@ import {
 import {
   deductInventoryAfterBalancePayment,
   deductInventoryAfterPayment,
+  getBalanceTransferInventoryItemId,
   restoreInventoryOnCancel,
-  ensureOrdersColumns,
   getProductAvailability,
 } from "../inventoryDb";
 import {
@@ -96,7 +96,7 @@ import {
 import { calcCheckoutFees } from "@shared/checkoutFees";
 import { CLEAR_QUARTZ_CHIPS_PRODUCT_ID, CUSTOM_PRODUCT_IDS } from "@shared/const";
 import { CUSTOM_SPEC_CODES, resolveCustomSpec } from "@shared/customSpecs";
-import { STORE_BANK_INFO } from "@shared/bankAccount";
+import { paymentBankAccount } from "../bankAccountSettings";
 import {
   getTarotDepositPrice,
   getTarotTopicByOptionId,
@@ -140,6 +140,38 @@ async function getClearQuartzChipsAddOn(db: NonNullable<Awaited<ReturnType<typeo
   }
 
   return product;
+}
+
+async function saveBalanceTransferAddOn(
+  tx: Parameters<Parameters<NonNullable<Awaited<ReturnType<typeof getDb>>>["transaction"]>[0]>[0],
+  balance: { orderId: number; paymentMethod: "atm" | "credit"; ecpayNotifyData: unknown },
+  inventoryDeducted: boolean,
+  addOn: Awaited<ReturnType<typeof getClearQuartzChipsAddOn>> | null,
+) {
+  // 尾款另存加購明細，讓訂金已扣庫存的商品不會再次扣庫存。
+  let existingId = getBalanceTransferInventoryItemId(balance.ecpayNotifyData);
+  if (!existingId && !inventoryDeducted && balance.paymentMethod === "atm") {
+    const [legacyAddOn] = await tx.select({ id: orderItems.id }).from(orderItems).where(and(
+      eq(orderItems.orderId, balance.orderId), eq(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID),
+    )).limit(1);
+    existingId = legacyAddOn?.id;
+  }
+  const existingItem = and(eq(orderItems.orderId, balance.orderId), existingId ? eq(orderItems.id, existingId) : undefined);
+  if (!addOn) {
+    if (existingId) await tx.delete(orderItems).where(existingItem);
+    return undefined;
+  }
+  const values = {
+    productName: addOn.name, productImage: addOn.image, quantity: 1, unitPrice: addOn.price, subtotal: addOn.price,
+  };
+  if (existingId) {
+    await tx.update(orderItems).set(values).where(existingItem);
+    return existingId;
+  }
+  const [{ id }] = await tx.insert(orderItems).values({
+    orderId: balance.orderId, productId: CLEAR_QUARTZ_CHIPS_PRODUCT_ID, ...values,
+  }).$returningId();
+  return id;
 }
 
 async function deleteCancelledOrderRecords(db: Awaited<ReturnType<typeof getDb>>, orderIds: number[]) {
@@ -533,6 +565,12 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
     .from(dbProducts)
     .where(inArray(dbProducts.id, productIds));
   const productById = new Map(products.map((product) => [product.id, product]));
+  const productsWithOptionStock = products.filter(product =>
+    product.purchaseOptions?.some(option => option.stock != null && option.stock >= 0)
+  );
+  const optionHoldsByProduct = new Map(await Promise.all(productsWithOptionStock.map(async product => [
+    product.id, new Map(Object.entries((await getProductAvailability(product.id)).heldOptionQuantities ?? {})),
+  ] as const)));
   const requestedOptionQuantity = new Map<string, number>();
   for (const item of items) {
     if (!item.purchaseOptionId) continue;
@@ -626,7 +664,8 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
       throw new TRPCError({ code: "BAD_REQUEST", message: `「${item.name}」的購買方案已不可購買。` });
     }
     const requestedQuantity = requestedOptionQuantity.get(`${productId}:${item.purchaseOptionId}`) ?? item.quantity;
-    if (option.stock != null && option.stock !== -1 && option.stock < requestedQuantity) {
+    const reservedQuantity = optionHoldsByProduct.get(productId)?.get(option.id) ?? 0;
+    if (option.stock != null && option.stock !== -1 && option.stock - reservedQuantity < requestedQuantity) {
       throw new TRPCError({ code: "BAD_REQUEST", message: `「${product.name}（${option.label}）」庫存不足。` });
     }
     const optionProductName = `${product.name}（${option.label}）`;
@@ -772,6 +811,8 @@ async function originalOrderHasDomesticFreeShipping(orderId: number) {
 const balanceCheckoutInputSchema = z
   .object({
     merchantTradeNo: z.string().min(1),
+    accessToken: z.string().min(1).optional(),
+    buyerEmail: z.string().trim().email().optional(),
     paymentMethod: z.enum(["credit", "atm"]),
     memberCouponId: z.number().int().positive().optional(),
     expectedTotal: z.number().int().min(0).optional(),
@@ -1090,7 +1131,7 @@ async function legacyBalancePaymentCheckout(
     const origin = siteBaseUrl(ctx.req);
     const paymentParams = buildCreditPaymentParams({
       merchantTradeNo: attempt.merchantTradeNo,
-      tradeDesc: "椛Crystal客製化尾款",
+      tradeDesc: "LaFleur客製化尾款",
       itemName: balanceItems
         .map(item => `${item.name} x${item.quantity}`)
         .join("#"),
@@ -1110,72 +1151,40 @@ async function legacyBalancePaymentCheckout(
     };
   }
 
-  await db
-    .update(orderBalancePayments)
-    .set({
+  const bankInfo = await paymentBankAccount(input.merchantTradeNo, { create: true, legacy: balancePayment.paymentMethod === "atm" });
+
+  await db.transaction(async tx => {
+    const [order] = await tx.select().from(orders)
+      .where(eq(orders.id, balancePayment.orderId)).limit(1).for("update");
+    const [current] = await tx.select().from(orderBalancePayments)
+      .where(eq(orderBalancePayments.id, balancePayment.id)).limit(1).for("update");
+    if (!order || order.orderStatus === "cancelled" || !current ||
+      !["pending", "failed"].includes(current.paymentStatus) || current.amount !== balancePayment.amount) {
+      throw new TRPCError({ code: "CONFLICT", message: "尾款狀態已更新，請重新整理頁面" });
+    }
+    const inventoryItemId = await saveBalanceTransferAddOn(tx, current, order.inventoryDeducted, clearQuartzChipsAddOn);
+    await tx.update(orderBalancePayments).set({
       paymentMethod: input.paymentMethod,
       shippingFee: feeSummary.shippingFee,
       paymentFee: feeSummary.paymentFee,
       totalAmount,
       paymentStatus: "pending",
       tradeNo: null,
-      ecpayNotifyData: null,
+      ecpayNotifyData: { source: "balance_atm_checkout", inventoryItemId },
       paidAt: null,
-    })
-    .where(eq(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
-
-  const [existingClearQuartzItem] = await db
-    .select()
-    .from(orderItems)
-    .where(
-      and(
-        eq(orderItems.orderId, balancePayment.orderId),
-        eq(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
-      )
-    )
-    .limit(1);
-
-  if (clearQuartzChipsAddOn) {
-    const itemValues = {
-      productName: clearQuartzChipsAddOn.name,
-      productImage: clearQuartzChipsAddOn.image,
-      quantity: 1,
-      unitPrice: clearQuartzChipsAddOn.price,
-      subtotal: clearQuartzChipsAddOn.price,
-      isPreorder: false,
-    };
-    if (existingClearQuartzItem) {
-      await db
-        .update(orderItems)
-        .set(itemValues)
-        .where(eq(orderItems.id, existingClearQuartzItem.id));
-    } else {
-      await db.insert(orderItems).values({
-        orderId: balancePayment.orderId,
-        productId: CLEAR_QUARTZ_CHIPS_PRODUCT_ID,
-        ...itemValues,
-      });
-    }
-  }
-
-  await db
-    .update(orders)
-    .set({
+    }).where(eq(orderBalancePayments.id, current.id));
+    await tx.update(orders).set({
       ...orderUpdate,
-      totalAmount:
-        balancePayment.order.totalAmount -
-        (balancePayment.totalAmount ?? balancePayment.amount) +
-        totalAmount,
-      ...(clearQuartzChipsAddOn ? { inventoryDeducted: false } : {}),
-    })
-    .where(eq(orders.id, balancePayment.orderId));
+      totalAmount: order.totalAmount - current.totalAmount + totalAmount,
+    }).where(eq(orders.id, order.id));
+  });
 
   return {
     kind: "atm" as const,
     amount: totalAmount,
     shippingFee: feeSummary.shippingFee,
     paymentFee: feeSummary.paymentFee,
-    bankInfo: STORE_BANK_INFO,
+    bankInfo,
   };
 }
 
@@ -1228,10 +1237,6 @@ export const orderRouter = router({
           intlCity: z.string().optional(),
           intlState: z.string().optional(),
           intlPostalCode: z.string().optional(),
-          transferLastFive: z.string().optional(),
-          transferReceiptImageBase64: z.string().max(8_000_000).optional(),
-          transferReceiptImageContentType: z.string().optional(),
-          transferReceiptImageFilename: z.string().optional(),
           items: z.array(CartItemSchema).min(1),
           origin: z.string(),
           sessionToken: z.string().optional(),
@@ -1247,29 +1252,6 @@ export const orderRouter = router({
               return !NON_PRODUCT_ORDER_ITEM_IDS.includes(productId);
             })
             .some(isCustomCheckoutItem);
-
-          if (data.checkoutRegion === "domestic" && data.paymentMethod === "atm" && !/^\d{5}$/.test(data.transferLastFive ?? "")) {
-            ctx.addIssue({
-              code: "custom",
-              message: "請輸入銀行帳號末五碼",
-              path: ["transferLastFive"],
-            });
-          }
-          if (data.checkoutRegion === "domestic" && data.paymentMethod === "atm") {
-            if (!data.transferReceiptImageBase64 || !data.transferReceiptImageContentType) {
-              ctx.addIssue({
-                code: "custom",
-                message: "請上傳轉帳成功截圖",
-                path: ["transferReceiptImageBase64"],
-              });
-            } else if (!TRANSFER_RECEIPT_CONTENT_TYPES.has(data.transferReceiptImageContentType)) {
-              ctx.addIssue({
-                code: "custom",
-                message: "轉帳截圖請上傳 JPG、PNG 或 WebP 圖片",
-                path: ["transferReceiptImageContentType"],
-              });
-            }
-          }
 
           if (isCustomDepositCheckout) {
             if (!/^09\d{8}$/.test(data.buyerPhone.replace(/\s/g, ""))) {
@@ -1328,7 +1310,6 @@ export const orderRouter = router({
         })
     )
     .mutation(async ({ input, ctx }) => {
-      await ensureOrdersColumns();
       let submittedItems: NormalizedCheckoutItem[] = input.items.filter((item) => {
         const productId = item.baseProductId ?? item.id;
         return !NON_PRODUCT_ORDER_ITEM_IDS.includes(productId);
@@ -1467,21 +1448,8 @@ export const orderRouter = router({
         couponToReserve = { id: coupon.id };
       }
       const orderItems = submittedItems.concat(feeItems);
-      let transferReceiptUrl: string | undefined;
-      if (paymentMethod === "atm") {
-        const receiptBase64 = input.transferReceiptImageBase64;
-        const receiptContentType = input.transferReceiptImageContentType;
-        if (!receiptBase64 || !receiptContentType || !TRANSFER_RECEIPT_CONTENT_TYPES.has(receiptContentType)) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "請上傳轉帳成功截圖" });
-        }
-        const receiptBuffer = Buffer.from(receiptBase64, "base64");
-        if (receiptBuffer.length === 0 || receiptBuffer.length > 6 * 1024 * 1024) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "轉帳截圖大小需小於 6MB" });
-        }
-        const ext = getReceiptExtension(receiptContentType, input.transferReceiptImageFilename);
-        const uploaded = await storagePut(`transfer-receipts/${merchantTradeNo}-${Date.now()}.${ext}`, receiptBuffer, receiptContentType);
-        transferReceiptUrl = uploaded.url;
-      }
+      // 先成立待付款訂單；帳戶只能在訂單驗證後顯示，轉帳證明另行提交。
+      if (paymentMethod === "atm") await paymentBankAccount(merchantTradeNo, { create: true });
 
       const itemName = orderItems
         .map((i) => `${i.name} x${i.quantity}`)
@@ -1489,7 +1457,7 @@ export const orderRouter = router({
 
       const orderRow: Parameters<typeof createOrder>[0] = {
         merchantTradeNo,
-        paymentStatus: paymentMethod === "atm" ? "transfer_pending" : "pending",
+        paymentStatus: "pending",
         paymentMethod,
         shippingMethod,
         deliveryRegion: checkoutRegion,
@@ -1508,8 +1476,8 @@ export const orderRouter = router({
         cvsType,
         shippingAddress,
         receiverZipCode,
-        transferLastFive: paymentMethod === "atm" ? input.transferLastFive : undefined,
-        transferReceiptUrl,
+        transferLastFive: undefined,
+        transferReceiptUrl: undefined,
         customerNote: input.customerNote ?? null,
       };
       if (ctx.user?.id != null) {
@@ -1591,14 +1559,12 @@ export const orderRouter = router({
       }
 
       if (paymentMethod === "atm") {
-        // 一般訂單的 ATM 結帳頁已要求末五碼與轉帳截圖，送出成立訂單時扣庫存。
-        await deductInventoryAfterPayment(merchantTradeNo);
+        // 收到轉帳證明後才扣庫存。
         return {
           kind: "atm" as const,
           paymentMethod: "atm" as const,
           merchantTradeNo,
           orderAccessToken,
-          bankInfo: STORE_BANK_INFO,
         };
       }
 
@@ -1608,7 +1574,7 @@ export const orderRouter = router({
 
       const paymentParams = buildCreditPaymentParams({
         merchantTradeNo,
-        tradeDesc: "椛Crystal能量水晶",
+        tradeDesc: "LaFleur",
         itemName,
         totalAmount,
         returnURL,
@@ -1700,7 +1666,7 @@ export const orderRouter = router({
         paymentURL: ECPAY_CONFIG.PaymentURL,
         paymentParams: buildCreditPaymentParams({
           merchantTradeNo,
-          tradeDesc: "椛Crystal能量水晶",
+          tradeDesc: "LaFleur",
           itemName: order.items.map(item => `${item.productName} x${item.quantity}`).join("#"),
           totalAmount: order.totalAmount,
           returnURL: `${origin}/api/ecpay/notify`,
@@ -1820,6 +1786,7 @@ export const orderRouter = router({
   getOrder: rateLimitedPublicProcedure({ scope: "order-read", limit: 240, windowMs: 15 * 60_000 })
     .input(OrderAccessSchema)
     .query(async ({ input, ctx }) => {
+      ctx.res.setHeader?.("Cache-Control", "private, no-store");
       const order = await getOrderWithItems(input.merchantTradeNo);
       if (!order) {
         enforceRateLimit(ctx.req, ctx.res, "order-read-miss", 12, 15 * 60_000);
@@ -1828,6 +1795,8 @@ export const orderRouter = router({
       assertOrderAccess(order, ctx, input);
       return {
         ...toCustomerFacingOrder(order),
+        bankInfo: order.paymentMethod === "atm" && ["pending", "transfer_pending"].includes(order.paymentStatus) && order.orderStatus !== "cancelled"
+          ? await paymentBankAccount(order.merchantTradeNo) : null,
         paymentSandbox: usePaymentSandbox,
       };
     }),
@@ -1908,18 +1877,28 @@ export const orderRouter = router({
   /**
    * 客人填入轉帳匯款末五碼
    */
-  submitTransferCode: publicProcedure
+  submitTransferCode: rateLimitedPublicProcedure({ scope: "order-transfer", limit: 20, windowMs: 15 * 60_000 })
     .input(z.object({
       merchantTradeNo: z.string(),
       accessToken: z.string().min(1).optional(),
       buyerEmail: z.string().trim().email().optional(),
+      transferReceiptImageBase64: z.string().min(1).max(8_000_000),
+      transferReceiptImageContentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
       lastFive: z.string().length(5).regex(/^\d+$/),
     }))
     .mutation(async ({ input, ctx }) => {
       const order = await getOrderWithItems(input.merchantTradeNo);
       if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "找不到訂單" });
       assertOrderAccess(order, ctx, input);
-      await updateOrderTransferLastFive(input.merchantTradeNo, input.lastFive);
+      if (order.paymentMethod !== "atm" || order.paymentStatus !== "pending" || order.orderStatus === "cancelled") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單目前不可提交轉帳資料" });
+      }
+      await assertPaymentCouponReserved(order);
+      const receipt = Buffer.from(input.transferReceiptImageBase64, "base64");
+      if (!receipt.length || receipt.length > 6 * 1024 * 1024) throw new TRPCError({ code: "BAD_REQUEST", message: "截圖大小需小於 6MB" });
+      const ext = getReceiptExtension(input.transferReceiptImageContentType);
+      const uploaded = await storagePut(`transfer-receipts/${order.merchantTradeNo}-${Date.now()}.${ext}`, receipt, input.transferReceiptImageContentType);
+      await submitOrderTransferReceipt(order.id, input.lastFive, uploaded.url);
       return { success: true };
     }),
 
@@ -1935,7 +1914,6 @@ export const orderRouter = router({
       if (!order) throw new Error("Order not found");
       await confirmTransferPayment(order.merchantTradeNo);
       await markCouponUsedForOrderSafely(input.orderId, { merchantTradeNo: order.merchantTradeNo });
-      await deductInventoryAfterPayment(order.merchantTradeNo);
       return { success: true };
     }),
 
@@ -1998,13 +1976,10 @@ export const orderRouter = router({
         return { success: true };
       }
 
-      await dbUpdateOrderStatus(order.merchantTradeNo, input.status);
-
       if (input.status === "paid") {
-        // 改為已付款：標記付款並扣庫存，與綠界付款通知 / 確認轉帳的邏輯一致。
-        // deductInventoryAfterPayment 以 inventoryDeducted 旗標防止重複扣減。
-        await db.update(orders).set({ paymentStatus: "paid", paidAt: new Date() }).where(eq(orders.id, order.id));
-        await deductInventoryAfterPayment(order.merchantTradeNo);
+        await markOrderPaidManually(order.id);
+      } else {
+        await dbUpdateOrderStatus(order.merchantTradeNo, input.status);
       }
       if (COUPON_CONSUMING_ORDER_STATUSES.has(input.status)) {
         await markCouponUsedForOrderSafely(order.id, { merchantTradeNo: order.merchantTradeNo });
@@ -2364,7 +2339,7 @@ export const orderRouter = router({
         if (order.shippingMethod === "home") {
           ecpayResult = await createHomeLogisticsOrder({
             logisticsMerchantTradeNo,
-            goodsName: "椛Crystal能量水晶",
+            goodsName: "LaFleur",
             goodsAmount: order.totalAmount,
             senderName: process.env.SENDER_NAME || "陳柔薫",
             senderPhone: process.env.SENDER_PHONE || "0903288876",
@@ -2379,7 +2354,7 @@ export const orderRouter = router({
         } else {
           ecpayResult = await createCVSLogisticsOrder({
             logisticsMerchantTradeNo,
-            goodsName: "椛Crystal能量水晶",
+            goodsName: "LaFleur",
             goodsAmount: order.totalAmount,
             senderName: process.env.SENDER_NAME || "陳柔薫",
             senderPhone: process.env.SENDER_PHONE || "0903288876",
@@ -2563,23 +2538,29 @@ export const orderRouter = router({
     }),
 
   getBalancePayment: rateLimitedPublicProcedure({ scope: "balance-read", limit: 240, windowMs: 15 * 60_000 })
-    .input(z.object({ merchantTradeNo: z.string().min(1) }))
+    .input(OrderAccessSchema)
     .query(async ({ input, ctx }) => {
+      ctx.res.setHeader?.("Cache-Control", "private, no-store");
       const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
       if (!balancePayment) {
         enforceRateLimit(ctx.req, ctx.res, "balance-read-miss", 12, 15 * 60_000);
         return null;
       }
-      return { ...balancePayment, coupon: usesPromotionFlow(balancePayment.order) ? await getBalanceCoupon(balancePayment.orderId) : null };
+      assertOrderAccess(balancePayment.order, ctx, input);
+      const bankInfo = balancePayment.paymentMethod === "atm" && ["pending", "transfer_pending"].includes(balancePayment.paymentStatus)
+        ? await paymentBankAccount(input.merchantTradeNo) : null;
+      return { ...balancePayment, bankInfo, coupon: usesPromotionFlow(balancePayment.order) ? await getBalanceCoupon(balancePayment.orderId) : null };
     }),
 
   getBalancePaymentCheckout: rateLimitedPublicProcedure({ scope: "balance-write", limit: 20, windowMs: 15 * 60_000 })
     .input(balanceCheckoutInputSchema)
     .mutation(async ({ input, ctx }) => {
+      ctx.res.setHeader?.("Cache-Control", "private, no-store");
       const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
       if (!balancePayment) {
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到尾款資料" });
       }
+      assertOrderAccess(balancePayment.order, ctx, input);
       if (!usesPromotionFlow(balancePayment.order)) return legacyBalancePaymentCheckout(input, ctx, balancePayment);
       if (balancePayment.paymentStatus === "paid") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "尾款已付款" });
@@ -2698,6 +2679,7 @@ export const orderRouter = router({
         // 既有信用卡表單仍可能付款，不能同時切成轉帳或零元結清。
         const attempts = await tx.select().from(orderBalancePaymentAttempts).where(and(eq(orderBalancePaymentAttempts.balancePaymentId, balancePayment.id), inArray(orderBalancePaymentAttempts.paymentStatus, ["pending", "superseded"])));
         if (attempts.length) throw new TRPCError({ code: "CONFLICT", message: "已有信用卡交易進行中，請完成原付款，或付款失敗後重試" });
+        return { current, parent };
       };
       // 商品尾款與運費皆為 0 時，不建立金流交易；只確認配送資料並完成尾款。
       // 舊的已付款零尾款記錄會在上方被擋下，不會被這段回溯修改。
@@ -2807,7 +2789,7 @@ export const orderRouter = router({
         const origin = siteBaseUrl(ctx.req);
         const paymentParams = buildCreditPaymentParams({
           merchantTradeNo: attempt.merchantTradeNo,
-          tradeDesc: "椛Crystal客製化尾款",
+          tradeDesc: "LaFleur客製化尾款",
           itemName: balanceItems.map((item) => `${item.name} x${item.quantity}`).join("#"),
           totalAmount,
           returnURL: `${origin}/api/ecpay/notify`,
@@ -2825,87 +2807,57 @@ export const orderRouter = router({
         };
       }
 
+      const bankInfo = await paymentBankAccount(input.merchantTradeNo, { create: true, legacy: balancePayment.paymentMethod === "atm" });
       await db.transaction(async tx => {
-        await verifyCurrentBalance(tx);
-      await tx.update(orderBalancePayments)
-        .set({
+        const { current, parent } = await verifyCurrentBalance(tx);
+        const inventoryItemId = await saveBalanceTransferAddOn(tx, current, parent.inventoryDeducted, clearQuartzChipsAddOn);
+        await tx.update(orderBalancePayments).set({
           paymentMethod: input.paymentMethod,
           shippingFee: feeSummary.shippingFee,
           paymentFee: feeSummary.paymentFee,
           totalAmount,
           paymentStatus: "pending",
           tradeNo: null,
-          ecpayNotifyData: { source: "balance_atm_checkout" },
+          ecpayNotifyData: { source: "balance_atm_checkout", inventoryItemId },
           paidAt: null,
-        })
-        .where(eq(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
+        }).where(eq(orderBalancePayments.id, current.id));
 
-      const [existingClearQuartzItem] = await tx
-        .select()
-        .from(orderItems)
-        .where(and(
-          eq(orderItems.orderId, balancePayment.orderId),
-          eq(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID),
-        ))
-        .limit(1);
-
-      if (clearQuartzChipsAddOn) {
-        const itemValues = {
-          productName: clearQuartzChipsAddOn.name,
-          productImage: clearQuartzChipsAddOn.image,
-          quantity: 1,
-          unitPrice: clearQuartzChipsAddOn.price,
-          subtotal: clearQuartzChipsAddOn.price,
-          isPreorder: false,
-        };
-        if (existingClearQuartzItem) {
-          await tx.update(orderItems)
-            .set(itemValues)
-            .where(eq(orderItems.id, existingClearQuartzItem.id));
-        } else {
-          await tx.insert(orderItems).values({
-            orderId: balancePayment.orderId,
-            productId: CLEAR_QUARTZ_CHIPS_PRODUCT_ID,
-            ...itemValues,
-          });
-        }
-      }
-
-      await tx.update(orders)
-        .set({
+        await tx.update(orders).set({
           ...orderUpdate,
-          totalAmount: balancePayment.order.totalAmount - (balancePayment.totalAmount ?? balancePayment.amount) + totalAmount,
-          ...(clearQuartzChipsAddOn ? { inventoryDeducted: false } : {}),
-        })
-        .where(eq(orders.id, balancePayment.orderId));
+          totalAmount: balancePayment.order.totalAmount - current.totalAmount + totalAmount,
+        }).where(eq(orders.id, current.orderId));
 
-      if (balanceCoupon) {
-        await tx.delete(orderItems).where(and(eq(orderItems.orderId, balancePayment.orderId), eq(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)));
-        await tx.insert(orderItems).values({ orderId: balancePayment.orderId, productId: COUPON_DISCOUNT_PRODUCT_ID, productName: `優惠券折抵 - ${balanceCoupon.name}`, quantity: 1, unitPrice: -balanceCoupon.discount, subtotal: -balanceCoupon.discount, isPreorder: false });
-      }
+        if (balanceCoupon) {
+          await tx.delete(orderItems).where(and(eq(orderItems.orderId, balancePayment.orderId), eq(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)));
+          await tx.insert(orderItems).values({ orderId: balancePayment.orderId, productId: COUPON_DISCOUNT_PRODUCT_ID, productName: `優惠券折抵 - ${balanceCoupon.name}`, quantity: 1, unitPrice: -balanceCoupon.discount, subtotal: -balanceCoupon.discount, isPreorder: false });
+        }
       });
       return {
         kind: "atm" as const,
         amount: totalAmount,
         shippingFee: feeSummary.shippingFee,
         paymentFee: feeSummary.paymentFee,
-        bankInfo: STORE_BANK_INFO,
+        bankInfo,
       };
     }),
 
   submitBalanceTransferCode: rateLimitedPublicProcedure({ scope: "balance-write", limit: 20, windowMs: 15 * 60_000 })
     .input(z.object({
       merchantTradeNo: z.string().min(1),
+      accessToken: z.string().min(1).optional(),
+      buyerEmail: z.string().trim().email().optional(),
       lastFive: z.string().length(5).regex(/^\d+$/),
       transferReceiptImageBase64: z.string().max(8_000_000),
       transferReceiptImageContentType: z.string(),
       transferReceiptImageFilename: z.string().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
       if (!balancePayment) {
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到尾款資料" });
       }
+      assertOrderAccess(balancePayment.order, ctx, input);
+      if (balancePayment.paymentMethod !== "atm") throw new TRPCError({ code: "BAD_REQUEST", message: "請先選擇轉帳付款" });
       if (balancePayment.paymentStatus !== "pending") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "此尾款連結目前不可提交轉帳資料" });
       }
@@ -2924,7 +2876,6 @@ export const orderRouter = router({
         receiptContentType
       );
       await updateBalancePaymentTransferCode(input.merchantTradeNo, input.lastFive, uploaded.url);
-      await deductInventoryAfterBalancePayment(input.merchantTradeNo);
       return { success: true };
     }),
 
@@ -2938,7 +2889,6 @@ export const orderRouter = router({
         adminUserId: ctx.user.id,
         note: input.note,
       });
-      await deductInventoryAfterBalancePayment(input.merchantTradeNo);
       return { success: true };
     }),
 
@@ -2967,15 +2917,4 @@ export const orderRouter = router({
       return getTopProducts(input.limit);
     }),
 
-  /**
-   * 商品銷售量排序資料（前台商品列表使用）
-   */
-  getProductSalesTotals: publicProcedure.query(async () => {
-    try {
-      return await getProductSalesTotals();
-    } catch (error) {
-      console.error("[order.getProductSalesTotals] failed", error);
-      return [];
-    }
-  }),
 });

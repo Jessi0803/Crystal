@@ -59,7 +59,7 @@ export async function createPayPalCheckoutOrder(params: {
         {
           reference_id: params.merchantTradeNo,
           custom_id: params.merchantTradeNo,
-          description: "椛Crystal能量水晶",
+          description: "LaFleur",
           amount: {
             currency_code: "TWD",
             value,

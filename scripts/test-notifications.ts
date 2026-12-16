@@ -78,9 +78,9 @@ async function sendResendTestEmail(): Promise<CheckResult> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: `椛 · Crystal <${FROM_ADDRESS}>`,
+      from: `LaFleur <${FROM_ADDRESS}>`,
       to: [TEST_EMAIL],
-      subject: "【椛 · Crystal】通知測試信",
+      subject: "【LaFleur】通知測試信",
       html: `
         <div style="font-family:Arial,sans-serif;line-height:1.7;color:#222">
           <h2>通知測試成功</h2>

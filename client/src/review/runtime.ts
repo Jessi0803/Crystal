@@ -127,7 +127,9 @@ export function createReviewFetch(
       const data =
         name === "auth.me" && params.get("guest") === "1"
           ? null
-          : reviewFixture(name, value, params.get("spec") ?? "bracelet");
+          : name === "auth.me" && allowDevSourceReads && params.get("admin") === "1"
+            ? { ...reviewFixture(name), role: "admin" }
+            : reviewFixture(name, value, params.get("spec") ?? "bracelet");
       return { result: { data: superjson.serialize(data) } };
     });
     return new Response(JSON.stringify(batch ? results : results[0]), {

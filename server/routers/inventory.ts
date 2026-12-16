@@ -3,20 +3,25 @@
  * 處理：庫存查詢、庫存鎖定（結帳保留）、管理員設定庫存
  */
 import { z } from "zod";
-import { adminProcedure, publicProcedure, router } from "../_core/trpc";
+import { adminProcedure, rateLimitedPublicProcedure, router } from "../_core/trpc";
+import { INVENTORY_BATCH_SIZE } from "@shared/inventory";
 import {
   getProductAvailability,
+  getProductBatchAvailability,
   upsertProductInventory,
   getProductInventory,
   getDefaultAllowPreorder,
 } from "../inventoryDb";
 
+const productIdSchema = z.string().min(1).max(64);
+const publicInventoryProcedure = rateLimitedPublicProcedure({ scope: "inventory-read", limit: 180, windowMs: 5 * 60_000 });
+
 export const inventoryRouter = router({
   /**
    * 查詢商品可購買狀態（公開）
    */
-  getAvailability: publicProcedure
-    .input(z.object({ productId: z.string() }))
+  getAvailability: publicInventoryProcedure
+    .input(z.object({ productId: productIdSchema }))
     .query(async ({ input }) => {
       return getProductAvailability(input.productId);
     }),
@@ -24,17 +29,9 @@ export const inventoryRouter = router({
   /**
    * 批次查詢多個商品的庫存狀態
    */
-  getBatchAvailability: publicProcedure
-    .input(z.object({ productIds: z.array(z.string()) }))
-    .query(async ({ input }) => {
-      const results = await Promise.all(
-        input.productIds.map(async (id) => ({
-          productId: id,
-          ...(await getProductAvailability(id)),
-        }))
-      );
-      return results;
-    }),
+  getBatchAvailability: publicInventoryProcedure
+    .input(z.object({ productIds: z.array(productIdSchema).max(INVENTORY_BATCH_SIZE) }))
+    .query(({ input }) => getProductBatchAvailability(input.productIds)),
 
   /**
    * 管理員設定商品庫存

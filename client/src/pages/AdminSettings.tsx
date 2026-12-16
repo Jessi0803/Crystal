@@ -30,6 +30,14 @@ export default function AdminSettings() {
     onError: err => toast.error(err.message || "更新網站設定失敗"),
   });
 
+  const bankQuery = trpc.siteSettings.bankAccount.useQuery(undefined, { enabled: user?.role === "admin" });
+  const [bank, setBank] = useState({ bankName: "", accountName: "", accountNumber: "" });
+  useEffect(() => { if (bankQuery.data) setBank(bankQuery.data); }, [bankQuery.data]);
+  const saveBank = trpc.siteSettings.updateBankAccount.useMutation({
+    onSuccess: value => { utils.siteSettings.bankAccount.setData(undefined, value); toast.success("收款帳戶已更新；已開始付款的訂單保留原帳戶"); },
+    onError: error => toast.error(error.message),
+  });
+
   const [announcementText, setAnnouncementText] = useState("");
   const [announcementEnabled, setAnnouncementEnabled] = useState(true);
 
@@ -90,6 +98,20 @@ export default function AdminSettings() {
       </div>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <section className="border border-[oklch(0.93_0_0)] bg-white p-5">
+          <h2 className="mb-2 text-base font-medium">轉帳收款帳戶</h2>
+          <p className="mb-5 text-sm leading-relaxed text-gray-500">僅供已驗證訂單的付款流程查看。更新後新開始的付款使用新帳戶，已開始付款的訂單保留原帳戶；請確認舊帳戶仍可收款。</p>
+          <form className="space-y-4" onSubmit={e => { e.preventDefault(); saveBank.mutate(bank); }}>
+            {([ ["bankName", "銀行名稱與代碼", "例：○○銀行（000）"], ["accountName", "戶名（選填）", "收款戶名"], ["accountNumber", "銀行帳號", "請輸入完整帳號"] ] as const).map(([key, label, placeholder]) =>
+              <label key={key} className="block text-sm">{label}
+                <input value={bank[key]} required={key !== "accountName"} maxLength={key === "accountNumber" ? 30 : 100} inputMode={key === "accountNumber" ? "numeric" : "text"} pattern={key === "accountNumber" ? "[0-9]{6,30}" : undefined} placeholder={placeholder}
+                  onChange={e => setBank(current => ({ ...current, [key]: key === "accountNumber" ? e.target.value.replace(/\D/g, "") : e.target.value }))}
+                  className="mt-2 w-full border border-gray-300 px-3 py-2" />
+              </label>)}
+            {bankQuery.error && <p role="alert" className="text-sm text-red-600">{bankQuery.error.message}</p>}
+            <button className="btn-primary" disabled={bankQuery.isLoading || bankQuery.isError || saveBank.isPending}>{saveBank.isPending ? "儲存中…" : "儲存收款帳戶"}</button>
+          </form>
+        </section>
         <section className="bg-white border border-[oklch(0.93_0_0)] p-5">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 flex items-center justify-center bg-[oklch(0.94_0_0)]">

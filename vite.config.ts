@@ -171,8 +171,8 @@ const plugins = [
   reviewFrames,
   react(),
   tailwindcss(),
-  jsxLocPlugin(),
-  vitePluginManusRuntime(),
+  { ...jsxLocPlugin(), apply: "serve" } as Plugin,
+  { ...vitePluginManusRuntime(), apply: "serve" } as Plugin,
   vitePluginManusDebugCollector(),
 ];
 

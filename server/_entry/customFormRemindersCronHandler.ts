@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { runCustomFormReminderJob } from "../customFormReminders";
+import { releaseExpiredLocks } from "../inventoryDb";
 
 function writeJson(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
@@ -28,6 +29,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   try {
+    await releaseExpiredLocks().catch(error => console.error("[inventory] expired holds cleanup failed", error));
     const result = await runCustomFormReminderJob();
     writeJson(res, 200, { ok: true, result });
   } catch (error) {

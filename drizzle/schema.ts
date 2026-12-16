@@ -8,6 +8,7 @@ export const users = mysqlTable("users", {
   email: varchar("email", { length: 320 }),
   // Email 會員密碼（bcrypt 雜湊）
   passwordHash: varchar("passwordHash", { length: 256 }),
+  sessionVersion: int("sessionVersion").default(0).notNull(),
   // Email 驗證狀態
   emailVerified: boolean("emailVerified").default(false).notNull(),
   // Email 驗證 token（有效期 24 小時）
@@ -57,6 +58,7 @@ export type InsertProductInventory = typeof productInventory.$inferInsert;
 export const inventoryLocks = mysqlTable("inventoryLocks", {
   id: int("id").autoincrement().primaryKey(),
   productId: varchar("productId", { length: 64 }).notNull(),
+  purchaseOptionId: varchar("purchaseOptionId", { length: 64 }),
   quantity: int("quantity").default(1).notNull(),
   // 鎖定的 session token（匿名用戶用）
   sessionToken: varchar("sessionToken", { length: 128 }).notNull(),
@@ -65,7 +67,10 @@ export const inventoryLocks = mysqlTable("inventoryLocks", {
   // 關聯的訂單（付款成功後填入）
   orderId: int("orderId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, table => [
+  index("inventory_locks_product_expiry_idx").on(table.productId, table.expiresAt),
+  index("inventory_locks_order_idx").on(table.orderId),
+]);
 
 export type InventoryLock = typeof inventoryLocks.$inferSelect;
 export type InsertInventoryLock = typeof inventoryLocks.$inferInsert;

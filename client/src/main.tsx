@@ -11,6 +11,11 @@ import "./index.css";
 import { isReviewDemo, reviewEnabled } from "./review/config";
 
 async function start() {
+  try {
+    localStorage.removeItem("manus-runtime-user-info");
+  } catch {
+    // Storage can be disabled by the browser.
+  }
   if (isReviewDemo) {
     const { installReviewRuntime } = await import("./review/runtime");
     installReviewRuntime();
@@ -58,6 +63,8 @@ async function start() {
     links: [
       httpBatchLink({
         url: "/api/trpc",
+        maxURLLength: 8_000,
+        maxItems: 10,
         transformer: superjson,
         fetch(input, init) {
           return globalThis.fetch(input, {

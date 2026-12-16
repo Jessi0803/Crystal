@@ -10,6 +10,8 @@ vi.mock("./ecpayOrderPayments", () => ({
   createECPayOrderReplacement: vi.fn().mockResolvedValue("REPLACEMENT001"),
 }));
 
+vi.mock("./bankAccountSettings", () => ({ paymentBankAccount: vi.fn().mockResolvedValue({ bankName: "測試銀行", accountName: "測試戶名", accountNumber: "000000000000" }) }));
+
 vi.mock("./promotionDb", () => ({ getActivePromotion: vi.fn().mockResolvedValue(null) }));
 
 vi.mock("./orderDb", () => ({
@@ -44,6 +46,8 @@ vi.mock("./orderDb", () => ({
   getAdminOrderDetail: vi.fn(),
   updateOrderTransferLastFive: vi.fn(),
   confirmTransferPayment: vi.fn(),
+  markOrderPaidManually: vi.fn(),
+  submitOrderTransferReceipt: vi.fn(),
   getOrderStats: vi.fn(),
   getMonthlyRevenue: vi.fn(),
   getTopProducts: vi.fn(),
@@ -367,12 +371,13 @@ describe("order notification timing", () => {
     mockAvailableProducts();
   });
 
-  it("ATM checkout notifies after the customer submits transfer code and receipt", async () => {
+  it("ATM checkout creates a pending order without accepting pre-order transfer evidence", async () => {
     const caller = createPublicCaller();
 
     await caller.order.createAndPay(checkoutInput("atm"));
 
-    expect(createOrderMock).toHaveBeenCalled();
+    expect(createOrderMock).toHaveBeenCalledWith(expect.objectContaining({ paymentStatus: "pending", transferLastFive: undefined, transferReceiptUrl: undefined }), expect.any(Array));
+    expect(storagePutMock).not.toHaveBeenCalled();
     expect(notifyCustomerOrderPlacedSafelyMock).toHaveBeenCalledWith(101);
   });
 
@@ -878,7 +883,7 @@ describe("order fulfillment first-phase rules", () => {
       adminUserId: 8,
       note: "LINE 管理員確認",
     });
-    expect(deductInventoryAfterBalancePaymentMock).toHaveBeenCalledWith("CBLINE001");
+    expect(deductInventoryAfterBalancePaymentMock).not.toHaveBeenCalled();
   });
 
   it("blocks a manual shipped status while a custom balance is still pending", async () => {
@@ -1149,13 +1154,14 @@ describe("order.getBalancePaymentCheckout", () => {
       orderId: 4170001,
       merchantTradeNo: "CANCELLED-BALANCE",
       paymentStatus: "cancelled",
-      order: { id: 4170001 },
+      order: { id: 4170001, merchantTradeNo: "ORIGINAL", buyerEmail: "customer@example.com" },
     } as any);
     const db = createMutationMockDb([]);
     getDbMock.mockResolvedValue(db as any);
 
     await expect(createPublicCaller().order.getBalancePaymentCheckout({
       merchantTradeNo: "CANCELLED-BALANCE",
+      buyerEmail: "customer@example.com",
       paymentMethod: "credit",
       checkoutRegion: "domestic",
       receiverPhone: "0912345678",
@@ -1194,6 +1200,7 @@ describe("order.getBalancePaymentCheckout", () => {
 
     const result = await createPublicCaller().order.getBalancePaymentCheckout({
       merchantTradeNo: "CBZEROSHIPPING001",
+      buyerEmail: "zero@example.com",
       paymentMethod: "credit",
       checkoutRegion: "domestic",
       receiverPhone: "0912345678",
@@ -1241,6 +1248,7 @@ describe("order.getBalancePaymentCheckout", () => {
 
     const result = await createPublicCaller().order.getBalancePaymentCheckout({
       merchantTradeNo: "CBZEROFREE001",
+      buyerEmail: "free@example.com",
       paymentMethod: "credit",
       checkoutRegion: "domestic",
       receiverPhone: "0912345678",
@@ -1305,6 +1313,7 @@ describe("order.getBalancePaymentCheckout", () => {
     const caller = createPublicCaller();
     const result = await caller.order.getBalancePaymentCheckout({
       merchantTradeNo: "CBALANCE001",
+      buyerEmail: "customer@example.com",
       paymentMethod: "credit",
       checkoutRegion: "domestic",
       receiverPhone: "0912345678",
@@ -1399,6 +1408,7 @@ describe("order.getBalancePaymentCheckout", () => {
     const caller = createPublicCaller();
     await caller.order.getBalancePaymentCheckout({
       merchantTradeNo: "CBALANCE001",
+      buyerEmail: "customer@example.com",
       paymentMethod: "credit",
       checkoutRegion: "domestic",
       receiverPhone: "0912345678",
@@ -1894,4 +1904,55 @@ describe("member payment continuation", () => {
     expect(notifyCustomerOrderPlacedSafelyMock).not.toHaveBeenCalled();
   });
 
+});
+
+
+describe("transfer bank account access", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const original = {
+    id: 501, merchantTradeNo: "BANK-ORDER", userId: 9,
+    buyerEmail: "owner@example.com", paymentMethod: "atm",
+    paymentStatus: "pending", orderStatus: "pending_payment", items: [],
+  };
+  it("rejects anonymous and other member reads before retrieving the bank account", async () => {
+    getOrderWithItemsMock.mockResolvedValue(original as any);
+    const { paymentBankAccount } = await import("./bankAccountSettings");
+    await expect(createPublicCaller().order.getOrder({ merchantTradeNo: original.merchantTradeNo })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(createCaller({ id: 10, role: "user" }).order.getOrder({ merchantTradeNo: original.merchantTradeNo })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(paymentBankAccount).not.toHaveBeenCalled();
+  });
+  it("returns bank information for the owner of an unpaid ATM order only", async () => {
+    getOrderWithItemsMock.mockResolvedValue(original as any);
+    expect((await createCaller({ id: 9, role: "user" }).order.getOrder({ merchantTradeNo: original.merchantTradeNo }))?.bankInfo).toMatchObject({ bankName: "測試銀行" });
+    const { paymentBankAccount } = await import("./bankAccountSettings");
+    vi.mocked(paymentBankAccount).mockClear();
+    for (const patch of [{ paymentStatus: "paid" }, { paymentMethod: "credit" }, { orderStatus: "cancelled" }]) {
+      getOrderWithItemsMock.mockResolvedValue({ ...original, ...patch } as any);
+      expect((await createCaller({ id: 9, role: "user" }).order.getOrder({ merchantTradeNo: original.merchantTradeNo }))?.bankInfo).toBeNull();
+    }
+    expect(paymentBankAccount).not.toHaveBeenCalled();
+  });
+  it("requires parent order authorization for balance reads and transfer submissions", async () => {
+    getBalancePaymentDetailMock.mockResolvedValue({ merchantTradeNo: "BANK-BALANCE", paymentMethod: "atm", paymentStatus: "pending", order: original } as any);
+    await expect(createPublicCaller().order.getBalancePayment({ merchantTradeNo: "BANK-BALANCE" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(createPublicCaller().order.submitBalanceTransferCode({ merchantTradeNo: "BANK-BALANCE", lastFive: "12345", transferReceiptImageBase64: receiptBase64, transferReceiptImageContentType: "image/png" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const { paymentBankAccount } = await import("./bankAccountSettings");
+    expect(paymentBankAccount).not.toHaveBeenCalled();
+    expect(storagePutMock).not.toHaveBeenCalled();
+    expect((await createCaller({ id: 9, role: "user" }).order.getBalancePayment({ merchantTradeNo: "BANK-BALANCE" }))?.bankInfo).toMatchObject({ bankName: "測試銀行" });
+  });
+  it("rejects unauthorized balance checkout before updating payment or shipping", async () => {
+    getBalancePaymentDetailMock.mockResolvedValue({ merchantTradeNo: "BANK-BALANCE", paymentStatus: "pending", order: original } as any);
+    await expect(createPublicCaller().order.getBalancePaymentCheckout({ merchantTradeNo: "BANK-BALANCE", paymentMethod: "atm", checkoutRegion: "domestic", receiverPhone: "0912345678", shippingMethod: "home", shippingAddress: "測試路", receiverZipCode: "100", origin: "https://example.test" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(createBalancePaymentAttemptMock).not.toHaveBeenCalled();
+    const { paymentBankAccount } = await import("./bankAccountSettings");
+    expect(paymentBankAccount).not.toHaveBeenCalled();
+  });
+  it("does not accept transfer proof for paid, cancelled, or credit orders", async () => {
+    for (const patch of [{ paymentStatus: "paid" }, { paymentMethod: "credit" }, { orderStatus: "cancelled" }]) {
+      getOrderWithItemsMock.mockResolvedValue({ ...original, ...patch } as any);
+      await expect(createCaller({ id: 9, role: "user" }).order.submitTransferCode({ merchantTradeNo: original.merchantTradeNo, lastFive: "12345", transferReceiptImageBase64: receiptBase64, transferReceiptImageContentType: "image/png" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    }
+    expect(storagePutMock).not.toHaveBeenCalled();
+  });
 });

@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <main className="not-found-editorial page-enter" aria-labelledby="not-found-title">
+    <section className="not-found-editorial page-enter" aria-labelledby="not-found-title">
       <div className="not-found-number" aria-hidden="true">404<span>PAGE NOT FOUND</span></div>
       <div className="not-found-copy">
         <p className="editorial-kicker">LAFLEUR / A DIFFERENT PATH</p>
@@ -15,6 +15,6 @@ export default function NotFound() {
           <Link href="/contact">聯絡我們 <ArrowRight size={14} aria-hidden="true" /></Link>
         </nav>
       </div>
-    </main>
+    </section>
   );
 }

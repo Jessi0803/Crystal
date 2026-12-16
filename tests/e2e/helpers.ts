@@ -1,8 +1,4 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { SignJWT } from "jose";
-import { COOKIE_NAME, ONE_YEAR_MS } from "../../shared/const";
-
-const E2E_JWT_SECRET = process.env.JWT_SECRET ?? "e2e-local-jwt-secret-min-32-chars";
 const E2E_BASE_URL = `http://127.0.0.1:${process.env.E2E_PORT || 3100}`;
 
 async function selectCustomFormChoice(button: Locator) {
@@ -43,45 +39,22 @@ export async function login(page: Page, email: string) {
   await page.locator('button[type="submit"]').click();
 }
 
-async function createE2eSessionToken(openId: string, name: string) {
-  const expiresAt = Math.floor((Date.now() + ONE_YEAR_MS) / 1000);
-  return new SignJWT({ openId, appId: "", name })
-    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-    .setExpirationTime(expiresAt)
-    .sign(new TextEncoder().encode(E2E_JWT_SECRET));
-}
-
-/**
- * 直接把 session cookie 塞進瀏覽器，不走登入 API。
- *
- * 表單登入會受 member-auth 限流（20 次 / 15 分鐘），全套 e2e 的登入次數遠超過這個上限，
- * 並行執行時會互相擠爆而大量失敗。只是「需要一個已登入身分」的測試改用這個；
- * 真正在測登入行為的測試（auth-admin、member-security、checkout-account-gate）仍用表單登入。
- */
-async function setSessionCookie(page: Page, openId: string, name: string) {
-  const token = await createE2eSessionToken(openId, name);
-  await page.context().addCookies([
-    {
-      name: COOKIE_NAME,
-      value: token,
-      url: E2E_BASE_URL,
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: false,
-      expires: Math.floor((Date.now() + ONE_YEAR_MS) / 1000),
-    },
-  ]);
+async function setSessionCookie(page: Page, email: string) {
+  const response = await page.request.post(`${E2E_BASE_URL}/api/trpc/member.login`, {
+    data: { json: { email, password: "Test123456" } },
+  });
+  expect(response.ok(), `登入測試帳號失敗（${response.status()}）`).toBe(true);
 }
 
 export async function loginAsAdminByCookie(page: Page) {
-  await setSessionCookie(page, "e2e-admin-openid", "E2E Admin");
+  await setSessionCookie(page, "e2e-admin@example.com");
   await page.goto("/admin/orders");
   await expect(page).toHaveURL(/\/admin\/orders/);
 }
 
 /** 一般會員身分；不導頁，呼叫端自行決定要去哪一頁 */
 export async function loginAsUserByCookie(page: Page) {
-  await setSessionCookie(page, "e2e-user-openid", "E2E User");
+  await setSessionCookie(page, "e2e-user@example.com");
 }
 
 // 手機版有固定購買列（StickyBuyBar，lg:hidden），頁面上會出現兩顆「加入購物袋」，
@@ -124,15 +97,17 @@ export async function fillDomesticHomeCheckout(page: Page, email: string) {
   await page.locator('input[placeholder^="路名"]').fill("測試路 1 號");
 }
 
+export const transferReceiptFixture = {
+  name: "transfer-receipt.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lZn+7QAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
 export async function uploadTransferReceipt(page: Page) {
-  await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
-    name: "transfer-receipt.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lZn+7QAAAABJRU5ErkJggg==",
-      "base64",
-    ),
-  });
+  await page.locator('input[type="file"][accept="image/*"]').setInputFiles(transferReceiptFixture);
   await expect(page.locator("body")).toContainText("已選擇截圖");
 }
 
@@ -151,9 +126,16 @@ export async function createAtmHomeDeliveryOrder(page: Page, email: string) {
   await goToCheckoutWithSeededBracelet(page);
   await fillDomesticHomeCheckout(page, email);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
+  return placeAtmOrderAndSubmitProof(page);
+}
+
+export async function placeAtmOrderAndSubmitProof(page: Page) {
   await page.getByRole("button", { name: "確認下單" }).click();
   await expect(page).toHaveURL(/\/order\//);
+  await page.getByRole("textbox", { name: "轉出帳號末五碼" }).fill("54321");
+  await page.getByLabel(/轉帳成功截圖/).setInputFiles(transferReceiptFixture);
+  await page.getByRole("button", { name: "送出轉帳資料" }).click();
+  await expect(page.getByText("已收到您的匯款末五碼", { exact: false })).toBeVisible();
   return page.url().split("/order/")[1]?.split("?")[0] ?? "";
 }
 
@@ -318,10 +300,7 @@ export async function submitAtmCustomDepositCheckout(page: Page, email: string) 
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="tel"]').fill("0912345678");
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
-  await page.getByRole("button", { name: "確認下單" }).click();
-  await expect(page).toHaveURL(/\/order\//);
-  return page.url().split("/order/")[1]?.split("?")[0] ?? "";
+  return placeAtmOrderAndSubmitProof(page);
 }
 
 export async function fillProfileCustomOrderForm(

@@ -93,7 +93,7 @@ describe("customer review isolation", () => {
   it("matches the transfer-entry and email-expiry states to their labels", async () => {
     const transfer = reviewFixture("order.getBalancePayment", { merchantTradeNo: "REVIEW-transfer" });
     const submitted = reviewFixture("order.getBalancePayment", { merchantTradeNo: "REVIEW-atm" });
-    expect(transfer.paymentStatus).toBe("transfer_pending");
+    expect(transfer.paymentStatus).toBe("pending");
     expect(transfer.transferLastFive).toBeNull();
     expect(submitted.transferLastFive).toBe("12345");
     const network = vi.fn();
@@ -141,6 +141,6 @@ describe("customer review isolation", () => {
       reviewFixture("order.getBalancePayment", {
         merchantTradeNo: "REVIEW-transfer",
       }).paymentStatus
-    ).toBe("transfer_pending");
+    ).toBe("pending");
   });
 });

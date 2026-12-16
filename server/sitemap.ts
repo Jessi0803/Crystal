@@ -10,7 +10,6 @@ const PUBLIC_PATHS = [
   "/products",
   "/quiz",
   "/custom",
-  "/knowledge",
   "/journal",
   ...journalArticles.map(article => `/journal/${article.slug}`),
   "/shopping-guide",

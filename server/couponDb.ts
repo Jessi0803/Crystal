@@ -10,7 +10,7 @@ import { balanceCouponDiscount } from "../shared/balanceCoupons";
  * 付款失敗、訂單取消、刪除訂單時退回 available。
  * 信用卡／PayPal 訂單保留超過 COUPON_RESERVATION_TTL_MS 仍未付款，會員可把券用在新訂單。
  */
-import { and, count, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
   couponTemplates,
   lineFriendRewards,
@@ -275,8 +275,9 @@ export async function issueCouponInTx(
     throw new CouponError("EXPIRED", "此優惠券已超過截止日期，無法發放");
   }
 
-  const [{ issuedCount }] = await tx
-    .select({ issuedCount: count() })
+  // TiDB 的一般 SELECT 可能讀到等待模板鎖之前的快照，這裡也要用鎖定讀取。
+  const issuedCoupons = await tx
+    .select({ id: memberCoupons.id })
     .from(memberCoupons)
     .where(
       opts.campaignKey
@@ -286,8 +287,10 @@ export async function issueCouponInTx(
             eq(memberCoupons.userId, opts.userId)
           )
         : and(eq(memberCoupons.couponTemplateId, template.id), eq(memberCoupons.userId, opts.userId))
-    );
-  if (issuedCount >= template.maxPerUser) {
+    )
+    .limit(template.maxPerUser)
+    .for("update");
+  if (issuedCoupons.length >= template.maxPerUser) {
     throw new CouponError(
       "LIMIT_REACHED",
       opts.campaignKey

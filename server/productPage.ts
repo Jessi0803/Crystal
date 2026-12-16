@@ -4,6 +4,7 @@ import superjson from "superjson";
 import { productPath, productSeo } from "../client/src/lib/productSeo";
 import { dbProducts, productInventory } from "../drizzle/schema";
 import { SITE_ORIGIN } from "../shared/journal";
+import { SITE_NAME } from "../shared/branding";
 import {
   PRODUCT_PAGE_DATA_ID,
   type ProductPageSnapshot,
@@ -13,7 +14,7 @@ import { getProductAvailability, productAvailability } from "./inventoryDb";
 import { findLegacyProduct, toFrontendProduct } from "./productCatalog";
 
 const EMPTY_PRODUCT = {
-  title: "找不到商品｜椛 LAFLEUR",
+  title: `找不到商品｜${SITE_NAME}`,
   description: "請返回商品列表查看目前上架的水晶飾品。",
   name: "找不到商品",
   noindex: true,
@@ -126,10 +127,12 @@ async function findProductPage(id: string): Promise<ProductPageSnapshot> {
   const product = toFrontendProduct(
     row.active ? row : { ...row, active: true, scheduledPublishAt: null }
   );
-  const availability =
-    product.category !== "custom" && product.category !== "test"
-      ? productAvailability(match.inventory, product.isMonthlyLimited)
-      : undefined;
+  if (product.category === "custom" || product.category === "test") return { id, product };
+  const hasLimitedInventory = product.isMonthlyLimited ||
+    product.purchaseOptions?.some(option => option.stock != null && option.stock >= 0);
+  const availability = hasLimitedInventory
+    ? await getProductAvailability(id)
+    : productAvailability(match.inventory, false);
   return { id, product, availability };
 }
 

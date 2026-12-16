@@ -591,7 +591,7 @@ export default function MemberCenter() {
             </div>
             <div className="member-profile-line">
               <p className="text-xs tracking-[0.08em] text-sf-text mb-2 font-body">LINE 帳號</p>
-              {user.openId?.startsWith("line:") ? (
+              {user.lineConnected ? (
                 <p className="text-sm font-body text-sf-text">已綁定 LINE</p>
               ) : (
                 <div className="flex items-center justify-between gap-3">

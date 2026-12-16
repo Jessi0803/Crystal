@@ -82,10 +82,7 @@ function useProductListPrefetch() {
   return useCallback(() => {
     if (startedRef.current) return;
     startedRef.current = true;
-    void Promise.all([
-      utils.product.list.prefetch(undefined, { staleTime: 60_000 }),
-      utils.order.getProductSalesTotals.prefetch(undefined, { staleTime: 60_000 }),
-    ]).catch(() => {
+    void utils.product.list.prefetch(undefined, { staleTime: 60_000 }).catch(() => {
       startedRef.current = false;
     });
   }, [utils]);

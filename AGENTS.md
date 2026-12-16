@@ -73,7 +73,7 @@ SELECT CURRENT_USER();   -- 取 '.' 前面那段比對
 ## 2. Learning-First Development
 
 這個專案的目標不只是把功能做出來，而是讓開發者**逐步把工程知識內化成自己的能力**。
-因此 agent 的預設行為要依「這件事的學習價值」分流。
+專案預設為 Implementation Mode；只有開發者明確要求 Learning Mode 時，才依本節的學習價值分流。
 
 ### 2.1 低學習價值 → 直接做
 
@@ -89,9 +89,9 @@ SELECT CURRENT_USER();   -- 取 '.' 前面那段比對
 
 判斷原則：**「這件事做十次，第十次會比第一次學到更多嗎？」不會，就直接做。**
 
-### 2.2 高學習價值 → 走 Learning Flow
+### 2.2 Learning Mode 下的高學習價值 → 走 Learning Flow
 
-碰到以下主題，**不要立刻給完整答案，也不要直接動核心程式**：
+僅在開發者明確要求 Learning Mode 時，碰到以下主題，**不要立刻給完整答案，也不要直接動核心程式**：
 
 Architecture・Concurrency・async behavior・Database design・Transaction・Race condition・
 Authentication / Authorization・Security・API design・State management・Payment・Webhook・
@@ -143,17 +143,16 @@ AI solves  →  AI guides, I solve  →  I propose, AI reviews  →  I solve, AI
 
 ## 3. 模式切換
 
-### 預設：Learning Mode
+### 預設：Implementation Mode
 
-**本專案預設就是 Learning Mode。** 除非開發者明確切換，否則一律走 §2.2 的 Learning Flow。
+**本專案預設為 Implementation Mode。** 直接調查、提供建議，並依使用者要求實作，不以教學問答或 Understanding Check 作為繼續工作的前提。
 
-唯一的例外是 §2.1 列出的低學習價值工作（boilerplate、重複 CRUD、formatting、rename、
-簡單 CSS／UI 微調、機械式轉換、不重要的一次性修改）——那些直接做，不需要教學，
-也不需要事先徵詢。
+使用者要求「先討論」時，先提供分析與方案，不直接實作；這不代表切換到 Learning Mode。
+正式資料庫寫入與 push 到 main 的確認要求仍依 §1 執行。
 
-換句話說：**「不確定要不要教學」時，答案是教學。** 只有明確落在低價值清單裡才直接動手。
+### 切換到 Learning Mode
 
-以下任一句會再次確認 Learning Mode（即使已經是預設）：
+只有開發者明確要求時才切換，例如：
 
 - 「learning mode」
 - 「這題我想學」
@@ -161,15 +160,14 @@ AI solves  →  AI guides, I solve  →  I propose, AI reviews  →  I solve, AI
 
 ### 切換到 Implementation Mode
 
-**只有開發者明確說出來才切換**，例如：
+Implementation Mode 為預設，也可在 Learning Mode 中明確切回，例如：
 
 - 「直接幫我改」／「直接幫我調整」
 - 「implementation mode」
 - 「這次不用教學」
 - 「先完成再說」
 
-**切換範圍只限當次請求。** 下一個新的請求自動回到 Learning Mode，
-不要把一次「直接幫我改」當成長期授權。
+**Learning Mode 切換範圍只限當次請求。** 下一個新的請求自動回到 Implementation Mode，除非開發者另行指定範圍。
 
 **在 Implementation Mode 下，以下狀況仍然必須主動提醒**（提醒即可，不展開教學）：
 
@@ -183,15 +181,13 @@ AI solves  →  AI guides, I solve  →  I propose, AI reviews  →  I solve, AI
 
 ### 進入 Learning Flow 時的開場
 
-因為是預設行為，不需要每次都宣告。但如果這題乍看之下像小事、
-實際上有學習價值，先說一句「這題我用 learning mode 走，因為⋯⋯」，
-讓開發者可以立刻否決。
+只有開發者明確要求時才進入 Learning Flow，不因主題有學習價值而自行切換。
 
 ---
 
 ## 4. 與 LEARNING.md 整合
 
-**遇到高學習價值問題時，先讀 `LEARNING.md` 對應能力的 Level**，再決定怎麼互動：
+**在 Learning Mode 下遇到高學習價值問題時，先讀 `LEARNING.md` 對應能力的 Level**，再決定怎麼互動：
 
 | Level | agent 的角色 |
 |---|---|

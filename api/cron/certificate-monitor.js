@@ -76,7 +76,7 @@ function getSiteUrl() {
 }
 function renderCustomerEmailBrand() {
   const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
-  return `<img src="${src}" alt="\u691B LaFleur \u80FD\u91CF\u6C34\u6676" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+  return `<img src="${src}" alt="LaFleur" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");
@@ -601,7 +601,7 @@ var init_email = __esm({
     init_env();
     init_customConsultationNote();
     FROM_ADDRESS = "service@goodaytarot.com";
-    BRAND_NAME = "\u691B \xB7 LaFleur";
+    BRAND_NAME = "LaFleur";
     ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
     OPS_ALERT_EMAIL = process.env.CERT_ALERT_EMAIL?.trim() || ADMIN_ORDER_NOTIFICATION_EMAIL;
     SHIPPING_LABEL = {

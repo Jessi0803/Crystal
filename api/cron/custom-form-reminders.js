@@ -1,5 +1,5 @@
 // server/customFormReminders.ts
-import { sql as sql4 } from "drizzle-orm";
+import { sql as sql5 } from "drizzle-orm";
 
 // shared/const.ts
 var ONE_YEAR_MS = 1e3 * 60 * 60 * 24 * 365;
@@ -30,6 +30,7 @@ var users = mysqlTable("users", {
   email: varchar("email", { length: 320 }),
   // Email 會員密碼（bcrypt 雜湊）
   passwordHash: varchar("passwordHash", { length: 256 }),
+  sessionVersion: int("sessionVersion").default(0).notNull(),
   // Email 驗證狀態
   emailVerified: boolean("emailVerified").default(false).notNull(),
   // Email 驗證 token（有效期 24 小時）
@@ -69,6 +70,7 @@ var productInventory = mysqlTable("productInventory", {
 var inventoryLocks = mysqlTable("inventoryLocks", {
   id: int("id").autoincrement().primaryKey(),
   productId: varchar("productId", { length: 64 }).notNull(),
+  purchaseOptionId: varchar("purchaseOptionId", { length: 64 }),
   quantity: int("quantity").default(1).notNull(),
   // 鎖定的 session token（匿名用戶用）
   sessionToken: varchar("sessionToken", { length: 128 }).notNull(),
@@ -77,7 +79,10 @@ var inventoryLocks = mysqlTable("inventoryLocks", {
   // 關聯的訂單（付款成功後填入）
   orderId: int("orderId"),
   createdAt: timestamp("createdAt").defaultNow().notNull()
-});
+}, (table) => [
+  index("inventory_locks_product_expiry_idx").on(table.productId, table.expiresAt),
+  index("inventory_locks_order_idx").on(table.orderId)
+]);
 var orders = mysqlTable("orders", {
   id: int("id").autoincrement().primaryKey(),
   // 關聯會員（若為匿名購買則為 null）
@@ -637,7 +642,7 @@ var BRAND_LOGO_PATH = "/lafleur-brand-logo-v9.png";
 // server/email.ts
 import { Resend } from "resend";
 var FROM_ADDRESS = "service@goodaytarot.com";
-var BRAND_NAME = "\u691B \xB7 LaFleur";
+var BRAND_NAME = "LaFleur";
 var ADMIN_ORDER_NOTIFICATION_EMAIL = process.env.ADMIN_ORDER_NOTIFICATION_EMAIL ?? "goodaytarot@gmail.com";
 var OPS_ALERT_EMAIL = process.env.CERT_ALERT_EMAIL?.trim() || ADMIN_ORDER_NOTIFICATION_EMAIL;
 function getSiteUrl() {
@@ -645,7 +650,7 @@ function getSiteUrl() {
 }
 function renderCustomerEmailBrand() {
   const src = escapeHtml(`${getSiteUrl()}${BRAND_LOGO_PATH}`);
-  return `<img src="${src}" alt="\u691B LaFleur \u80FD\u91CF\u6C34\u6676" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
+  return `<img src="${src}" alt="LaFleur" width="210" height="70" style="display:block;width:210px;max-width:100%;height:auto;margin:0 auto;border:0;" />`;
 }
 function getResend() {
   if (!ENV.resendApiKey) throw new Error("RESEND_API_KEY \u672A\u8A2D\u5B9A");
@@ -723,6 +728,8 @@ async function sendCustomFormReminderEmail(payload) {
 import { eq as eq2 } from "drizzle-orm";
 
 // shared/coupons.ts
+var COUPON_DISCOUNT_PRODUCT_ID = "coupon-discount";
+var NON_PRODUCT_ORDER_ITEM_IDS = ["shipping", "shipping-fee", "payment-fee", COUPON_DISCOUNT_PRODUCT_ID, "promotion-discount"];
 var COUPON_RESERVATION_TTL_MS = 30 * 6e4;
 
 // server/lineMessage.ts
@@ -787,10 +794,24 @@ async function notifyLineCustomFormReminder(orderId, reminderStage) {
 }
 
 // server/orderDb.ts
-import { eq as eq4, desc, asc, and as and2, gte, sql as sql3, inArray } from "drizzle-orm";
+import { TRPCError as TRPCError2 } from "@trpc/server";
+
+// server/inventoryDb.ts
+import { eq as eq3, lt, gt as gt2, and as and2, inArray, sql as sql2 } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+var TRANSFER_HOLD_MS = 48 * 60 * 60 * 1e3;
+var NON_INVENTORY_PRODUCT_IDS = /* @__PURE__ */ new Set([...NON_PRODUCT_ORDER_ITEM_IDS, ...CUSTOM_PRODUCT_IDS]);
+async function releaseExpiredLocks() {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(inventoryLocks).where(lt(inventoryLocks.expiresAt, /* @__PURE__ */ new Date()));
+}
+
+// server/orderDb.ts
+import { eq as eq5, desc, asc, and as and3, gte, sql as sql4, inArray as inArray2, notInArray } from "drizzle-orm";
 
 // server/memberOrderAccess.ts
-import { eq as eq3, or, sql as sql2 } from "drizzle-orm";
+import { eq as eq4, or, sql as sql3 } from "drizzle-orm";
 
 // server/orderDb.ts
 function toPublicLogistics(logistics, events) {
@@ -824,23 +845,13 @@ function hydrateBalancePayment(row) {
     totalAmount: row.totalAmount ?? row.amount
   };
 }
-var balancePaymentColumnsEnsured = false;
-async function ensureBalancePaymentColumns(db) {
-  if (balancePaymentColumnsEnsured) return;
-  try {
-    await db.execute(sql3`ALTER TABLE \`orderBalancePayments\` ADD COLUMN \`transferReceiptUrl\` longtext NULL`);
-  } catch {
-  }
-  balancePaymentColumnsEnsured = true;
-}
 async function getOrderWithItems(merchantTradeNo) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureBalancePaymentColumns(db);
-  const [order] = await db.select().from(orders).where(eq4(orders.merchantTradeNo, merchantTradeNo)).limit(1);
+  const [order] = await db.select().from(orders).where(eq5(orders.merchantTradeNo, merchantTradeNo)).limit(1);
   if (!order) return null;
-  const items = await db.select().from(orderItems).where(eq4(orderItems.orderId, order.id));
-  const [logistics] = await db.select().from(logisticsOrders).where(eq4(logisticsOrders.orderId, order.id)).limit(1);
+  const items = await db.select().from(orderItems).where(eq5(orderItems.orderId, order.id));
+  const [logistics] = await db.select().from(logisticsOrders).where(eq5(logisticsOrders.orderId, order.id)).limit(1);
   const logisticsEventRows = logistics ? await db.select({
     id: logisticsEvents.id,
     eventKind: logisticsEvents.eventKind,
@@ -849,8 +860,8 @@ async function getOrderWithItems(merchantTradeNo) {
     message: logisticsEvents.message,
     occurredAt: logisticsEvents.occurredAt,
     receivedAt: logisticsEvents.receivedAt
-  }).from(logisticsEvents).where(eq4(logisticsEvents.logisticsOrderId, logistics.id)).orderBy(asc(logisticsEvents.occurredAt), asc(logisticsEvents.id)) : [];
-  const [balancePayment] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq4(orderBalancePayments.orderId, order.id)).limit(1);
+  }).from(logisticsEvents).where(eq5(logisticsEvents.logisticsOrderId, logistics.id)).orderBy(asc(logisticsEvents.occurredAt), asc(logisticsEvents.id)) : [];
+  const [balancePayment] = await db.select(balancePaymentLegacySelect).from(orderBalancePayments).where(eq5(orderBalancePayments.orderId, order.id)).limit(1);
   return {
     ...order,
     items,
@@ -905,7 +916,7 @@ async function executeRows(query) {
   return rowsFromExecuteResult(await db.execute(query));
 }
 async function hasReminderColumns() {
-  const rows = await executeRows(sql4`
+  const rows = await executeRows(sql5`
     SELECT COLUMN_NAME AS columnName
     FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE()
@@ -940,9 +951,9 @@ async function hasPendingCustomConsultation(merchantTradeNo) {
 }
 async function markReminderSent(orderId, reminderStage) {
   const column = getReminderColumn(reminderStage);
-  await executeRows(sql4`
+  await executeRows(sql5`
     UPDATE \`orders\`
-    SET ${sql4.raw(`\`${column}\``)} = NOW()
+    SET ${sql5.raw(`\`${column}\``)} = NOW()
     WHERE \`id\` = ${orderId}
   `);
 }
@@ -969,7 +980,7 @@ async function runCustomFormReminderJob() {
   if (!await hasReminderColumns()) {
     return { scanned: 0, sent3m: 0, sent24h: 0, sent72h: 0, skipped: 0, failed: 0 };
   }
-  const candidates = await executeRows(sql4`
+  const candidates = await executeRows(sql5`
     SELECT
       \`id\`,
       \`merchantTradeNo\`,
@@ -1058,6 +1069,7 @@ async function handler(req, res) {
     return;
   }
   try {
+    await releaseExpiredLocks().catch((error) => console.error("[inventory] expired holds cleanup failed", error));
     const result = await runCustomFormReminderJob();
     writeJson(res, 200, { ok: true, result });
   } catch (error) {

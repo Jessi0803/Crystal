@@ -486,12 +486,14 @@ export async function getUserByResetToken(token: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function updatePasswordAndClearToken(userId: number, passwordHash: string) {
+export async function updatePasswordAndClearToken(userId: number, token: string, passwordHash: string) {
   const db = await getDb();
   if (!db) throw new Error('Database not available');
-  await db.update(users)
-    .set({ passwordHash, resetToken: null, resetTokenExpiresAt: null, updatedAt: new Date() })
-    .where(eq(users.id, userId));
+  const now = new Date();
+  const [result] = await db.update(users)
+    .set({ passwordHash, resetToken: null, resetTokenExpiresAt: null, sessionVersion: sql`${users.sessionVersion} + 1`, updatedAt: now })
+    .where(and(eq(users.id, userId), eq(users.resetToken, token), gt(users.resetTokenExpiresAt, now)));
+  return result.affectedRows === 1;
 }
 
 export async function setVerifyToken(email: string, token: string, expiresAt: Date) {

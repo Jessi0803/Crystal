@@ -23,7 +23,8 @@ test.describe("navigation smoke", () => {
   }
 
   test("unknown route shows not found page", async ({ page }) => {
-    await page.goto("/not-a-real-route");
+    const response = await page.goto("/not-a-real-route");
+    expect(response?.status()).toBe(404);
     await expect(page.locator("body")).toContainText(/404|找不到|不存在/);
   });
 

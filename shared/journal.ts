@@ -1,3 +1,5 @@
+import { SITE_NAME } from "./branding";
+
 export const SITE_ORIGIN = "https://goodaytarot.com";
 export type JournalFigure = { src: string; alt: string; caption: string };
 export type JournalArticle = {
@@ -459,11 +461,11 @@ export const getJournalArticle = (slug: string) =>
 export function journalSeo(article?: JournalArticle) {
   const path = article ? `/journal/${article.slug}` : "/journal";
   const title = article
-    ? `${article.title}｜椛 · LaFleur 水晶專欄`
-    : "水晶專欄｜椛 · LaFleur・選晶與天然石知識";
+    ? `${article.title}｜${SITE_NAME} 水晶專欄`
+    : `水晶專欄｜${SITE_NAME}・選晶與天然石知識`;
   const description =
     article?.excerpt ??
-    "從招財選晶、月光石知識到高品選材與幽靈圖鑑，閱讀椛 · LaFleur 的水晶生活專欄。";
+    "從選晶指南、月光石與幽靈水晶知識，到日常配戴、保養與入門問答，閱讀LaFleur 的水晶生活專欄。";
   const image = new URL(article?.image ?? journalArticles[0].image, SITE_ORIGIN).href;
   const breadcrumbs = [
     { name: "首頁", path: "/" },
@@ -494,8 +496,8 @@ export function journalSeo(article?: JournalArticle) {
             description,
             image,
             mainEntityOfPage: SITE_ORIGIN + path,
-            author: { "@type": "Organization", name: "椛 · LaFleur" },
-            publisher: { "@type": "Organization", name: "椛 · LaFleur" },
+            author: { "@type": "Organization", name: "LaFleur" },
+            publisher: { "@type": "Organization", name: "LaFleur" },
           }
         : {
             "@context": "https://schema.org",

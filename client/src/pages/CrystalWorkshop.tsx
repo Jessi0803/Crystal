@@ -12,7 +12,7 @@ export default function CrystalWorkshop() {
     <div className={`editorial-page workshop-editorial workshop-refined ${experience ? "workshop-experience" : "workshop-entrepreneur"}`}>
       <header className="editorial-section workshop-head">
         <p className="editorial-kicker">LAFLEUR / WORKSHOP & COURSE</p>
-        <h1>{experience ? "生命靈數體驗課" : "水晶創業全能班"}</h1>
+        <h1>{experience ? "生命靈數體驗課" : "水晶創業全科班"}</h1>
         <p>
           一段留給自己的手作時光，或是一份事業的開始。
           <br />
@@ -29,7 +29,7 @@ export default function CrystalWorkshop() {
             href="/crystal-workshop?tab=entrepreneur"
             aria-current={!experience ? "page" : undefined}
           >
-            水晶創業全能班
+            水晶創業全科班
           </Link>
         </nav>
       </header>

@@ -10,7 +10,6 @@ import { buildFaqEmbedText, type FaqCategory } from "@shared/chatbotKnowledge";
 import { getDb } from "./db";
 import {
   embedKnowledgeText,
-  ensureChatbotKnowledgeTable,
   syncProductKnowledgeById,
 } from "./crystalKnowledge";
 
@@ -27,7 +26,6 @@ export class KnowledgeAdminError extends Error {
 async function requireDb() {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await ensureChatbotKnowledgeTable();
   return db;
 }
 

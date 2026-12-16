@@ -1,7 +1,8 @@
 /**
  * 庫存與庫存鎖定資料庫函式
  */
-import { eq, lt, and, sql } from "drizzle-orm";
+import { eq, ne, lt, gt, and, inArray, sql, type SQL } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { getDb } from "./db";
 import {
   productInventory,
@@ -16,30 +17,7 @@ import {
 import { CUSTOM_PRODUCT_IDS } from "../shared/const";
 import { NON_PRODUCT_ORDER_ITEM_IDS } from "../shared/coupons";
 
-let ordersColumnsEnsured = false;
-export async function ensureOrdersColumns() {
-  if (ordersColumnsEnsured) return;
-  const db = await getDb();
-  if (!db) return;
-  try {
-    await db.execute(sql`ALTER TABLE \`orders\` ADD COLUMN \`inventoryDeducted\` BOOLEAN NOT NULL DEFAULT FALSE`);
-  } catch { /* column already exists */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`orders\` ADD COLUMN \`transferReceiptUrl\` text NULL`);
-  } catch { /* column already exists */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`orders\` MODIFY COLUMN \`transferReceiptUrl\` longtext NULL`);
-  } catch { /* column type already compatible */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`orders\` ADD COLUMN \`freeShippingOverride\` BOOLEAN NOT NULL DEFAULT FALSE`);
-  } catch { /* column already exists */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`orderItems\` ADD COLUMN \`purchaseOptionId\` varchar(64) NULL`);
-  } catch { /* column already exists */ }
-  ordersColumnsEnsured = true;
-}
-
-const NO_EXPIRY_LOCK_DATE = new Date("2038-01-01T00:00:00.000Z");
+const TRANSFER_HOLD_MS = 48 * 60 * 60 * 1000;
 const NON_INVENTORY_PRODUCT_IDS = new Set([...NON_PRODUCT_ORDER_ITEM_IDS, ...CUSTOM_PRODUCT_IDS]);
 
 function shouldSkipInventory(productId: string) {
@@ -58,36 +36,6 @@ async function isMonthlyLimitedProduct(productId: string) {
 }
 
 type InventoryTransaction = Parameters<Parameters<NonNullable<Awaited<ReturnType<typeof getDb>>>["transaction"]>[0]>[0];
-
-async function adjustPurchaseOptionStock(
-  productId: string,
-  purchaseOptionId: string | null | undefined,
-  quantityDelta: number,
-  transaction?: InventoryTransaction
-) {
-  if (!purchaseOptionId) return false;
-  const db = transaction ?? await getDb();
-  if (!db) return false;
-
-  const query = db
-    .select({ purchaseOptions: dbProducts.purchaseOptions })
-    .from(dbProducts)
-    .where(eq(dbProducts.id, productId))
-    .limit(1);
-  const [product] = await (transaction ? query.for("update") : query);
-  const options = product?.purchaseOptions;
-  const option = options?.find((candidate) => candidate.id === purchaseOptionId);
-  if (!options || !option || option.stock == null) return false;
-  if (option.stock === -1) return true;
-
-  const nextOptions = options.map((candidate) =>
-    candidate.id === purchaseOptionId
-      ? { ...candidate, stock: Math.max(0, (candidate.stock ?? 0) + quantityDelta) }
-      : candidate
-  );
-  await db.update(dbProducts).set({ purchaseOptions: nextOptions }).where(eq(dbProducts.id, productId));
-  return true;
-}
 
 export async function getDefaultAllowPreorder(productId: string) {
   if (shouldSkipInventory(productId)) return false;
@@ -125,168 +73,145 @@ export async function upsertProductInventory(data: InsertProductInventory) {
   }
 }
 
-// ─── 庫存鎖定 ─────────────────────────────────────────────────────────────────
+// 所有庫存變更先鎖訂單，再依商品 ID 鎖定庫存來源。
+async function getStockPlan(tx: InventoryTransaction, orderId: number, itemFilter?: SQL) {
+  const items = await tx.select({
+    productId: orderItems.productId,
+    optionId: orderItems.purchaseOptionId,
+    quantity: orderItems.quantity,
+  }).from(orderItems).where(and(eq(orderItems.orderId, orderId), itemFilter));
 
-/**
- * 嘗試鎖定庫存（預設結帳保留 10 分鐘）
- * 回傳 { success: true } 或 { success: false, reason }
- */
-export async function acquireInventoryLock(
-  productId: string,
-  quantity: number,
-  sessionToken: string,
-  ttlMs: number | null = 10 * 60 * 1000
-): Promise<{ success: boolean; reason?: string }> {
-  const db = await getDb();
-  if (!db) return { success: false, reason: "Database not available" };
-
-  if (shouldSkipInventory(productId)) {
-    return { success: true };
-  }
-
-  // 先清除過期鎖定
-  await releaseExpiredLocks();
-
-  // 查詢商品庫存設定
-  const inv = await getProductInventory(productId);
-  const monthlyLimited = await isMonthlyLimitedProduct(productId);
-
-  // 無限庫存（stock = -1）或未設定庫存 → 直接允許
-  if (!inv || inv.stock === -1) {
-    await createLock(productId, quantity, sessionToken, ttlMs);
-    return { success: true };
-  }
-
-  if (inv.stock <= 0) {
-    if (monthlyLimited) {
-      return { success: false, reason: "商品已售完" };
+  const productIds = Array.from(new Set(items.map(item => item.productId)))
+    .filter(id => !shouldSkipInventory(id))
+    .sort();
+  const plans = [];
+  for (const productId of productIds) {
+    const [product] = await tx.select({
+      isMonthlyLimited: dbProducts.isMonthlyLimited,
+      options: dbProducts.purchaseOptions,
+    }).from(dbProducts).where(eq(dbProducts.id, productId)).limit(1).for("update");
+    const [inventory] = await tx.select({ stock: productInventory.stock })
+      .from(productInventory).where(eq(productInventory.productId, productId)).limit(1).for("update");
+    const options = product?.options ?? [];
+    const quantities = new Map<string | null, number>();
+    for (const item of items) {
+      if (item.productId !== productId) continue;
+      const option = options.find(option => option.id === item.optionId);
+      const key = option?.stock != null ? option.id : null;
+      quantities.set(key, (quantities.get(key) ?? 0) + item.quantity);
     }
-    await createLock(productId, quantity, sessionToken, ttlMs);
-    return { success: true };
+    plans.push({ productId, monthly: product?.isMonthlyLimited === true, inventory, options, quantities });
   }
-
-  // 計算目前有效鎖定數量
-  const now = new Date();
-  const activeLocks = await db
-    .select()
-    .from(inventoryLocks)
-    .where(
-      and(
-        eq(inventoryLocks.productId, productId),
-        sql`${inventoryLocks.expiresAt} > NOW()`
-      )
-    );
-
-  const lockedQty = activeLocks.reduce((sum, l) => sum + l.quantity, 0);
-  const availableQty = inv.stock - lockedQty;
-
-  if (availableQty < quantity) {
-    if (monthlyLimited) {
-      return { success: false, reason: "商品庫存不足" };
-    }
-    // 庫存不足仍允許下單（視為預購）
-    await createLock(productId, quantity, sessionToken, ttlMs);
-    return { success: true };
-  }
-
-  await createLock(productId, quantity, sessionToken, ttlMs);
-  return { success: true };
+  return plans;
 }
 
-async function createLock(productId: string, quantity: number, sessionToken: string, ttlMs: number | null) {
-  const db = await getDb();
-  if (!db) return;
+type StockPlan = Awaited<ReturnType<typeof getStockPlan>>[number];
 
-  const expiresAt = ttlMs == null ? NO_EXPIRY_LOCK_DATE : new Date(Date.now() + ttlMs);
-
-  await db.insert(inventoryLocks).values({
-    productId,
-    quantity,
-    sessionToken,
-    expiresAt,
+async function checkLimitedStock(tx: InventoryTransaction, plan: StockPlan, orderId: number, now: Date) {
+  const limited = Array.from(plan.quantities).filter(([optionId]) => {
+    const stock = optionId
+      ? plan.options.find(option => option.id === optionId)?.stock
+      : plan.monthly ? plan.inventory?.stock : null;
+    return stock != null && stock >= 0;
   });
+  if (!limited.length) return limited;
+
+  const activeHolds = await tx.select({
+    orderId: inventoryLocks.orderId,
+    quantity: inventoryLocks.quantity,
+    optionId: inventoryLocks.purchaseOptionId,
+  }).from(inventoryLocks)
+    .where(and(eq(inventoryLocks.productId, plan.productId), gt(inventoryLocks.expiresAt, now)))
+    .for("update");
+
+  for (const [optionId, quantity] of limited) {
+    const stock = optionId
+      ? plan.options.find(option => option.id === optionId)?.stock ?? 0
+      : plan.inventory?.stock ?? 0;
+    const heldByOthers = activeHolds.reduce((total, hold) =>
+      hold.optionId === optionId && hold.orderId !== orderId ? total + hold.quantity : total, 0);
+    if (stock - heldByOthers < quantity) {
+      throw new TRPCError({ code: "CONFLICT", message: "訂單內的限量商品庫存不足，請聯繫客服確認" });
+    }
+  }
+  return limited;
 }
 
-/**
- * 釋放過期的庫存鎖定
- */
+export async function reserveInventoryForTransfer(
+  tx: InventoryTransaction,
+  order: { id: number; merchantTradeNo: string; inventoryDeducted: boolean },
+  itemFilter?: SQL,
+) {
+  if (order.inventoryDeducted && !itemFilter) return;
+  const plans = await getStockPlan(tx, order.id, itemFilter);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + TRANSFER_HOLD_MS);
+  const holds: InsertInventoryLock[] = [];
+  for (const plan of plans) {
+    const quantities = await checkLimitedStock(tx, plan, order.id, now);
+    for (const [purchaseOptionId, quantity] of quantities) {
+      holds.push({ productId: plan.productId, purchaseOptionId, quantity, expiresAt, orderId: order.id, sessionToken: order.merchantTradeNo });
+    }
+  }
+  await tx.delete(inventoryLocks).where(eq(inventoryLocks.orderId, order.id));
+  if (holds.length) await tx.insert(inventoryLocks).values(holds);
+}
+
 export async function releaseExpiredLocks() {
   const db = await getDb();
   if (!db) return;
-
-  const now = new Date();
-  await db
-    .delete(inventoryLocks)
-    .where(lt(inventoryLocks.expiresAt, now));
+  await db.delete(inventoryLocks).where(lt(inventoryLocks.expiresAt, new Date()));
 }
 
-/**
- * 釋放特定 session 的鎖定（付款成功或取消時）
- */
-export async function releaseSessionLocks(sessionToken: string) {
-  const db = await getDb();
-  if (!db) return;
-
-  await db
-    .delete(inventoryLocks)
-    .where(eq(inventoryLocks.sessionToken, sessionToken));
+async function applyStockChange(tx: InventoryTransaction, plan: StockPlan, direction: -1 | 1) {
+  const baseQty = plan.quantities.get(null);
+  if (baseQty && plan.inventory && plan.inventory.stock !== -1) {
+    await tx.update(productInventory)
+      .set({ stock: Math.max(0, plan.inventory.stock + direction * baseQty) })
+      .where(eq(productInventory.productId, plan.productId));
+  }
+  let changed = false;
+  const options = plan.options.map(option => {
+    const quantity = plan.quantities.get(option.id);
+    if (!quantity || option.stock == null || option.stock === -1) return option;
+    changed = true;
+    return { ...option, stock: Math.max(0, option.stock + direction * quantity) };
+  });
+  if (changed) await tx.update(dbProducts).set({ purchaseOptions: options }).where(eq(dbProducts.id, plan.productId));
 }
 
-/**
- * 庫存扣減：已扣減過（inventoryDeducted=true）則跳過，防止重複
- */
+/** 呼叫端需先鎖住訂單並確認尚未扣庫存。 */
+export async function deductOrderInventory(orderId: number, tx: InventoryTransaction, requireAvailableStock = false, itemFilter?: SQL) {
+  const plans = await getStockPlan(tx, orderId, itemFilter);
+  if (requireAvailableStock) {
+    const now = new Date();
+    for (const plan of plans) await checkLimitedStock(tx, plan, orderId, now);
+  }
+  for (const plan of plans) await applyStockChange(tx, plan, -1);
+  await tx.update(orders).set({ inventoryDeducted: true }).where(eq(orders.id, orderId));
+  await tx.delete(inventoryLocks).where(eq(inventoryLocks.orderId, orderId));
+}
+
+export function getBalanceTransferInventoryItemId(notifyData: unknown) {
+  const metadata = notifyData as { source?: string; inventoryItemId?: number } | null;
+  return metadata?.source === "balance_atm_checkout" || metadata?.source === "admin_manual_balance_confirmation"
+    ? metadata.inventoryItemId : undefined;
+}
+
 export async function deductInventoryAfterPayment(merchantTradeNo: string) {
   const db = await getDb();
   if (!db) return;
-
-  await ensureOrdersColumns();
-
-  const [order] = await db
-    .select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted })
-    .from(orders)
-    .where(eq(orders.merchantTradeNo, merchantTradeNo))
-    .limit(1);
-  if (!order || order.inventoryDeducted) return;
-
-  await deductOrderInventory(order.id);
-}
-
-/** 呼叫端持有訂單列鎖時，付款狀態與扣庫存可在同一交易完成。 */
-export async function deductOrderInventory(orderId: number, transaction?: InventoryTransaction) {
-  const db = transaction ?? await getDb();
-  if (!db) return;
-
-  const items = await db
-    .select({ productId: orderItems.productId, purchaseOptionId: orderItems.purchaseOptionId, quantity: orderItems.quantity })
-    .from(orderItems)
-    .where(eq(orderItems.orderId, orderId));
-
-  for (const item of items) {
-    if (shouldSkipInventory(item.productId)) continue;
-    const handledByPurchaseOption = await adjustPurchaseOptionStock(item.productId, item.purchaseOptionId, -item.quantity, transaction);
-    if (handledByPurchaseOption) continue;
-    await db
-      .update(productInventory)
-      .set({ stock: sql`GREATEST(0, ${productInventory.stock} - ${item.quantity})` })
-      .where(
-        and(
-          eq(productInventory.productId, item.productId),
-          sql`${productInventory.stock} != -1`
-        )
-      );
-  }
-
-  await db
-    .update(orders)
-    .set({ inventoryDeducted: true })
-    .where(eq(orders.id, orderId));
+  await db.transaction(async tx => {
+    const [order] = await tx.select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted })
+      .from(orders).where(eq(orders.merchantTradeNo, merchantTradeNo)).limit(1).for("update");
+    if (order && !order.inventoryDeducted) await deductOrderInventory(order.id, tx);
+  });
 }
 
 export async function deductInventoryAfterBalancePayment(balanceMerchantTradeNo: string) {
   const db = await getDb();
   if (!db) return;
 
-  await ensureOrdersColumns();
 
   const [balance] = await db
     .select({ orderId: orderBalancePayments.orderId })
@@ -305,96 +230,78 @@ export async function deductInventoryAfterBalancePayment(balanceMerchantTradeNo:
   await deductInventoryAfterPayment(order.merchantTradeNo);
 }
 
-/**
- * 庫存還原：只有曾扣減過才加回
- */
+/** 庫存還原與保留釋放需可重複呼叫。 */
 export async function restoreInventoryOnCancel(merchantTradeNo: string) {
   const db = await getDb();
   if (!db) return;
-
-  await ensureOrdersColumns();
-
-  const [order] = await db
-    .select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted })
-    .from(orders)
-    .where(eq(orders.merchantTradeNo, merchantTradeNo))
-    .limit(1);
-  if (!order || !order.inventoryDeducted) return;
-
-  const items = await db
-    .select({ productId: orderItems.productId, purchaseOptionId: orderItems.purchaseOptionId, quantity: orderItems.quantity })
-    .from(orderItems)
-    .where(eq(orderItems.orderId, order.id));
-
-  for (const item of items) {
-    if (shouldSkipInventory(item.productId)) continue;
-    const handledByPurchaseOption = await adjustPurchaseOptionStock(item.productId, item.purchaseOptionId, item.quantity);
-    if (handledByPurchaseOption) continue;
-    await db
-      .update(productInventory)
-      .set({ stock: sql`${productInventory.stock} + ${item.quantity}` })
-      .where(
-        and(
-          eq(productInventory.productId, item.productId),
-          sql`${productInventory.stock} != -1`
-        )
-      );
-  }
-
-  await db
-    .update(orders)
-    .set({ inventoryDeducted: false })
-    .where(eq(orders.merchantTradeNo, merchantTradeNo));
-}
-
-/**
- * 依訂單商品鎖定庫存；ttlMs 為 null 時代表長期保留，直到確認收款或取消訂單。
- */
-export async function acquireInventoryLocksForOrder(
-  merchantTradeNo: string,
-  ttlMs: number | null
-): Promise<{ success: boolean; reason?: string }> {
-  const db = await getDb();
-  if (!db) return { success: false, reason: "Database not available" };
-
-  const [order] = await db
-    .select({ id: orders.id })
-    .from(orders)
-    .where(eq(orders.merchantTradeNo, merchantTradeNo))
-    .limit(1);
-  if (!order) return { success: false, reason: "找不到訂單" };
-
-  const items = await db
-    .select({ productId: orderItems.productId, purchaseOptionId: orderItems.purchaseOptionId, quantity: orderItems.quantity })
-    .from(orderItems)
-    .where(eq(orderItems.orderId, order.id));
-
-  await releaseSessionLocks(merchantTradeNo);
-
-  for (const item of items) {
-    if (shouldSkipInventory(item.productId)) continue;
-    const handledByPurchaseOption = await adjustPurchaseOptionStock(item.productId, item.purchaseOptionId, 0);
-    if (handledByPurchaseOption) continue;
-    const result = await acquireInventoryLock(item.productId, item.quantity, merchantTradeNo, ttlMs);
-    if (!result.success) {
-      await releaseSessionLocks(merchantTradeNo);
-      return result;
+  await db.transaction(async tx => {
+    const [order] = await tx.select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted, isCustomOrder: orders.isCustomOrder })
+      .from(orders).where(eq(orders.merchantTradeNo, merchantTradeNo)).limit(1).for("update");
+    if (!order) return;
+    if (order.inventoryDeducted) {
+      const [pendingBalance] = order.isCustomOrder ? await tx.select({ notifyData: orderBalancePayments.ecpayNotifyData })
+        .from(orderBalancePayments).where(and(eq(orderBalancePayments.orderId, order.id),
+          eq(orderBalancePayments.paymentMethod, "atm"),
+          inArray(orderBalancePayments.paymentStatus, ["pending", "transfer_pending"]))).limit(1).for("update") : [];
+      const pendingItemId = getBalanceTransferInventoryItemId(pendingBalance?.notifyData);
+      const plans = await getStockPlan(tx, order.id, pendingItemId ? ne(orderItems.id, pendingItemId) : undefined);
+      for (const plan of plans) await applyStockChange(tx, plan, 1);
+      await tx.update(orders).set({ inventoryDeducted: false }).where(eq(orders.id, order.id));
     }
-  }
-
-  return { success: true };
+    await tx.delete(inventoryLocks).where(eq(inventoryLocks.orderId, order.id));
+  });
 }
 
-/**
- * 查詢商品目前可購買狀態
- */
-export async function getProductAvailability(productId: string) {
+export async function getProductBatchAvailability(productIds: string[]) {
+  const ids = Array.from(new Set(productIds));
+  if (!ids.length) return [];
   const db = await getDb();
-  if (!db) return productAvailability(null, false);
+  if (!db) throw new Error("Database not available");
+  const [inventoryRows, products, heldRows] = await Promise.all([
+    db.select({
+      productId: productInventory.productId,
+      stock: productInventory.stock,
+      preorderNote: productInventory.preorderNote,
+    }).from(productInventory).where(inArray(productInventory.productId, ids)),
+    db.select({
+      id: dbProducts.id, isMonthlyLimited: dbProducts.isMonthlyLimited,
+    }).from(dbProducts).where(inArray(dbProducts.id, ids)),
+    db.select({
+      productId: inventoryLocks.productId,
+      purchaseOptionId: inventoryLocks.purchaseOptionId,
+      quantity: sql<number>`SUM(${inventoryLocks.quantity})`.mapWith(Number),
+    }).from(inventoryLocks)
+      .where(and(inArray(inventoryLocks.productId, ids), gt(inventoryLocks.expiresAt, new Date())))
+      .groupBy(inventoryLocks.productId, inventoryLocks.purchaseOptionId),
+  ]);
+  const stockById = new Map(inventoryRows.map(row => [row.productId, row]));
+  const monthlyIds = new Set(products.filter(row => row.isMonthlyLimited).map(row => row.id));
+  const heldByProduct = new Map<string, Map<string | null, number>>();
+  for (const row of heldRows) {
+    let held = heldByProduct.get(row.productId);
+    if (!held) {
+      held = new Map();
+      heldByProduct.set(row.productId, held);
+    }
+    held.set(row.purchaseOptionId, row.quantity);
+  }
+  return ids.map(productId => {
+    const inventory = stockById.get(productId);
+    const held = heldByProduct.get(productId) ?? new Map<string | null, number>();
+    const availableInventory = inventory && inventory.stock !== -1
+      ? { ...inventory, stock: Math.max(0, inventory.stock - (held.get(null) ?? 0)) }
+      : inventory;
+    return {
+      productId,
+      ...productAvailability(availableInventory ?? null, monthlyIds.has(productId)),
+      heldOptionQuantities: Object.fromEntries(Array.from(held).filter((entry): entry is [string, number] => entry[0] !== null)),
+    };
+  });
+}
 
-  const inv = await getProductInventory(productId);
-  const monthlyLimited = await isMonthlyLimitedProduct(productId);
-  return productAvailability(inv, monthlyLimited);
+export async function getProductAvailability(productId: string) {
+  const [availability] = await getProductBatchAvailability([productId]);
+  return availability;
 }
 
 export function productAvailability(

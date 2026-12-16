@@ -31,7 +31,7 @@ export default function JournalArticle() {
           <p className="editorial-kicker">{article.category}</p>
           <h1>{article.title}</h1>
           <p>{article.excerpt}</p>
-          <div className="journal-article-meta"><small>椛 · LaFleur 編輯室</small><small>約 {readingMinutes} 分鐘閱讀</small></div>
+          <div className="journal-article-meta"><small>LaFleur 編輯室</small><small>約 {readingMinutes} 分鐘閱讀</small></div>
         </header>
         <figure className="editorial-section journal-cover">
           <img

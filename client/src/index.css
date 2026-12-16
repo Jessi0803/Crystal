@@ -1288,6 +1288,8 @@ html.storefront .editorial-product-image { overflow: hidden; background: var(--s
 html.storefront .editorial-product-image img { aspect-ratio: 1/1.04; transition: transform .6s; }
 
 html.storefront .editorial-product-tags { min-width: 0; width: 100%; margin: 6px 0 0; font-size: 11px; line-height: 1.5; }
+html.storefront .product-card-series { margin: 0 0 7px; font-family: 'Noto Sans TC', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10px; font-weight: 400; line-height: 1.8; letter-spacing: .12em; color: var(--sf-text-muted); overflow-wrap: anywhere; }
+html.storefront .editorial-product > .product-card-series { margin: 10px 0 0; }
 html.storefront .editorial-product-label { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding-top: 6px; }
 html.storefront .editorial-product-label h3 { min-width: 0; margin: 0; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 html.storefront .editorial-product-label p { margin: 0; font-size: 12px; line-height: 1.7; text-align: right; white-space: nowrap; color: var(--sf-text); }
@@ -1854,7 +1856,6 @@ html.storefront .story-sheet-design a { align-self: start; }
 html.storefront .story-sheet-name .story-sheet-content { height: 100%; display: grid; place-items: center; text-align: center; padding: clamp(20px, 6cqw, 36px); padding-bottom: 56px; }
 html.storefront .story-sheet-name .story-name-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-position: 55% 60%; filter: saturate(.45) sepia(.08); }
 html.storefront .story-name-copy { position: relative; width: 100%; max-width: 380px; padding: clamp(32px, 9cqw, 48px) clamp(12px, 4cqw, 24px); background: rgb(253 251 248 / 86%); }
-html.storefront .story-name-watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-family: 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif; font-size: 65cqw; font-weight: 300; line-height: 1; color: rgb(101 90 76 / 5%); pointer-events: none; user-select: none; }
 html.storefront .story-name-copy > :is(h2, p) { position: relative; }
 html.storefront .story-sheet-name .story-eyebrow { margin-bottom: 22px; }
 html.storefront .story-sheet-name h2 { margin-bottom: 30px; }
@@ -2117,6 +2118,12 @@ html.storefront .brand-image-mark img, .admin-brand .brand-image-mark img { posi
 html.storefront .storefront-navbar .brand-image-mark { width: 96px; }
 html.storefront footer .brand-image-mark { width: 112px; }
 html.storefront .brand-image-mark-light img { filter: brightness(0) invert(1); opacity: .9; }
+html.storefront .story-sheet-closing .story-signature .brand-image-mark { width: clamp(112px, 34cqw, 160px); }
+html.storefront .story-sheet-closing .story-signature img { opacity: .85; }
+html.storefront .story-cover-top .brand-image-mark { width: clamp(160px, 52cqw, 250px); }
+html.storefront .story-cover-top .story-cover-subtitle { display: block; margin-top: 30px; font-size: 8px; letter-spacing: .24em; }
+html.storefront .story-name-logo .brand-image-mark { width: clamp(112px, 31cqw, 150px); margin-inline: auto; }
+html.storefront .story-name-logo .brand-image-mark img { filter: brightness(0); }
 @media (max-width: 374px) {
   html.storefront .storefront-navbar .brand-image-mark { width: 88px; }
 }
@@ -2478,6 +2485,39 @@ html.storefront .journal-index-section-head .editorial-kicker { font-size: 9px; 
 html.storefront .journal-index-section-head h2 { font-size: 25px; font-weight: 400; }
 html.storefront .journal-index-section-head > span { position: absolute; bottom: 0; right: 0; font-size: 11px; color: var(--sf-text-muted); }
 html.storefront .journal-index .journal-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 48px 40px; }
+/* 專欄整合入門知識：圖文選讀與日常問答共用主題入口。 */
+html.storefront .journal-index-head > p:not(.editorial-kicker) { font-size: 14px; line-height: 2; margin-top: 22px; color: var(--sf-text); }
+html.storefront .journal-notes-shortcut { display: inline-flex; align-items: center; gap: 16px; margin-top: 22px; font-size: 11px; line-height: 1.9; color: var(--sf-text-muted); }
+html.storefront .journal-topics { display: flex; gap: 32px; flex-wrap: wrap; padding-block: 0 30px; }
+html.storefront .journal-topics button { min-height: 44px; padding: 10px 0; border-bottom: 1px solid transparent; font-size: 12px; letter-spacing: .08em; color: var(--sf-text-muted); }
+html.storefront .journal-topics button[aria-pressed="true"] { border-color: var(--sf-accent); color: var(--sf-ink); }
+html.storefront .journal-notes { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); gap: 9%; padding-block: 56px 72px; border-top: 1px solid var(--sf-line-strong); scroll-margin-top: 100px; }
+html.storefront .journal-notes-intro .editorial-kicker { font-size: 9px; margin-bottom: 18px; }
+html.storefront .journal-notes-intro h2 { font-size: clamp(23px,2.4vw,29px); font-weight: 400; line-height: 1.8; margin-bottom: 20px; }
+html.storefront .journal-notes-intro > p:not(.editorial-kicker) { font-size: 13px; color: var(--sf-text-muted); line-height: 2; }
+html.storefront .journal-notes-intro figure { width: 80%; margin-top: 36px; }
+html.storefront .journal-notes-intro img { width: 100%; aspect-ratio: 5 / 4; object-fit: cover; }
+html.storefront .journal-notes-intro figcaption { font-size: 8px; letter-spacing: .14em; color: var(--sf-text-muted); margin-top: 12px; }
+html.storefront .journal-note { border-bottom: 1px solid var(--sf-line); }
+html.storefront .journal-note h3 { margin: 0; }
+html.storefront .journal-note button { width: 100%; display: grid; grid-template-columns: 24px minmax(0,1fr) 17px; gap: 16px; align-items: baseline; padding-block: 22px; text-align: left; font-size: 14px; line-height: 1.9; font-weight: 400; }
+html.storefront .journal-note-number { font-size: 10px; letter-spacing: .1em; color: var(--sf-text-muted); }
+html.storefront .journal-note button svg { align-self: center; color: var(--sf-text-muted); }
+html.storefront .journal-note-content { padding: 0 26px 24px 40px; }
+html.storefront .journal-note-content p { font-size: 13px; line-height: 2.1; color: var(--sf-text); }
+html.storefront .journal-note-content a { display: inline-flex; gap: 14px; align-items: center; margin-top: 18px; font-size: 11px; }
+html.storefront .journal-discover { padding-block: 48px 64px; text-align: center; border-top: 1px solid var(--sf-line); }
+html.storefront .journal-discover .editorial-kicker { font-size: 9px; }
+html.storefront .journal-discover h2 { font-size: clamp(22px,2.3vw,28px); font-weight: 400; margin-block: 24px 18px; line-height: 1.8; }
+html.storefront .journal-discover > p:not(.editorial-kicker) { font-size: 13px; color: var(--sf-text-muted); line-height: 2; }
+html.storefront .journal-discover a { display: inline-flex; gap: 26px; align-items: center; margin-top: 28px; font-size: 12px; }
+@media (max-width: 639px) {
+  html.storefront .journal-topics { gap: 24px; padding-bottom: 24px; }
+  html.storefront .journal-notes { grid-template-columns: minmax(0,1fr); gap: 28px; padding-block: 36px 44px; }
+  html.storefront .journal-notes-intro figure { display: none; }
+  html.storefront .journal-note button { gap: 12px; }
+  html.storefront .journal-note-content { padding-left: 36px; padding-right: 0; }
+}
 html.storefront :is(.journal-index,.journal-article-page) .journal-card { border: 0; background: transparent; }
 html.storefront :is(.journal-index,.journal-article-page) .journal-card img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
 html.storefront :is(.journal-index,.journal-article-page) .journal-card-copy { padding: 22px 0 0; }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { productColorInput, secondaryProductColorInput } from "../productColorInput";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
@@ -10,8 +10,9 @@ import { removeProductKnowledge, syncProductKnowledge, syncProductKnowledgeById 
 import { recordAuditEventSafely } from "../auditDb";
 import { getProductSalesTotals } from "../orderDb";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
+import { products as legacyProducts } from "../../client/src/lib/data";
 import { RICH_TEXT_MAX_LENGTH } from "@shared/richText";
-import { findLegacyProduct, labelsForCategories, normalizeProductCategories, PRODUCT_CATEGORY_OVERRIDES, toFrontendProduct } from "../productCatalog";
+import { findLegacyProduct, normalizeProductCategories, toFrontendProduct } from "../productCatalog";
 import { sanitizeBenefits } from "../richTextSanitize";
 import { BlobUploadError, UPLOADABLE_IMAGE_TYPES, putPublicImage } from "../blobStorage";
 
@@ -33,7 +34,6 @@ async function uploadImageToBlob(folder: string, input: z.infer<typeof ImageUplo
   }
 }
 
-let tableEnsured = false;
 
 async function trySyncChatbotKnowledge(action: () => Promise<void>, productIds: string[] = []) {
   try {
@@ -50,132 +50,6 @@ async function trySyncChatbotKnowledge(action: () => Promise<void>, productIds: 
       details: { productIds, error: error instanceof Error ? error.message : String(error) },
     });
   }
-}
-
-async function ensureProductsTable() {
-  if (tableEnsured) return;
-  const db = await getDb();
-  if (!db) return;
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS \`products\` (
-      \`id\` varchar(64) NOT NULL,
-      \`name\` varchar(200) NOT NULL,
-      \`subtitle\` varchar(200) NOT NULL DEFAULT '',
-      \`category\` varchar(64) NOT NULL,
-      \`categoryLabel\` varchar(64) NOT NULL,
-      \`categories\` json DEFAULT NULL,
-      \`categoryLabels\` json DEFAULT NULL,
-      \`price\` int NOT NULL,
-      \`originalPrice\` int DEFAULT NULL,
-      \`priceRange\` varchar(200) DEFAULT NULL,
-      \`depositRange\` varchar(200) DEFAULT NULL,
-      \`image\` mediumtext NOT NULL,
-      \`images\` json DEFAULT NULL,
-      \`tags\` json DEFAULT NULL,
-      \`description\` text DEFAULT NULL,
-      \`story\` text DEFAULT NULL,
-      \`benefits\` json DEFAULT NULL,
-      \`suitableFor\` json DEFAULT NULL,
-      \`howToUse\` json DEFAULT NULL,
-      \`disclaimer\` text DEFAULT NULL,
-      \`crystalType\` text DEFAULT NULL,
-      \`color\` varchar(100) DEFAULT NULL,
-      \`secondaryColor\` varchar(100) DEFAULT NULL,
-      \`featured\` boolean NOT NULL DEFAULT false,
-      \`active\` boolean NOT NULL DEFAULT true,
-      \`isMonthlyLimited\` boolean NOT NULL DEFAULT false,
-      \`twoItemFreeShippingEligible\` boolean NOT NULL DEFAULT true,
-      \`claspOptions\` json DEFAULT NULL,
-      \`showWristSize\` boolean NOT NULL DEFAULT true,
-      \`showFitPreference\` boolean NOT NULL DEFAULT true,
-      \`wristSizeMin\` decimal(4,1) NOT NULL DEFAULT 13.0,
-      \`wristSizeMax\` decimal(4,1) NOT NULL DEFAULT 19.0,
-      \`wristSizePriceRules\` json DEFAULT NULL,
-      \`purchaseOptions\` json DEFAULT NULL,
-      \`scheduledPublishAt\` timestamp DEFAULT NULL,
-      \`sortOrder\` int NOT NULL DEFAULT 0,
-      \`createdAt\` timestamp NOT NULL DEFAULT (now()),
-      \`updatedAt\` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
-      PRIMARY KEY (\`id\`)
-    )
-  `);
-  // 若資料表已存在但 image 欄位是 text（64KB 上限），升級為 mediumtext（16MB）
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` MODIFY COLUMN \`image\` mediumtext NOT NULL`);
-  } catch { /* 已是 mediumtext 或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`scheduledPublishAt\` timestamp NULL DEFAULT NULL`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`isMonthlyLimited\` boolean NOT NULL DEFAULT false`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`twoItemFreeShippingEligible\` boolean NOT NULL DEFAULT true`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`categories\` json DEFAULT NULL`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`categoryLabels\` json DEFAULT NULL`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`images\` json DEFAULT NULL`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`claspOptions\` json DEFAULT NULL`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`showWristSize\` boolean NOT NULL DEFAULT true`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`showFitPreference\` boolean NOT NULL DEFAULT true`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`wristSizeMin\` decimal(4,1) NOT NULL DEFAULT 13.0`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`wristSizeMax\` decimal(4,1) NOT NULL DEFAULT 19.0`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`wristSizePriceRules\` json DEFAULT NULL`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    await db.execute(sql`ALTER TABLE \`products\` ADD COLUMN \`purchaseOptions\` json DEFAULT NULL`);
-  } catch { /* 欄位已存在或其他無害錯誤，略過 */ }
-  try {
-    const existingProductRules: Record<string, { maxWristSize: number; price: number }[]> = {
-      "d004-morning-whisper": [
-        { maxWristSize: 13.5, price: 1700 },
-        { maxWristSize: 17, price: 1800 },
-        { maxWristSize: 19, price: 1900 },
-      ],
-      "d005-moon-clear-heart": [
-        { maxWristSize: 13.5, price: 1480 },
-        { maxWristSize: 17, price: 1580 },
-        { maxWristSize: 19, price: 1680 },
-      ],
-    };
-    for (const [id, rules] of Object.entries(existingProductRules)) {
-      await db.execute(sql`
-        UPDATE \`products\`
-        SET \`wristSizePriceRules\` = ${JSON.stringify(rules)}
-        WHERE \`id\` = ${id}
-          AND \`wristSizePriceRules\` IS NULL
-      `);
-    }
-  } catch { /* 補既有手圍價格失敗不影響商品列表 */ }
-  try {
-    for (const [id, categories] of Object.entries(PRODUCT_CATEGORY_OVERRIDES)) {
-      await db.execute(sql`
-        UPDATE \`products\`
-        SET \`categories\` = ${JSON.stringify(categories)},
-            \`categoryLabels\` = ${JSON.stringify(labelsForCategories(categories))}
-        WHERE \`id\` = ${id}
-          AND (\`categories\` IS NULL OR JSON_LENGTH(\`categories\`) = 0)
-      `);
-    }
-  } catch { /* 補分類失敗不影響商品列表 */ }
-  tableEnsured = true;
 }
 
 export async function publishDueProducts() {
@@ -311,12 +185,27 @@ export function rankTopSellers<T extends { id: string; featured?: boolean; sortO
     .slice(0, limit);
 }
 
+async function getPublicCatalog() {
+  await publishDueProducts();
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品資料暫時無法載入" });
+  const rows = await db.select().from(dbProducts)
+    .where(or(eq(dbProducts.active, true), inArray(dbProducts.id, legacyProducts.map(product => product.id))));
+  const managedIds = new Set(rows.map(product => product.id));
+  return [
+    ...rows
+      .filter(product => product.active && product.category !== "test")
+      .sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime())
+      .map(toFrontendProduct),
+    ...legacyProducts.filter(product => !managedIds.has(product.id) && product.category !== "test"),
+  ];
+}
+
 export const productRouter = router({
   topSellers: publicProcedure
     .input(z.object({ limit: z.number().int().min(1).max(12).default(6) }).default({ limit: 6 }))
     .query(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) return [];
       const rows = await db.select().from(dbProducts).where(eq(dbProducts.active, true));
@@ -334,26 +223,17 @@ export const productRouter = router({
       return rankTopSellers(sellable, salesByProductId, input.limit).map(toFrontendProduct);
     }),
 
-  list: publicProcedure.query(async () => {
-    await ensureProductsTable();
-    await publishDueProducts();
-    const db = await getDb();
-    if (!db) return [];
-    const rows = await db
-      .select()
-      .from(dbProducts)
-      .where(and(eq(dbProducts.active, true)));
-    return rows
-      .filter((p) => p.category !== "test")
-      .sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime())
-      .map(toFrontendProduct);
+  list: publicProcedure.query(getPublicCatalog),
+  salesRanking: publicProcedure.query(async () => {
+    const [catalog, totals] = await Promise.all([getPublicCatalog(), getProductSalesTotals()]);
+    const visibleIds = new Set(catalog.map(product => product.id));
+    return totals.filter(item => visibleIds.has(item.productId)).map(item => item.productId);
   }),
 
   getById: publicProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品資料暫時無法載入" });
       const [row] = await db
@@ -366,7 +246,6 @@ export const productRouter = router({
     }),
 
   adminList: adminProcedure.query(async () => {
-    await ensureProductsTable();
     await publishDueProducts();
     const db = await getDb();
     if (!db) return [];
@@ -380,8 +259,7 @@ export const productRouter = router({
   create: adminProcedure
     .input(ProductInputSchema)
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
       const id = `prod-${Date.now()}`;
@@ -393,8 +271,7 @@ export const productRouter = router({
   update: adminProcedure
     .input(ProductInputSchema.safeExtend({ id: z.string() }))
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
       const { id, ...data } = input;
@@ -406,8 +283,7 @@ export const productRouter = router({
   toggleActive: adminProcedure
     .input(z.object({ id: z.string(), active: z.boolean() }))
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
       await db.update(dbProducts).set({ active: input.active, scheduledPublishAt: null }).where(eq(dbProducts.id, input.id));
@@ -418,8 +294,7 @@ export const productRouter = router({
   bulkApplyDiscount: adminProcedure
     .input(BulkDiscountInputSchema)
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
 
@@ -454,8 +329,7 @@ export const productRouter = router({
   bulkClearDiscount: adminProcedure
     .input(BulkClearDiscountInputSchema)
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
 
@@ -487,8 +361,7 @@ export const productRouter = router({
   bulkSetTwoItemFreeShipping: adminProcedure
     .input(BulkTwoItemFreeShippingInputSchema)
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      await publishDueProducts();
+        await publishDueProducts();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
 
@@ -513,8 +386,7 @@ export const productRouter = router({
   remove: adminProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      const db = await getDb();
+        const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
       await db.delete(dbProducts).where(eq(dbProducts.id, input.id));
       await db.delete(productInventory).where(eq(productInventory.productId, input.id));
@@ -549,8 +421,7 @@ export const productRouter = router({
   seed: adminProcedure
     .input(z.array(ProductInputSchema.safeExtend({ id: z.string() })))
     .mutation(async ({ input }) => {
-      await ensureProductsTable();
-      const db = await getDb();
+        const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
       let count = 0;
       for (const product of input) {
