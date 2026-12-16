@@ -1200,8 +1200,12 @@ async function assertPaymentCouponReserved(order: NonNullable<Awaited<ReturnType
     eq(memberCoupons.status, "reserved")
   )).limit(1);
   const now = Date.now();
-  if (!coupon?.reservedAt || coupon.expiresAt.getTime() <= now ||
-      coupon.reservedAt.getTime() + COUPON_RESERVATION_TTL_MS <= now) {
+  // ATM 訂單的券不會被逾時回收；帳戶顯示後才匯款，不套用信用卡／PayPal 的 30 分鐘期限。
+  const expiredOnlineReservation = order.paymentMethod !== "atm" && (
+    coupon?.expiresAt.getTime() <= now ||
+    (coupon?.reservedAt?.getTime() ?? 0) + COUPON_RESERVATION_TTL_MS <= now
+  );
+  if (!coupon?.reservedAt || expiredOnlineReservation) {
     throw new TRPCError({ code: "CONFLICT", message: "這筆訂單的優惠券保留已失效，請聯絡客服確認。" });
   }
 }

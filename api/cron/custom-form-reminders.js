@@ -797,7 +797,7 @@ async function notifyLineCustomFormReminder(orderId, reminderStage) {
 import { TRPCError as TRPCError2 } from "@trpc/server";
 
 // server/inventoryDb.ts
-import { eq as eq3, lt, gt as gt2, and as and2, inArray, sql as sql2 } from "drizzle-orm";
+import { eq as eq3, ne, lt, gt as gt2, and as and2, inArray, sql as sql2 } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 var TRANSFER_HOLD_MS = 48 * 60 * 60 * 1e3;
 var NON_INVENTORY_PRODUCT_IDS = /* @__PURE__ */ new Set([...NON_PRODUCT_ORDER_ITEM_IDS, ...CUSTOM_PRODUCT_IDS]);

@@ -1492,7 +1492,7 @@ function balanceCouponDiscount(params) {
 
 // server/couponDb.ts
 init_schema();
-import { and as and4, count, desc as desc4, eq as eq5, gt as gt3, inArray, isNull, lt, or, sql as sql3 } from "drizzle-orm";
+import { and as and4, desc as desc4, eq as eq5, gt as gt3, inArray, isNull, lt, or, sql as sql3 } from "drizzle-orm";
 
 // shared/coupons.ts
 var COUPON_DISCOUNT_PRODUCT_ID = "coupon-discount";
@@ -1668,14 +1668,14 @@ async function issueCouponInTx(tx, opts) {
   if (!expiresAt || expiresAt.getTime() <= issuedAt.getTime()) {
     throw new CouponError("EXPIRED", "\u6B64\u512A\u60E0\u5238\u5DF2\u8D85\u904E\u622A\u6B62\u65E5\u671F\uFF0C\u7121\u6CD5\u767C\u653E");
   }
-  const [{ issuedCount }] = await tx.select({ issuedCount: count() }).from(memberCoupons).where(
+  const issuedCoupons = await tx.select({ id: memberCoupons.id }).from(memberCoupons).where(
     opts.campaignKey ? and4(
       eq5(memberCoupons.source, opts.source),
       eq5(memberCoupons.campaignKey, opts.campaignKey),
       eq5(memberCoupons.userId, opts.userId)
     ) : and4(eq5(memberCoupons.couponTemplateId, template.id), eq5(memberCoupons.userId, opts.userId))
-  );
-  if (issuedCount >= template.maxPerUser) {
+  ).limit(template.maxPerUser).for("update");
+  if (issuedCoupons.length >= template.maxPerUser) {
     throw new CouponError(
       "LIMIT_REACHED",
       opts.campaignKey ? "\u6B64\u6703\u54E1\u5DF2\u9818\u53D6\u672C\u5E74\u5EA6\u751F\u65E5\u512A\u60E0" : `\u6B64\u6703\u54E1\u5DF2\u9054\u9019\u5F35\u512A\u60E0\u5238\u7684\u9818\u53D6\u4E0A\u9650\uFF08${template.maxPerUser} \u5F35\uFF09`
@@ -2090,7 +2090,7 @@ async function getBalanceCoupon(orderId) {
 import { TRPCError as TRPCError6 } from "@trpc/server";
 
 // server/inventoryDb.ts
-import { eq as eq6, lt as lt2, gt as gt4, and as and5, inArray as inArray2, sql as sql4 } from "drizzle-orm";
+import { eq as eq6, ne, lt as lt2, gt as gt4, and as and5, inArray as inArray2, sql as sql4 } from "drizzle-orm";
 import { TRPCError as TRPCError5 } from "@trpc/server";
 init_schema();
 var TRANSFER_HOLD_MS = 48 * 60 * 60 * 1e3;
@@ -2125,12 +2125,12 @@ async function upsertProductInventory(data) {
     await db.insert(productInventory).values(data);
   }
 }
-async function getStockPlan(tx, orderId) {
+async function getStockPlan(tx, orderId, itemFilter) {
   const items = await tx.select({
     productId: orderItems.productId,
     optionId: orderItems.purchaseOptionId,
     quantity: orderItems.quantity
-  }).from(orderItems).where(eq6(orderItems.orderId, orderId));
+  }).from(orderItems).where(and5(eq6(orderItems.orderId, orderId), itemFilter));
   const productIds = Array.from(new Set(items.map((item) => item.productId))).filter((id) => !shouldSkipInventory(id)).sort();
   const plans = [];
   for (const productId of productIds) {
@@ -2171,9 +2171,9 @@ async function checkLimitedStock(tx, plan, orderId, now) {
   }
   return limited;
 }
-async function reserveInventoryForTransfer(tx, order) {
-  if (order.inventoryDeducted) return;
-  const plans = await getStockPlan(tx, order.id);
+async function reserveInventoryForTransfer(tx, order, itemFilter) {
+  if (order.inventoryDeducted && !itemFilter) return;
+  const plans = await getStockPlan(tx, order.id, itemFilter);
   const now = /* @__PURE__ */ new Date();
   const expiresAt = new Date(now.getTime() + TRANSFER_HOLD_MS);
   const holds = [];
@@ -2200,8 +2200,8 @@ async function applyStockChange(tx, plan, direction) {
   });
   if (changed) await tx.update(dbProducts).set({ purchaseOptions: options }).where(eq6(dbProducts.id, plan.productId));
 }
-async function deductOrderInventory(orderId, tx, requireAvailableStock = false) {
-  const plans = await getStockPlan(tx, orderId);
+async function deductOrderInventory(orderId, tx, requireAvailableStock = false, itemFilter) {
+  const plans = await getStockPlan(tx, orderId, itemFilter);
   if (requireAvailableStock) {
     const now = /* @__PURE__ */ new Date();
     for (const plan of plans) await checkLimitedStock(tx, plan, orderId, now);
@@ -2209,6 +2209,10 @@ async function deductOrderInventory(orderId, tx, requireAvailableStock = false) 
   for (const plan of plans) await applyStockChange(tx, plan, -1);
   await tx.update(orders).set({ inventoryDeducted: true }).where(eq6(orders.id, orderId));
   await tx.delete(inventoryLocks).where(eq6(inventoryLocks.orderId, orderId));
+}
+function getBalanceTransferInventoryItemId(notifyData) {
+  const metadata = notifyData;
+  return metadata?.source === "balance_atm_checkout" || metadata?.source === "admin_manual_balance_confirmation" ? metadata.inventoryItemId : void 0;
 }
 async function deductInventoryAfterPayment(merchantTradeNo) {
   const db = await getDb();
@@ -2231,10 +2235,16 @@ async function restoreInventoryOnCancel(merchantTradeNo) {
   const db = await getDb();
   if (!db) return;
   await db.transaction(async (tx) => {
-    const [order] = await tx.select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted }).from(orders).where(eq6(orders.merchantTradeNo, merchantTradeNo)).limit(1).for("update");
+    const [order] = await tx.select({ id: orders.id, inventoryDeducted: orders.inventoryDeducted, isCustomOrder: orders.isCustomOrder }).from(orders).where(eq6(orders.merchantTradeNo, merchantTradeNo)).limit(1).for("update");
     if (!order) return;
     if (order.inventoryDeducted) {
-      const plans = await getStockPlan(tx, order.id);
+      const [pendingBalance] = order.isCustomOrder ? await tx.select({ notifyData: orderBalancePayments.ecpayNotifyData }).from(orderBalancePayments).where(and5(
+        eq6(orderBalancePayments.orderId, order.id),
+        eq6(orderBalancePayments.paymentMethod, "atm"),
+        inArray2(orderBalancePayments.paymentStatus, ["pending", "transfer_pending"])
+      )).limit(1).for("update") : [];
+      const pendingItemId = getBalanceTransferInventoryItemId(pendingBalance?.notifyData);
+      const plans = await getStockPlan(tx, order.id, pendingItemId ? ne(orderItems.id, pendingItemId) : void 0);
       for (const plan of plans) await applyStockChange(tx, plan, 1);
       await tx.update(orders).set({ inventoryDeducted: false }).where(eq6(orders.id, order.id));
     }
@@ -3388,9 +3398,11 @@ async function getBalancePaymentDetail(merchantTradeNo) {
   if (!order) return null;
   const orderMergeInfo = await getMergeDetailForOrder(db, order.id);
   if (usesPromotionFlow(order) && orderMergeInfo?.role === "member") return null;
+  const balanceInventoryItemId = getBalanceTransferInventoryItemId(row.ecpayNotifyData);
   const [clearQuartzChipsItem] = await db.select().from(orderItems).where(and6(
     eq8(orderItems.orderId, row.orderId),
-    eq8(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
+    eq8(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID),
+    balanceInventoryItemId ? eq8(orderItems.id, balanceInventoryItemId) : void 0
   )).limit(1);
   const [couponItem] = usesPromotionFlow(order) ? await db.select().from(orderItems).where(and6(eq8(orderItems.orderId, row.orderId), eq8(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID))).limit(1) : [];
   const originalDomesticFreeShipping = await orderHasDomesticFreeShipping(db, order.id);
@@ -3421,7 +3433,10 @@ async function updateBalancePaymentTransferCode(merchantTradeNo, lastFive, trans
     if (!order || order.orderStatus === "cancelled" || !balance || balance.paymentMethod !== "atm" || balance.paymentStatus !== "pending") {
       throw new TRPCError6({ code: "CONFLICT", message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406" });
     }
-    await reserveInventoryForTransfer(tx, order);
+    const inventoryItemId = getBalanceTransferInventoryItemId(balance.ecpayNotifyData);
+    if (inventoryItemId || !order.inventoryDeducted) {
+      await reserveInventoryForTransfer(tx, order, inventoryItemId ? eq8(orderItems.id, inventoryItemId) : eq8(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID));
+    }
     await tx.update(orderBalancePayments).set({ transferLastFive: lastFive, transferReceiptUrl, paymentStatus: "transfer_pending" }).where(eq8(orderBalancePayments.id, balance.id));
     await tx.update(orders).set({ paymentStatus: "transfer_pending" }).where(eq8(orders.id, order.id));
   });
@@ -3443,13 +3458,17 @@ async function confirmBalanceTransfer(merchantTradeNo, audit) {
     if (balance.paymentStatus === "paid") return;
     if (!["pending", "transfer_pending"].includes(balance.paymentStatus))
       throw new Error("Inactive balance payment cannot be confirmed");
-    if (!order.inventoryDeducted) await deductOrderInventory(order.id, tx, true);
+    const inventoryItemId = getBalanceTransferInventoryItemId(balance.ecpayNotifyData);
+    if (inventoryItemId || !order.inventoryDeducted) {
+      await deductOrderInventory(order.id, tx, true, inventoryItemId ? eq8(orderItems.id, inventoryItemId) : eq8(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID));
+    }
     const now = /* @__PURE__ */ new Date();
     const manualAudit = audit ? {
       source: "admin_manual_balance_confirmation",
       adminUserId: audit.adminUserId,
       note: audit.note?.trim() || null,
-      confirmedAt: now.toISOString()
+      confirmedAt: now.toISOString(),
+      inventoryItemId
     } : balance.ecpayNotifyData;
     await tx.update(orderBalancePayments).set({ paymentStatus: "paid", paidAt: now, ecpayNotifyData: manualAudit }).where(eq8(orderBalancePayments.id, balance.id));
     await tx.update(orders).set({
@@ -3855,7 +3874,7 @@ async function fetchPrintTradeDocument(opts) {
 init_schema();
 import { randomBytes } from "node:crypto";
 import { TRPCError as TRPCError7 } from "@trpc/server";
-import { and as and7, desc as desc6, eq as eq9, inArray as inArray4, ne } from "drizzle-orm";
+import { and as and7, desc as desc6, eq as eq9, inArray as inArray4, ne as ne2 } from "drizzle-orm";
 var ECPAY_RETRY_INTERVAL_MS = 6e4;
 async function requireDb2() {
   const db = await getDb();
@@ -3868,7 +3887,7 @@ function lockOrder(tx, orderId) {
 function replacements(db, orderId, originalTradeNo) {
   return db.select().from(orderECPayPayments).where(and7(
     eq9(orderECPayPayments.orderId, orderId),
-    ne(orderECPayPayments.merchantTradeNo, originalTradeNo)
+    ne2(orderECPayPayments.merchantTradeNo, originalTradeNo)
   )).orderBy(desc6(orderECPayPayments.id));
 }
 async function listECPayOrderReplacements(orderId, originalTradeNo) {
@@ -5043,6 +5062,38 @@ async function getClearQuartzChipsAddOn(db) {
   }
   return product;
 }
+async function saveBalanceTransferAddOn(tx, balance, inventoryDeducted, addOn) {
+  let existingId = getBalanceTransferInventoryItemId(balance.ecpayNotifyData);
+  if (!existingId && !inventoryDeducted && balance.paymentMethod === "atm") {
+    const [legacyAddOn] = await tx.select({ id: orderItems.id }).from(orderItems).where(and8(
+      eq13(orderItems.orderId, balance.orderId),
+      eq13(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
+    )).limit(1);
+    existingId = legacyAddOn?.id;
+  }
+  const existingItem = and8(eq13(orderItems.orderId, balance.orderId), existingId ? eq13(orderItems.id, existingId) : void 0);
+  if (!addOn) {
+    if (existingId) await tx.delete(orderItems).where(existingItem);
+    return void 0;
+  }
+  const values = {
+    productName: addOn.name,
+    productImage: addOn.image,
+    quantity: 1,
+    unitPrice: addOn.price,
+    subtotal: addOn.price
+  };
+  if (existingId) {
+    await tx.update(orderItems).set(values).where(existingItem);
+    return existingId;
+  }
+  const [{ id }] = await tx.insert(orderItems).values({
+    orderId: balance.orderId,
+    productId: CLEAR_QUARTZ_CHIPS_PRODUCT_ID,
+    ...values
+  }).$returningId();
+  return id;
+}
 async function deleteCancelledOrderRecords(db, orderIds) {
   if (!db) throw new Error("Database not available");
   await db.transaction(async (tx) => {
@@ -5801,46 +5852,28 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
     };
   }
   const bankInfo = await paymentBankAccount(input.merchantTradeNo, { create: true, legacy: balancePayment.paymentMethod === "atm" });
-  await db.update(orderBalancePayments).set({
-    paymentMethod: input.paymentMethod,
-    shippingFee: feeSummary.shippingFee,
-    paymentFee: feeSummary.paymentFee,
-    totalAmount,
-    paymentStatus: "pending",
-    tradeNo: null,
-    ecpayNotifyData: null,
-    paidAt: null
-  }).where(eq13(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
-  const [existingClearQuartzItem] = await db.select().from(orderItems).where(
-    and8(
-      eq13(orderItems.orderId, balancePayment.orderId),
-      eq13(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
-    )
-  ).limit(1);
-  if (clearQuartzChipsAddOn) {
-    const itemValues = {
-      productName: clearQuartzChipsAddOn.name,
-      productImage: clearQuartzChipsAddOn.image,
-      quantity: 1,
-      unitPrice: clearQuartzChipsAddOn.price,
-      subtotal: clearQuartzChipsAddOn.price,
-      isPreorder: false
-    };
-    if (existingClearQuartzItem) {
-      await db.update(orderItems).set(itemValues).where(eq13(orderItems.id, existingClearQuartzItem.id));
-    } else {
-      await db.insert(orderItems).values({
-        orderId: balancePayment.orderId,
-        productId: CLEAR_QUARTZ_CHIPS_PRODUCT_ID,
-        ...itemValues
-      });
+  await db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(eq13(orders.id, balancePayment.orderId)).limit(1).for("update");
+    const [current] = await tx.select().from(orderBalancePayments).where(eq13(orderBalancePayments.id, balancePayment.id)).limit(1).for("update");
+    if (!order || order.orderStatus === "cancelled" || !current || !["pending", "failed"].includes(current.paymentStatus) || current.amount !== balancePayment.amount) {
+      throw new TRPCError9({ code: "CONFLICT", message: "\u5C3E\u6B3E\u72C0\u614B\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762" });
     }
-  }
-  await db.update(orders).set({
-    ...orderUpdate,
-    totalAmount: balancePayment.order.totalAmount - (balancePayment.totalAmount ?? balancePayment.amount) + totalAmount,
-    ...clearQuartzChipsAddOn ? { inventoryDeducted: false } : {}
-  }).where(eq13(orders.id, balancePayment.orderId));
+    const inventoryItemId = await saveBalanceTransferAddOn(tx, current, order.inventoryDeducted, clearQuartzChipsAddOn);
+    await tx.update(orderBalancePayments).set({
+      paymentMethod: input.paymentMethod,
+      shippingFee: feeSummary.shippingFee,
+      paymentFee: feeSummary.paymentFee,
+      totalAmount,
+      paymentStatus: "pending",
+      tradeNo: null,
+      ecpayNotifyData: { source: "balance_atm_checkout", inventoryItemId },
+      paidAt: null
+    }).where(eq13(orderBalancePayments.id, current.id));
+    await tx.update(orders).set({
+      ...orderUpdate,
+      totalAmount: order.totalAmount - current.totalAmount + totalAmount
+    }).where(eq13(orders.id, order.id));
+  });
   return {
     kind: "atm",
     amount: totalAmount,
@@ -5861,7 +5894,8 @@ async function assertPaymentCouponReserved(order) {
     eq13(memberCoupons.status, "reserved")
   )).limit(1);
   const now = Date.now();
-  if (!coupon?.reservedAt || coupon.expiresAt.getTime() <= now || coupon.reservedAt.getTime() + COUPON_RESERVATION_TTL_MS <= now) {
+  const expiredOnlineReservation = order.paymentMethod !== "atm" && (coupon?.expiresAt.getTime() <= now || (coupon?.reservedAt?.getTime() ?? 0) + COUPON_RESERVATION_TTL_MS <= now);
+  if (!coupon?.reservedAt || expiredOnlineReservation) {
     throw new TRPCError9({ code: "CONFLICT", message: "\u9019\u7B46\u8A02\u55AE\u7684\u512A\u60E0\u5238\u4FDD\u7559\u5DF2\u5931\u6548\uFF0C\u8ACB\u806F\u7D61\u5BA2\u670D\u78BA\u8A8D\u3002" });
   }
 }
@@ -7065,6 +7099,7 @@ var orderRouter = router({
       if (!parent || parent.orderStatus === "cancelled" || !current || !["pending", "failed"].includes(current.paymentStatus) || current.amount !== balancePayment.amount || current.totalAmount !== balancePayment.totalAmount || JSON.stringify(await getCustomQuoteSummary(tx, balancePayment.orderId)) !== JSON.stringify(balancePayment.quote)) throw new TRPCError9({ code: "CONFLICT", message: "\u5C3E\u6B3E\u6216\u5831\u50F9\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5F8C\u518D\u4ED8\u6B3E" });
       const attempts = await tx.select().from(orderBalancePaymentAttempts).where(and8(eq13(orderBalancePaymentAttempts.balancePaymentId, balancePayment.id), inArray5(orderBalancePaymentAttempts.paymentStatus, ["pending", "superseded"])));
       if (attempts.length) throw new TRPCError9({ code: "CONFLICT", message: "\u5DF2\u6709\u4FE1\u7528\u5361\u4EA4\u6613\u9032\u884C\u4E2D\uFF0C\u8ACB\u5B8C\u6210\u539F\u4ED8\u6B3E\uFF0C\u6216\u4ED8\u6B3E\u5931\u6557\u5F8C\u91CD\u8A66" });
+      return { current, parent };
     };
     if (totalAmount === 0) {
       const now = /* @__PURE__ */ new Date();
@@ -7174,7 +7209,8 @@ var orderRouter = router({
     }
     const bankInfo = await paymentBankAccount(input.merchantTradeNo, { create: true, legacy: balancePayment.paymentMethod === "atm" });
     await db.transaction(async (tx) => {
-      await verifyCurrentBalance(tx);
+      const { current, parent } = await verifyCurrentBalance(tx);
+      const inventoryItemId = await saveBalanceTransferAddOn(tx, current, parent.inventoryDeducted, clearQuartzChipsAddOn);
       await tx.update(orderBalancePayments).set({
         paymentMethod: input.paymentMethod,
         shippingFee: feeSummary.shippingFee,
@@ -7182,37 +7218,13 @@ var orderRouter = router({
         totalAmount,
         paymentStatus: "pending",
         tradeNo: null,
-        ecpayNotifyData: { source: "balance_atm_checkout" },
+        ecpayNotifyData: { source: "balance_atm_checkout", inventoryItemId },
         paidAt: null
-      }).where(eq13(orderBalancePayments.merchantTradeNo, input.merchantTradeNo));
-      const [existingClearQuartzItem] = await tx.select().from(orderItems).where(and8(
-        eq13(orderItems.orderId, balancePayment.orderId),
-        eq13(orderItems.productId, CLEAR_QUARTZ_CHIPS_PRODUCT_ID)
-      )).limit(1);
-      if (clearQuartzChipsAddOn) {
-        const itemValues = {
-          productName: clearQuartzChipsAddOn.name,
-          productImage: clearQuartzChipsAddOn.image,
-          quantity: 1,
-          unitPrice: clearQuartzChipsAddOn.price,
-          subtotal: clearQuartzChipsAddOn.price,
-          isPreorder: false
-        };
-        if (existingClearQuartzItem) {
-          await tx.update(orderItems).set(itemValues).where(eq13(orderItems.id, existingClearQuartzItem.id));
-        } else {
-          await tx.insert(orderItems).values({
-            orderId: balancePayment.orderId,
-            productId: CLEAR_QUARTZ_CHIPS_PRODUCT_ID,
-            ...itemValues
-          });
-        }
-      }
+      }).where(eq13(orderBalancePayments.id, current.id));
       await tx.update(orders).set({
         ...orderUpdate,
-        totalAmount: balancePayment.order.totalAmount - (balancePayment.totalAmount ?? balancePayment.amount) + totalAmount,
-        ...clearQuartzChipsAddOn ? { inventoryDeducted: false } : {}
-      }).where(eq13(orders.id, balancePayment.orderId));
+        totalAmount: balancePayment.order.totalAmount - current.totalAmount + totalAmount
+      }).where(eq13(orders.id, current.orderId));
       if (balanceCoupon) {
         await tx.delete(orderItems).where(and8(eq13(orderItems.orderId, balancePayment.orderId), eq13(orderItems.productId, COUPON_DISCOUNT_PRODUCT_ID)));
         await tx.insert(orderItems).values({ orderId: balancePayment.orderId, productId: COUPON_DISCOUNT_PRODUCT_ID, productName: `\u512A\u60E0\u5238\u6298\u62B5 - ${balanceCoupon.name}`, quantity: 1, unitPrice: -balanceCoupon.discount, subtotal: -balanceCoupon.discount, isPreorder: false });
@@ -9640,15 +9652,15 @@ var productRouter = router({
   seed: adminProcedure.input(z9.array(ProductInputSchema.safeExtend({ id: z9.string() }))).mutation(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    let count3 = 0;
+    let count2 = 0;
     for (const product of input) {
       const existing = await db.select({ id: dbProducts.id }).from(dbProducts).where(eq17(dbProducts.id, product.id)).limit(1);
       if (existing.length === 0) {
         await db.insert(dbProducts).values(product);
-        count3++;
+        count2++;
       }
     }
-    return { count: count3 };
+    return { count: count2 };
   })
 });
 
@@ -9658,7 +9670,7 @@ import { z as z10 } from "zod";
 
 // server/reviewDb.ts
 init_schema();
-import { and as and12, asc as asc3, avg, count as count2, desc as desc8, eq as eq18, inArray as inArray8 } from "drizzle-orm";
+import { and as and12, asc as asc3, avg, count, desc as desc8, eq as eq18, inArray as inArray8 } from "drizzle-orm";
 
 // server/reviewDisplayName.ts
 var ANONYMOUS_DISPLAY_NAME = "\u533F\u540D\u9867\u5BA2";
@@ -9980,7 +9992,7 @@ async function getProductReviewSummary(productId) {
   try {
     const db = await getDb();
     if (!db) return { count: 0, average: null };
-    const [row] = await db.select({ total: count2(), average: avg(productReviews.rating) }).from(productReviews).where(and12(eq18(productReviews.productId, productId), eq18(productReviews.status, "published")));
+    const [row] = await db.select({ total: count(), average: avg(productReviews.rating) }).from(productReviews).where(and12(eq18(productReviews.productId, productId), eq18(productReviews.status, "published")));
     const total = Number(row?.total ?? 0);
     if (total === 0) return { count: 0, average: null };
     const raw = Number(row?.average ?? 0);

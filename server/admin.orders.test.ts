@@ -140,7 +140,7 @@ import {
 import { getDb } from "./db";
 import { listECPayOrderReplacements, createECPayOrderReplacement } from "./ecpayOrderPayments";
 import { appRouter } from "./appRouter";
-import { deductInventoryAfterBalancePayment, getProductAvailability } from "./inventoryDb";
+import { deductInventoryAfterBalancePayment, deductInventoryAfterPayment, getProductAvailability } from "./inventoryDb";
 import {
   capturePayPalOrder,
   getPayPalOrderDetails,
@@ -1953,6 +1953,55 @@ describe("transfer bank account access", () => {
       getOrderWithItemsMock.mockResolvedValue({ ...original, ...patch } as any);
       await expect(createCaller({ id: 9, role: "user" }).order.submitTransferCode({ merchantTradeNo: original.merchantTradeNo, lastFive: "12345", transferReceiptImageBase64: receiptBase64, transferReceiptImageContentType: "image/png" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     }
+    expect(storagePutMock).not.toHaveBeenCalled();
+  });
+});
+
+import { submitOrderTransferReceipt } from "./orderDb";
+
+describe("authorized ATM proof submission", () => {
+  const order = { id: 501, merchantTradeNo: "PROOF-ORDER", userId: 9, buyerEmail: "owner@example.com", paymentMethod: "atm", paymentStatus: "pending", orderStatus: "pending_payment", items: [] };
+  const proof = { merchantTradeNo: order.merchantTradeNo, lastFive: "12345", transferReceiptImageBase64: receiptBase64, transferReceiptImageContentType: "image/png" as const };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(submitOrderTransferReceipt).mockResolvedValue(undefined);
+    storagePutMock.mockResolvedValue({ url: "https://example.test/proof.png", key: "proof.png" });
+    getOrderWithItemsMock.mockResolvedValue(order as any);
+  });
+  it("delegates proof to the transactional inventory service once and rejects later duplicates", async () => {
+    const db = createMutationMockDb([]);
+    db.updateChain.where.mockResolvedValue([{ affectedRows: 1 }]);
+    getDbMock.mockResolvedValue(db);
+    const customer = createCaller({ id: 9, role: "user" });
+    expect(await customer.order.submitTransferCode(proof)).toEqual({ success: true });
+    expect(submitOrderTransferReceipt).toHaveBeenCalledOnce();
+    expect(submitOrderTransferReceipt).toHaveBeenCalledWith(order.id, "12345", "https://example.test/proof.png");
+    expect(deductInventoryAfterPayment).not.toHaveBeenCalled();
+    getOrderWithItemsMock.mockResolvedValue({ ...order, paymentStatus: "transfer_pending" } as any);
+    await expect(customer.order.submitTransferCode(proof)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(storagePutMock).toHaveBeenCalledOnce();
+    expect(submitOrderTransferReceipt).toHaveBeenCalledOnce();
+  });
+  it("does not deduct inventory when the conditional state update loses a race", async () => {
+    const db = createMutationMockDb([]);
+    vi.mocked(submitOrderTransferReceipt).mockRejectedValueOnce(new TRPCError({ code: "CONFLICT", message: "訂單狀態已更新，請重新整理" }));
+    getDbMock.mockResolvedValue(db);
+    await expect(createCaller({ id: 9, role: "user" }).order.submitTransferCode(proof)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(deductInventoryAfterPayment).not.toHaveBeenCalled();
+  });
+  it("preserves a still-reserved ATM coupon after the online-payment reservation window", async () => {
+    const { COUPON_DISCOUNT_PRODUCT_ID } = await import("../shared/coupons");
+    getOrderWithItemsMock.mockResolvedValue({ ...order, items: [{ productId: COUPON_DISCOUNT_PRODUCT_ID }] } as any);
+    const db = createMutationMockDb([[{ reservedAt: new Date("2020-01-01"), expiresAt: new Date("2020-02-01") }]]);
+    db.updateChain.where.mockResolvedValue([{ affectedRows: 1 }]);
+    getDbMock.mockResolvedValue(db);
+    expect(await createCaller({ id: 9, role: "user" }).order.submitTransferCode(proof)).toEqual({ success: true });
+  });
+  it("rejects a lost coupon reservation before accepting proof", async () => {
+    const { COUPON_DISCOUNT_PRODUCT_ID } = await import("../shared/coupons");
+    getOrderWithItemsMock.mockResolvedValue({ ...order, items: [{ productId: COUPON_DISCOUNT_PRODUCT_ID }] } as any);
+    getDbMock.mockResolvedValue(createMutationMockDb([[]]));
+    await expect(createCaller({ id: 9, role: "user" }).order.submitTransferCode(proof)).rejects.toMatchObject({ code: "CONFLICT" });
     expect(storagePutMock).not.toHaveBeenCalled();
   });
 });

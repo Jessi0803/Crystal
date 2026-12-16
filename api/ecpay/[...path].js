@@ -57,7 +57,7 @@ function verifyCheckMacValue(params) {
 
 // server/ecpayOrderPayments.ts
 import { TRPCError as TRPCError2 } from "@trpc/server";
-import { and as and3, desc, eq as eq3, inArray as inArray2, ne } from "drizzle-orm";
+import { and as and3, desc, eq as eq3, inArray as inArray2, ne as ne2 } from "drizzle-orm";
 
 // drizzle/schema.ts
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, boolean, index, uniqueIndex, longtext, decimal, smallint, tinyint } from "drizzle-orm/mysql-core";
@@ -663,7 +663,7 @@ async function getDb() {
 }
 
 // server/inventoryDb.ts
-import { eq as eq2, lt, gt as gt2, and as and2, inArray, sql as sql2 } from "drizzle-orm";
+import { eq as eq2, ne, lt, gt as gt2, and as and2, inArray, sql as sql2 } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
 // shared/const.ts
@@ -685,12 +685,12 @@ var NON_INVENTORY_PRODUCT_IDS = /* @__PURE__ */ new Set([...NON_PRODUCT_ORDER_IT
 function shouldSkipInventory(productId) {
   return NON_INVENTORY_PRODUCT_IDS.has(productId);
 }
-async function getStockPlan(tx, orderId) {
+async function getStockPlan(tx, orderId, itemFilter) {
   const items = await tx.select({
     productId: orderItems.productId,
     optionId: orderItems.purchaseOptionId,
     quantity: orderItems.quantity
-  }).from(orderItems).where(eq2(orderItems.orderId, orderId));
+  }).from(orderItems).where(and2(eq2(orderItems.orderId, orderId), itemFilter));
   const productIds = Array.from(new Set(items.map((item) => item.productId))).filter((id) => !shouldSkipInventory(id)).sort();
   const plans = [];
   for (const productId of productIds) {
@@ -745,8 +745,8 @@ async function applyStockChange(tx, plan, direction) {
   });
   if (changed) await tx.update(dbProducts).set({ purchaseOptions: options }).where(eq2(dbProducts.id, plan.productId));
 }
-async function deductOrderInventory(orderId, tx, requireAvailableStock = false) {
-  const plans = await getStockPlan(tx, orderId);
+async function deductOrderInventory(orderId, tx, requireAvailableStock = false, itemFilter) {
+  const plans = await getStockPlan(tx, orderId, itemFilter);
   if (requireAvailableStock) {
     const now = /* @__PURE__ */ new Date();
     for (const plan of plans) await checkLimitedStock(tx, plan, orderId, now);
@@ -785,7 +785,7 @@ function lockOrder(tx, orderId) {
 function replacements(db, orderId, originalTradeNo) {
   return db.select().from(orderECPayPayments).where(and3(
     eq3(orderECPayPayments.orderId, orderId),
-    ne(orderECPayPayments.merchantTradeNo, originalTradeNo)
+    ne2(orderECPayPayments.merchantTradeNo, originalTradeNo)
   )).orderBy(desc(orderECPayPayments.id));
 }
 async function findECPayOrderReplacement(merchantTradeNo) {
@@ -1650,7 +1650,7 @@ async function recordAuditEventSafely(event) {
 }
 
 // server/couponDb.ts
-import { and as and6, count, desc as desc4, eq as eq9, gt as gt3, inArray as inArray4, isNull, lt as lt2, or as or3, sql as sql6 } from "drizzle-orm";
+import { and as and6, desc as desc4, eq as eq9, gt as gt3, inArray as inArray4, isNull, lt as lt2, or as or3, sql as sql6 } from "drizzle-orm";
 var DAY_MS = 24 * 60 * 60 * 1e3;
 async function requireDb2() {
   const db = await getDb();

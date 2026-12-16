@@ -30,7 +30,7 @@ type SeoProduct = Pick<
 };
 
 type Availability = { available: boolean; isPreorder: boolean; heldOptionQuantities?: Record<string, number> };
-type ProductSeo = {
+export type ProductSeo = {
   title: string;
   description: string;
   path: string;

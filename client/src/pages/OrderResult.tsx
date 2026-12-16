@@ -141,9 +141,9 @@ export default function OrderResult() {
       return {
         icon: <Banknote className="w-12 h-12 text-sf-accent" />,
         title: order.paymentStatus === "pending" ? "等待轉帳付款" : "等待轉帳確認",
-        desc: order.transferLastFive
-          ? "我們已收到您的匯款資訊，確認收款後將更新訂單狀態。"
-          : "請依照下方資訊完成匯款，確認收款後將更新訂單狀態。",
+        desc: order.paymentStatus === "pending"
+          ? "請依照下方資訊完成匯款，並送出末五碼與成功截圖。"
+          : "我們已收到您的匯款資訊，確認收款後將更新訂單狀態。",
         color: "text-sf-accent",
         bg: "bg-sf-cream",
       };
