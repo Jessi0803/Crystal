@@ -27,7 +27,6 @@ import {
   toCustomerFacingOrder,
   getAdminOrderDetail,
   getAdminOrderSummaries,
-  updateOrderTransferLastFive,
   confirmTransferPayment,
   getOrderStats,
   getMonthlyRevenue,
@@ -96,7 +95,7 @@ import {
 import { calcCheckoutFees } from "@shared/checkoutFees";
 import { CLEAR_QUARTZ_CHIPS_PRODUCT_ID, CUSTOM_PRODUCT_IDS } from "@shared/const";
 import { CUSTOM_SPEC_CODES, resolveCustomSpec } from "@shared/customSpecs";
-import { STORE_BANK_INFO } from "@shared/bankAccount";
+import { paymentBankAccount } from "../bankAccountSettings";
 import {
   getTarotDepositPrice,
   getTarotTopicByOptionId,
@@ -772,6 +771,8 @@ async function originalOrderHasDomesticFreeShipping(orderId: number) {
 const balanceCheckoutInputSchema = z
   .object({
     merchantTradeNo: z.string().min(1),
+    accessToken: z.string().min(1).optional(),
+    buyerEmail: z.string().trim().email().optional(),
     paymentMethod: z.enum(["credit", "atm"]),
     memberCouponId: z.number().int().positive().optional(),
     expectedTotal: z.number().int().min(0).optional(),
@@ -1110,6 +1111,8 @@ async function legacyBalancePaymentCheckout(
     };
   }
 
+  const bankInfo = await paymentBankAccount(input.merchantTradeNo, { create: true, legacy: balancePayment.paymentMethod === "atm" });
+
   await db
     .update(orderBalancePayments)
     .set({
@@ -1175,7 +1178,7 @@ async function legacyBalancePaymentCheckout(
     amount: totalAmount,
     shippingFee: feeSummary.shippingFee,
     paymentFee: feeSummary.paymentFee,
-    bankInfo: STORE_BANK_INFO,
+    bankInfo,
   };
 }
 
@@ -1191,8 +1194,12 @@ async function assertPaymentCouponReserved(order: NonNullable<Awaited<ReturnType
     eq(memberCoupons.status, "reserved")
   )).limit(1);
   const now = Date.now();
-  if (!coupon?.reservedAt || coupon.expiresAt.getTime() <= now ||
-      coupon.reservedAt.getTime() + COUPON_RESERVATION_TTL_MS <= now) {
+  // ATM 訂單的券不會被逾時回收；帳戶顯示後才匯款，不套用信用卡／PayPal 的 30 分鐘期限。
+  const expiredOnlineReservation = order.paymentMethod !== "atm" && (
+    coupon?.expiresAt.getTime() <= now ||
+    (coupon?.reservedAt?.getTime() ?? 0) + COUPON_RESERVATION_TTL_MS <= now
+  );
+  if (!coupon?.reservedAt || expiredOnlineReservation) {
     throw new TRPCError({ code: "CONFLICT", message: "這筆訂單的優惠券保留已失效，請聯絡客服確認。" });
   }
 }
@@ -1228,10 +1235,6 @@ export const orderRouter = router({
           intlCity: z.string().optional(),
           intlState: z.string().optional(),
           intlPostalCode: z.string().optional(),
-          transferLastFive: z.string().optional(),
-          transferReceiptImageBase64: z.string().max(8_000_000).optional(),
-          transferReceiptImageContentType: z.string().optional(),
-          transferReceiptImageFilename: z.string().optional(),
           items: z.array(CartItemSchema).min(1),
           origin: z.string(),
           sessionToken: z.string().optional(),
@@ -1247,29 +1250,6 @@ export const orderRouter = router({
               return !NON_PRODUCT_ORDER_ITEM_IDS.includes(productId);
             })
             .some(isCustomCheckoutItem);
-
-          if (data.checkoutRegion === "domestic" && data.paymentMethod === "atm" && !/^\d{5}$/.test(data.transferLastFive ?? "")) {
-            ctx.addIssue({
-              code: "custom",
-              message: "請輸入銀行帳號末五碼",
-              path: ["transferLastFive"],
-            });
-          }
-          if (data.checkoutRegion === "domestic" && data.paymentMethod === "atm") {
-            if (!data.transferReceiptImageBase64 || !data.transferReceiptImageContentType) {
-              ctx.addIssue({
-                code: "custom",
-                message: "請上傳轉帳成功截圖",
-                path: ["transferReceiptImageBase64"],
-              });
-            } else if (!TRANSFER_RECEIPT_CONTENT_TYPES.has(data.transferReceiptImageContentType)) {
-              ctx.addIssue({
-                code: "custom",
-                message: "轉帳截圖請上傳 JPG、PNG 或 WebP 圖片",
-                path: ["transferReceiptImageContentType"],
-              });
-            }
-          }
 
           if (isCustomDepositCheckout) {
             if (!/^09\d{8}$/.test(data.buyerPhone.replace(/\s/g, ""))) {
@@ -1467,21 +1447,8 @@ export const orderRouter = router({
         couponToReserve = { id: coupon.id };
       }
       const orderItems = submittedItems.concat(feeItems);
-      let transferReceiptUrl: string | undefined;
-      if (paymentMethod === "atm") {
-        const receiptBase64 = input.transferReceiptImageBase64;
-        const receiptContentType = input.transferReceiptImageContentType;
-        if (!receiptBase64 || !receiptContentType || !TRANSFER_RECEIPT_CONTENT_TYPES.has(receiptContentType)) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "請上傳轉帳成功截圖" });
-        }
-        const receiptBuffer = Buffer.from(receiptBase64, "base64");
-        if (receiptBuffer.length === 0 || receiptBuffer.length > 6 * 1024 * 1024) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "轉帳截圖大小需小於 6MB" });
-        }
-        const ext = getReceiptExtension(receiptContentType, input.transferReceiptImageFilename);
-        const uploaded = await storagePut(`transfer-receipts/${merchantTradeNo}-${Date.now()}.${ext}`, receiptBuffer, receiptContentType);
-        transferReceiptUrl = uploaded.url;
-      }
+      // 先成立待付款訂單；帳戶只能在訂單驗證後顯示，轉帳證明另行提交。
+      if (paymentMethod === "atm") await paymentBankAccount(merchantTradeNo, { create: true });
 
       const itemName = orderItems
         .map((i) => `${i.name} x${i.quantity}`)
@@ -1489,7 +1456,7 @@ export const orderRouter = router({
 
       const orderRow: Parameters<typeof createOrder>[0] = {
         merchantTradeNo,
-        paymentStatus: paymentMethod === "atm" ? "transfer_pending" : "pending",
+        paymentStatus: "pending",
         paymentMethod,
         shippingMethod,
         deliveryRegion: checkoutRegion,
@@ -1508,8 +1475,8 @@ export const orderRouter = router({
         cvsType,
         shippingAddress,
         receiverZipCode,
-        transferLastFive: paymentMethod === "atm" ? input.transferLastFive : undefined,
-        transferReceiptUrl,
+        transferLastFive: undefined,
+        transferReceiptUrl: undefined,
         customerNote: input.customerNote ?? null,
       };
       if (ctx.user?.id != null) {
@@ -1591,14 +1558,12 @@ export const orderRouter = router({
       }
 
       if (paymentMethod === "atm") {
-        // 一般訂單的 ATM 結帳頁已要求末五碼與轉帳截圖，送出成立訂單時扣庫存。
-        await deductInventoryAfterPayment(merchantTradeNo);
+        // 收到轉帳證明後才扣庫存。
         return {
           kind: "atm" as const,
           paymentMethod: "atm" as const,
           merchantTradeNo,
           orderAccessToken,
-          bankInfo: STORE_BANK_INFO,
         };
       }
 
@@ -1820,6 +1785,7 @@ export const orderRouter = router({
   getOrder: rateLimitedPublicProcedure({ scope: "order-read", limit: 240, windowMs: 15 * 60_000 })
     .input(OrderAccessSchema)
     .query(async ({ input, ctx }) => {
+      ctx.res.setHeader?.("Cache-Control", "private, no-store");
       const order = await getOrderWithItems(input.merchantTradeNo);
       if (!order) {
         enforceRateLimit(ctx.req, ctx.res, "order-read-miss", 12, 15 * 60_000);
@@ -1828,6 +1794,8 @@ export const orderRouter = router({
       assertOrderAccess(order, ctx, input);
       return {
         ...toCustomerFacingOrder(order),
+        bankInfo: order.paymentMethod === "atm" && ["pending", "transfer_pending"].includes(order.paymentStatus) && order.orderStatus !== "cancelled"
+          ? await paymentBankAccount(order.merchantTradeNo) : null,
         paymentSandbox: usePaymentSandbox,
       };
     }),
@@ -1908,18 +1876,33 @@ export const orderRouter = router({
   /**
    * 客人填入轉帳匯款末五碼
    */
-  submitTransferCode: publicProcedure
+  submitTransferCode: rateLimitedPublicProcedure({ scope: "order-transfer", limit: 20, windowMs: 15 * 60_000 })
     .input(z.object({
       merchantTradeNo: z.string(),
       accessToken: z.string().min(1).optional(),
       buyerEmail: z.string().trim().email().optional(),
+      transferReceiptImageBase64: z.string().min(1).max(8_000_000),
+      transferReceiptImageContentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
       lastFive: z.string().length(5).regex(/^\d+$/),
     }))
     .mutation(async ({ input, ctx }) => {
       const order = await getOrderWithItems(input.merchantTradeNo);
       if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "找不到訂單" });
       assertOrderAccess(order, ctx, input);
-      await updateOrderTransferLastFive(input.merchantTradeNo, input.lastFive);
+      if (order.paymentMethod !== "atm" || order.paymentStatus !== "pending" || order.orderStatus === "cancelled") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單目前不可提交轉帳資料" });
+      }
+      await assertPaymentCouponReserved(order);
+      const receipt = Buffer.from(input.transferReceiptImageBase64, "base64");
+      if (!receipt.length || receipt.length > 6 * 1024 * 1024) throw new TRPCError({ code: "BAD_REQUEST", message: "截圖大小需小於 6MB" });
+      const ext = getReceiptExtension(input.transferReceiptImageContentType);
+      const uploaded = await storagePut(`transfer-receipts/${order.merchantTradeNo}-${Date.now()}.${ext}`, receipt, input.transferReceiptImageContentType);
+      const db = await getDb();
+      if (!db) throw new Error("Database not available");
+      const result = await db.update(orders).set({ transferLastFive: input.lastFive, transferReceiptUrl: uploaded.url, paymentStatus: "transfer_pending" })
+        .where(and(eq(orders.id, order.id), eq(orders.paymentStatus, "pending"), eq(orders.orderStatus, order.orderStatus)));
+      if (!result[0].affectedRows) throw new TRPCError({ code: "CONFLICT", message: "訂單狀態已更新，請重新整理" });
+      await deductInventoryAfterPayment(order.merchantTradeNo);
       return { success: true };
     }),
 
@@ -2563,23 +2546,29 @@ export const orderRouter = router({
     }),
 
   getBalancePayment: rateLimitedPublicProcedure({ scope: "balance-read", limit: 240, windowMs: 15 * 60_000 })
-    .input(z.object({ merchantTradeNo: z.string().min(1) }))
+    .input(OrderAccessSchema)
     .query(async ({ input, ctx }) => {
+      ctx.res.setHeader?.("Cache-Control", "private, no-store");
       const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
       if (!balancePayment) {
         enforceRateLimit(ctx.req, ctx.res, "balance-read-miss", 12, 15 * 60_000);
         return null;
       }
-      return { ...balancePayment, coupon: usesPromotionFlow(balancePayment.order) ? await getBalanceCoupon(balancePayment.orderId) : null };
+      assertOrderAccess(balancePayment.order, ctx, input);
+      const bankInfo = balancePayment.paymentMethod === "atm" && ["pending", "transfer_pending"].includes(balancePayment.paymentStatus)
+        ? await paymentBankAccount(input.merchantTradeNo) : null;
+      return { ...balancePayment, bankInfo, coupon: usesPromotionFlow(balancePayment.order) ? await getBalanceCoupon(balancePayment.orderId) : null };
     }),
 
   getBalancePaymentCheckout: rateLimitedPublicProcedure({ scope: "balance-write", limit: 20, windowMs: 15 * 60_000 })
     .input(balanceCheckoutInputSchema)
     .mutation(async ({ input, ctx }) => {
+      ctx.res.setHeader?.("Cache-Control", "private, no-store");
       const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
       if (!balancePayment) {
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到尾款資料" });
       }
+      assertOrderAccess(balancePayment.order, ctx, input);
       if (!usesPromotionFlow(balancePayment.order)) return legacyBalancePaymentCheckout(input, ctx, balancePayment);
       if (balancePayment.paymentStatus === "paid") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "尾款已付款" });
@@ -2825,6 +2814,7 @@ export const orderRouter = router({
         };
       }
 
+      const bankInfo = await paymentBankAccount(input.merchantTradeNo, { create: true, legacy: balancePayment.paymentMethod === "atm" });
       await db.transaction(async tx => {
         await verifyCurrentBalance(tx);
       await tx.update(orderBalancePayments)
@@ -2889,23 +2879,27 @@ export const orderRouter = router({
         amount: totalAmount,
         shippingFee: feeSummary.shippingFee,
         paymentFee: feeSummary.paymentFee,
-        bankInfo: STORE_BANK_INFO,
+        bankInfo,
       };
     }),
 
   submitBalanceTransferCode: rateLimitedPublicProcedure({ scope: "balance-write", limit: 20, windowMs: 15 * 60_000 })
     .input(z.object({
       merchantTradeNo: z.string().min(1),
+      accessToken: z.string().min(1).optional(),
+      buyerEmail: z.string().trim().email().optional(),
       lastFive: z.string().length(5).regex(/^\d+$/),
       transferReceiptImageBase64: z.string().max(8_000_000),
       transferReceiptImageContentType: z.string(),
       transferReceiptImageFilename: z.string().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const balancePayment = await getBalancePaymentDetail(input.merchantTradeNo);
       if (!balancePayment) {
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到尾款資料" });
       }
+      assertOrderAccess(balancePayment.order, ctx, input);
+      if (balancePayment.paymentMethod !== "atm") throw new TRPCError({ code: "BAD_REQUEST", message: "請先選擇轉帳付款" });
       if (balancePayment.paymentStatus !== "pending") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "此尾款連結目前不可提交轉帳資料" });
       }

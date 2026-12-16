@@ -39,7 +39,7 @@ import {
   OVERSEAS_SHIPPING_FEES,
   type CheckoutFeeItem,
 } from "@shared/checkoutFees";
-import { STORE_BANK_INFO } from "@shared/bankAccount";
+import { getSavedOrderAccess, saveOrderAccess } from "@/lib/orderAccess";
 
 type PaymentMethod = "credit" | "atm";
 type ShippingMethod = "cvs_711" | "home";
@@ -130,9 +130,11 @@ export default function BalancePayment() {
     hasLiveProduct: hasLiveClearQuartzChipsProduct,
   } = useClearQuartzChipsProduct();
 
-  const { data, isLoading, refetch } = trpc.order.getBalancePayment.useQuery(
-    { merchantTradeNo: merchantTradeNo ?? "" },
-    { enabled: !!merchantTradeNo, refetchInterval: 5000 }
+  const [paymentAccess, setPaymentAccess] = useState(() => getSavedOrderAccess(merchantTradeNo));
+  const [verificationEmail, setVerificationEmail] = useState("");
+  const { data, isLoading, refetch, error: accessError } = trpc.order.getBalancePayment.useQuery(
+    { merchantTradeNo: merchantTradeNo ?? "", ...paymentAccess },
+    { enabled: !!merchantTradeNo, retry: false, refetchInterval: query => query.state.error ? false : 5000 }
   );
 
   const { data: myCoupons = [] } = trpc.coupons.mine.useQuery(undefined, { enabled: Boolean(sessionUser && data && usesPromotionFlow(data.order)) });
@@ -265,6 +267,7 @@ export default function BalancePayment() {
     }
     submitCode.mutate({
       merchantTradeNo: merchantTradeNo ?? "",
+      ...paymentAccess,
       lastFive: transferCode,
       transferReceiptImageBase64: transferReceipt.dataBase64,
       transferReceiptImageContentType: transferReceipt.contentType,
@@ -339,6 +342,18 @@ export default function BalancePayment() {
     );
   }
 
+  if (accessError?.data?.code === "UNAUTHORIZED") {
+    return <div className="transaction-empty mx-auto max-w-md px-6 py-20">
+      <p className="eyebrow mb-5">PAYMENT ACCESS</p>
+      <h1 className="mb-4 text-2xl">驗證訂單後查看尾款</h1>
+      <p className="mb-6 text-sm leading-relaxed text-sf-muted">請輸入訂購 Email；會員訂單請先登入原訂購帳號。</p>
+      <form onSubmit={e => { e.preventDefault(); const access = { buyerEmail: verificationEmail.trim() }; saveOrderAccess(merchantTradeNo!, undefined, access.buyerEmail); setPaymentAccess(access); }}>
+        <input type="email" required aria-label="訂購 Email" value={verificationEmail} onChange={e => setVerificationEmail(e.target.value)} className="mb-4 w-full border border-sf-line bg-white p-3" />
+        <button className="btn-primary w-full">驗證並查看</button>
+      </form>
+      <a href="/login" className="mt-4 inline-block text-sm underline">會員登入</a>
+    </div>;
+  }
   if (!data) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
@@ -368,9 +383,10 @@ export default function BalancePayment() {
   const latestCreditFailed =
     data.latestAttempt?.paymentStatus === "failed" ||
     data.paymentStatus === "failed";
+  const bankTransferStarted = data.paymentMethod === "atm" && Boolean(data.bankInfo);
   const showPaymentChoice =
     (data.paymentStatus === "pending" || data.paymentStatus === "failed") &&
-    !startCheckout.isSuccess;
+    !bankTransferStarted && !startCheckout.isSuccess;
   const overseasCode = isOverseasShipCountryCode(form.intlCountry)
     ? form.intlCountry
     : null;
@@ -518,6 +534,7 @@ export default function BalancePayment() {
 
     startCheckout.mutate({
       merchantTradeNo: data.merchantTradeNo,
+      ...paymentAccess,
       paymentMethod,
       ...(usesPromotionFlow(data.order) ? { memberCouponId: selectedCoupon?.id, expectedTotal: payableAmount } : {}),
       includeClearQuartzChips:
@@ -597,7 +614,9 @@ export default function BalancePayment() {
                     ? "此連結已取消，如仍需付款請聯繫客服。"
                     : latestCreditFailed
                       ? "您的尾款尚未扣款，可使用原連結重新嘗試信用卡，或改用 ATM 轉帳。"
-                      : "這是設計師為您的客製化訂單產生的尾款付款連結。"}
+                      : bankTransferStarted
+                        ? "請依下方資訊完成轉帳，並送出末五碼與成功截圖。"
+                        : "這是設計師為您的客製化訂單產生的尾款付款連結。"}
             </p>
           </div>
 
@@ -1142,7 +1161,7 @@ export default function BalancePayment() {
           )}
 
           {/* 轉帳資訊（選完轉帳後顯示） */}
-          {(isTransferPending ||
+          {((data.paymentMethod === "atm" && data.bankInfo) || isTransferPending ||
             (startCheckout.isSuccess &&
               startCheckout.data?.kind === "atm")) && (
             <div className="border border-blue-200 bg-blue-50 p-5">
@@ -1155,8 +1174,8 @@ export default function BalancePayment() {
                   {(() => {
                     const bankInfo =
                       startCheckout.data?.kind === "atm"
-                        ? { ...STORE_BANK_INFO, ...startCheckout.data.bankInfo }
-                        : STORE_BANK_INFO;
+                        ? startCheckout.data.bankInfo
+                        : data.bankInfo;
                     return bankInfo ? (
                       <div className="space-y-2 mb-4">
                         <div className="flex justify-between text-sm font-body">

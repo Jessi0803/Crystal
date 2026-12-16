@@ -18,7 +18,6 @@ import {
   MapPin,
   Home,
   Globe,
-  ImageUp,
   TicketPercent,
   X,
 } from "lucide-react";
@@ -43,7 +42,6 @@ import {
 import { calcCheckoutFees, OVERSEAS_SHIPPING_FEES } from "@shared/checkoutFees";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
 import { CUSTOM_SPECS } from "@shared/customSpecs";
-import { STORE_BANK_INFO } from "@shared/bankAccount";
 import { getPurchaseOptionImage } from "@/lib/purchaseOptions";
 
 type PaymentMethod = "credit" | "atm";
@@ -53,43 +51,6 @@ type CheckoutRegion = "domestic" | "overseas";
 // 同分頁跳轉去綠界選店前，把結帳表單暫存起來，回來時還原（手機 / LINE 內建
 // 瀏覽器不支援 popup + window.close，必須用整頁跳轉，所以要自己保住表單）。
 const CHECKOUT_FORM_KEY = "checkout_form_state";
-
-function compressTransferReceipt(
-  file: File
-): Promise<{ dataBase64: string; contentType: string }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const MAX = 1600;
-      let { width, height } = img;
-      if (width > MAX || height > MAX) {
-        if (width > height) {
-          height = Math.round((height * MAX) / width);
-          width = MAX;
-        } else {
-          width = Math.round((width * MAX) / height);
-          height = MAX;
-        }
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      canvas.getContext("2d")?.drawImage(img, 0, 0, width, height);
-      URL.revokeObjectURL(url);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-      resolve({
-        dataBase64: dataUrl.split(",")[1] ?? "",
-        contentType: "image/jpeg",
-      });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("截圖讀取失敗，請重新選擇圖片"));
-    };
-    img.src = url;
-  });
-}
 
 export default function Checkout() {
   const [, setLocation] = useLocation();
@@ -127,14 +88,7 @@ export default function Checkout() {
     intlCity: "",
     intlState: "",
     intlPostalCode: "",
-    transferLastFive: "",
   });
-  const [transferReceipt, setTransferReceipt] = useState<{
-    dataBase64: string;
-    contentType: string;
-    filename: string;
-    previewUrl: string;
-  } | null>(null);
   const { data: liveProducts = [] } = trpc.product.list.useQuery(undefined, {
     enabled: items.length > 0,
   });
@@ -230,7 +184,6 @@ export default function Checkout() {
 
   // 套用綠界回傳的門市資訊
   const cvsWindowRef = useRef<Window | null>(null);
-  const transferReceiptInputRef = useRef<HTMLInputElement>(null);
   const applyStore = useRef(
     (payload: { storeId?: string; storeName?: string; cvsType?: string }) => {
       if (!payload?.storeId && !payload?.storeName) return;
@@ -333,21 +286,6 @@ export default function Checkout() {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.buyerEmail)
     )
       errs.buyerEmail = "請輸入有效的 Email";
-    if (
-      checkoutRegion === "domestic" &&
-      paymentMethod === "atm" &&
-      !/^\d{5}$/.test(form.transferLastFive.trim())
-    ) {
-      errs.transferLastFive = "請輸入銀行帳號末五碼";
-    }
-    if (
-      checkoutRegion === "domestic" &&
-      paymentMethod === "atm" &&
-      !transferReceipt
-    ) {
-      errs.transferReceipt = "請上傳轉帳成功截圖";
-    }
-
     if (isCustomDepositCheckout) {
       if (
         !form.buyerPhone.trim() ||
@@ -454,22 +392,6 @@ export default function Checkout() {
           !isCustomDepositCheckout && checkoutRegion === "overseas"
             ? form.intlPostalCode
             : undefined,
-        transferLastFive:
-          checkoutRegion === "domestic" && paymentMethod === "atm"
-            ? form.transferLastFive.trim()
-            : undefined,
-        transferReceiptImageBase64:
-          checkoutRegion === "domestic" && paymentMethod === "atm"
-            ? transferReceipt?.dataBase64
-            : undefined,
-        transferReceiptImageContentType:
-          checkoutRegion === "domestic" && paymentMethod === "atm"
-            ? transferReceipt?.contentType
-            : undefined,
-        transferReceiptImageFilename:
-          checkoutRegion === "domestic" && paymentMethod === "atm"
-            ? transferReceipt?.filename
-            : undefined,
         items: items.map(i => ({
           id: i.id,
           baseProductId: i.product.id,
@@ -541,49 +463,6 @@ export default function Checkout() {
     }
   };
 
-  const handleTransferReceiptChange = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("請上傳圖片格式的轉帳成功截圖");
-      e.target.value = "";
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("截圖請小於 10MB");
-      e.target.value = "";
-      return;
-    }
-    try {
-      const compressed = await compressTransferReceipt(file);
-      setTransferReceipt({
-        ...compressed,
-        filename: file.name,
-        previewUrl: URL.createObjectURL(file),
-      });
-      setErrors(prev => {
-        const next = { ...prev };
-        delete next.transferReceipt;
-        return next;
-      });
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "截圖讀取失敗，請重新選擇圖片"
-      );
-      e.target.value = "";
-    }
-  };
-
-  const clearTransferReceipt = () => {
-    if (transferReceipt?.previewUrl)
-      URL.revokeObjectURL(transferReceipt.previewUrl);
-    setTransferReceipt(null);
-    if (transferReceiptInputRef.current)
-      transferReceiptInputRef.current.value = "";
-  };
-
   // 綠界超商選店：用「同分頁整頁跳轉」而非彈出視窗，桌機/手機/LINE 內建瀏覽器都能用。
   // 跳轉前先把表單暫存，回來時（cvs-map-reply 會 302 導回 /checkout?cvsStoreId=...）還原。
   const handleSelectCvsStore = () => {
@@ -617,11 +496,7 @@ export default function Checkout() {
     }
   };
 
-  const submitDisabled =
-    createAndPay.isPending ||
-    (checkoutRegion === "domestic" &&
-      paymentMethod === "atm" &&
-      (!/^\d{5}$/.test(form.transferLastFive.trim()) || !transferReceipt));
+  const submitDisabled = createAndPay.isPending;
 
   return (
     <div className="min-h-screen bg-white">
@@ -1326,126 +1201,9 @@ export default function Checkout() {
                   </button>
                 </div>
                 {paymentMethod === "atm" && (
-                  <div className="mt-4 border border-blue-200 bg-blue-50 p-4">
-                    <div className="mb-5 border border-blue-200 bg-white p-4">
-                      <p className="text-xs tracking-[0.16em] font-body text-blue-800 mb-3">
-                        轉帳資訊
-                      </p>
-                      <div className="space-y-2">
-                        <div className="flex justify-between gap-4 text-sm font-body">
-                          <span className="shrink-0 text-blue-700">銀行</span>
-                          <span className="font-medium text-blue-900 text-right">
-                            {STORE_BANK_INFO.bankName}
-                          </span>
-                        </div>
-                        {STORE_BANK_INFO.accountName && (
-                          <div className="flex justify-between gap-4 text-sm font-body">
-                            <span className="shrink-0 text-blue-700">戶名</span>
-                            <span className="font-medium text-blue-900 text-right">
-                              {STORE_BANK_INFO.accountName}
-                            </span>
-                          </div>
-                        )}
-                        <div className="flex justify-between gap-4 text-sm font-body">
-                          <span className="shrink-0 text-blue-700">帳號</span>
-                          <span className="font-medium text-blue-900 tracking-wider text-right break-all">
-                            {STORE_BANK_INFO.accountNumber}
-                          </span>
-                        </div>
-                        <div className="flex justify-between gap-4 text-sm font-body border-t border-blue-100 pt-2 mt-2">
-                          <span className="shrink-0 text-blue-700">
-                            轉帳金額
-                          </span>
-                          <span className="font-bold text-blue-900 text-right">
-                            NT$ {payableTotal.toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-                      <p className="text-xs font-body text-blue-700 mt-3">
-                        請依上方金額完成轉帳，再填入轉出帳號末五碼並上傳成功截圖。
-                      </p>
-                    </div>
-                    <label className="block text-xs tracking-[0.16em] font-body text-blue-800 mb-2">
-                      銀行帳號末五碼
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={5}
-                      value={form.transferLastFive}
-                      onChange={e =>
-                        setForm(f => ({
-                          ...f,
-                          transferLastFive: e.target.value
-                            .replace(/\D/g, "")
-                            .slice(0, 5),
-                        }))
-                      }
-                      placeholder="請輸入 5 位數字"
-                      className={inputClass("transferLastFive")}
-                    />
-                    {errors.transferLastFive && (
-                      <p className="text-xs text-red-400 mt-1">
-                        {errors.transferLastFive}
-                      </p>
-                    )}
-                    <p className="text-xs font-body text-blue-700 mt-2">
-                      這是您轉出帳號的末五碼，用來協助核對款項。
-                    </p>
-                    <div className="mt-4">
-                      <p className="text-xs tracking-[0.16em] font-body text-blue-800 mb-2">
-                        轉帳成功截圖
-                      </p>
-                      {transferReceipt ? (
-                        <div className="flex items-center gap-3 border border-blue-200 bg-white p-3">
-                          <img
-                            src={transferReceipt.previewUrl}
-                            alt="轉帳成功截圖預覽"
-                            className="w-20 h-20 object-cover border border-blue-100"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-body text-blue-900 truncate">
-                              {transferReceipt.filename}
-                            </p>
-                            <p className="text-xs font-body text-blue-700 mt-1">
-                              已選擇截圖
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={clearTransferReceipt}
-                            className="p-2 text-blue-700 hover:text-blue-900"
-                            aria-label="移除轉帳截圖"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            transferReceiptInputRef.current?.click()
-                          }
-                          className="w-full border border-dashed border-blue-300 bg-white px-4 py-4 text-sm font-body text-blue-800 flex items-center justify-center gap-2 hover:border-blue-500 transition-colors"
-                        >
-                          <ImageUp className="w-4 h-4" />
-                          上傳轉帳成功截圖
-                        </button>
-                      )}
-                      <input
-                        ref={transferReceiptInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleTransferReceiptChange}
-                      />
-                      {errors.transferReceipt && (
-                        <p className="text-xs text-red-400 mt-1">
-                          {errors.transferReceipt}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                  <p className="mt-4 border border-sf-line bg-sf-cream p-4 text-sm leading-relaxed text-sf-text">
+                    送出後將建立待付款訂單。請於訂單付款頁查看收款帳戶，完成轉帳後再填寫末五碼並上傳成功截圖。
+                  </p>
                 )}
               </section>
             )}

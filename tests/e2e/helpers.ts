@@ -125,7 +125,7 @@ export async function fillDomesticHomeCheckout(page: Page, email: string) {
 }
 
 export async function uploadTransferReceipt(page: Page) {
-  await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
+  await page.locator('input[type="file"][accept^="image/"]').setInputFiles({
     name: "transfer-receipt.png",
     mimeType: "image/png",
     buffer: Buffer.from(
@@ -133,12 +133,18 @@ export async function uploadTransferReceipt(page: Page) {
       "base64",
     ),
   });
-  await expect(page.locator("body")).toContainText("已選擇截圖");
+  await expect(page.locator('input[type="file"][accept^="image/"]')).toHaveValue(/transfer-receipt\.png$/);
 }
 
-export async function fillTransferCheckoutFields(page: Page, lastFive = "54321") {
-  await page.getByPlaceholder("請輸入 5 位數字").fill(lastFive);
+/** 先成立待付款訂單，再於已驗證訂單頁回報轉帳。 */
+export async function submitAtmOrderAndReportTransfer(page: Page, lastFive = "54321") {
+  await page.getByRole("button", { name: "確認下單" }).click();
+  await expect(page).toHaveURL(/\/order\//);
+  await expect(page.getByRole("heading", { name: "等待轉帳付款", exact: true })).toBeVisible();
+  await page.getByLabel("轉出帳號末五碼", { exact: true }).fill(lastFive);
   await uploadTransferReceipt(page);
+  await page.getByRole("button", { name: "送出轉帳資料", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "等待轉帳確認", exact: true })).toBeVisible();
 }
 
 export async function proceedToCheckoutFromCart(page: Page) {
@@ -151,9 +157,7 @@ export async function createAtmHomeDeliveryOrder(page: Page, email: string) {
   await goToCheckoutWithSeededBracelet(page);
   await fillDomesticHomeCheckout(page, email);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
-  await page.getByRole("button", { name: "確認下單" }).click();
-  await expect(page).toHaveURL(/\/order\//);
+  await submitAtmOrderAndReportTransfer(page);
   return page.url().split("/order/")[1]?.split("?")[0] ?? "";
 }
 
@@ -318,9 +322,7 @@ export async function submitAtmCustomDepositCheckout(page: Page, email: string) 
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="tel"]').fill("0912345678");
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
-  await page.getByRole("button", { name: "確認下單" }).click();
-  await expect(page).toHaveURL(/\/order\//);
+  await submitAtmOrderAndReportTransfer(page);
   return page.url().split("/order/")[1]?.split("?")[0] ?? "";
 }
 

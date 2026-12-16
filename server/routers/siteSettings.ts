@@ -5,6 +5,9 @@ import { adminProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { siteSettings } from "../../drizzle/schema";
 
+import { bankAccountSchema } from "../../shared/bankAccount";
+import { getBankAccountSettings, saveBankAccountSettings } from "../bankAccountSettings";
+
 const DEFAULT_ANNOUNCEMENT_TEXT = "任選 2 件即免運 ·";
 const ANNOUNCEMENT_TEXT_KEY = "announcementText";
 const ANNOUNCEMENT_ENABLED_KEY = "announcementEnabled";
@@ -48,6 +51,14 @@ async function upsertSettingValue(key: string, value: string) {
 }
 
 export const siteSettingsRouter = router({
+  bankAccount: adminProcedure.query(({ ctx }) => {
+    ctx.res.setHeader?.("Cache-Control", "private, no-store");
+    return getBankAccountSettings();
+  }),
+  updateBankAccount: adminProcedure.input(bankAccountSchema).mutation(({ input, ctx }) => {
+    ctx.res.setHeader?.("Cache-Control", "private, no-store");
+    return saveBankAccountSettings(input);
+  }),
   public: publicProcedure.query(async () => {
     const [announcementText, announcementEnabled] = await Promise.all([
       getSettingValue(ANNOUNCEMENT_TEXT_KEY),

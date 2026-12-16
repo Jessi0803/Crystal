@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import dotenv from "dotenv";
 import { readFileSync } from "node:fs";
 import mysql, { type RowDataPacket } from "mysql2/promise";
-import { fillDomesticHomeCheckout, fillTransferCheckoutFields, loginAsAdminByCookie } from "./helpers";
+import { fillDomesticHomeCheckout, submitAtmOrderAndReportTransfer, loginAsAdminByCookie } from "./helpers";
 
 // 手機版有固定購買列（StickyBuyBar），頁面上會有兩顆「加入購物袋」，
 // 所以一律從商品選項區 #product-options 內點。
@@ -64,9 +64,7 @@ async function addProductAndCreateAtmOrder(page: Page, productName: string, emai
   await page.getByRole("button", { name: "前往結帳" }).click();
   await fillDomesticHomeCheckout(page, email);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
-  await page.getByRole("button", { name: "確認下單" }).click();
-  await expect(page).toHaveURL(/\/order\//);
+  await submitAtmOrderAndReportTransfer(page);
 
   return page.url().split("/order/")[1]?.split("?")[0] ?? "";
 }
@@ -117,10 +115,7 @@ test("ATM preorder order is displayed as preorder after it is stored", async ({ 
   await expect(page.locator("body")).toContainText("E2E 預購手鍊（預購）");
   await fillDomesticHomeCheckout(page, `e2e-preorder-${Date.now()}@example.com`);
   await page.getByRole("button", { name: /^轉帳/ }).click();
-  await fillTransferCheckoutFields(page);
-  await page.getByRole("button", { name: "確認下單" }).click();
-
-  await expect(page).toHaveURL(/\/order\//);
+  await submitAtmOrderAndReportTransfer(page);
   const orderNo = page.url().split("/order/")[1]?.split("?")[0] ?? "";
   expect(orderNo).not.toBe("");
   await expect(page.locator("body")).toContainText("預購商品");
