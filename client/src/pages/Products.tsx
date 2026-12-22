@@ -2,8 +2,7 @@
 // Design: Vacanza-inspired minimal grid layout
 import { useState, useEffect, useRef } from "react";
 import ResponsiveImage from "@/components/ResponsiveImage";
-import ProductCardTags from "@/components/ProductCardTags";
-import ProductCardSeries from "@/components/ProductCardSeries";
+import ProductCardInfo from "@/components/ProductCardInfo";
 import { Link, useLocation, useSearch } from "wouter";
 import { SlidersHorizontal, X } from "lucide-react";
 import type { Product } from "@/lib/data";
@@ -265,30 +264,7 @@ export default function Products() {
                       </span>
                     )}
                   </div>
-                  <div className="product-card-info">
-                    <ProductCardSeries product={product} />
-                    <ProductCardTags product={product} />
-                    <p className="product-card-name">{product.name}</p>
-                    <div className="flex flex-col gap-0.5 mt-1">
-                      {product.originalPrice && product.originalPrice > product.price ? (
-                        <div className="flex items-center gap-2">
-                          <p className="text-[0.7rem] font-body text-sf-muted line-through">
-                            NT$ {product.originalPrice.toLocaleString()}
-                          </p>
-                          <p className="product-card-price">NT$ {product.price.toLocaleString()}</p>
-                        </div>
-                      ) : product.priceRange ? (
-                        <p className="product-card-price">{product.priceRange}</p>
-                      ) : (
-                        <p className="product-card-price">NT$ {product.price.toLocaleString()}</p>
-                      )}
-                      {product.originalPrice && product.originalPrice > product.price && product.priceRange && (
-                        <p className="text-[0.7rem] font-body text-sf-muted">
-                          {product.priceRange}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                  <ProductCardInfo product={product} />
                 </Link>
                 {!soldOut && (
                   <button

@@ -10,8 +10,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Product } from "@/lib/data";
 import { trpc } from "@/lib/trpc";
 import ResponsiveImage from "@/components/ResponsiveImage";
-import ProductCardTags from "@/components/ProductCardTags";
-import ProductCardSeries from "@/components/ProductCardSeries";
+import ProductCardInfo from "@/components/ProductCardInfo";
 import JournalSection from "@/components/JournalSection";
 import EntrepreneurEditorial from "@/components/EntrepreneurEditorial";
 import { useHomeMotion } from "@/hooks/useHomeMotion";
@@ -43,12 +42,7 @@ function HomeProduct({
           loading={priority ? "eager" : "lazy"}
         />
       </div>
-      <ProductCardSeries product={product} />
-      <ProductCardTags product={product} className="editorial-product-tags" />
-      <div className={`editorial-product-label${product.priceRange ? " editorial-product-label-expanded" : ""}`}>
-        <h3>{product.name}</h3>
-        <p>{product.priceRange ?? `NT$ ${product.price.toLocaleString()}`}</p>
-      </div>
+      <ProductCardInfo product={product} />
     </Link>
   );
 }

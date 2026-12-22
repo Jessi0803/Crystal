@@ -1032,6 +1032,7 @@ html.storefront {
   --popover: #f8f4ee;
 }
 html.storefront body { font-family: 'Noto Sans TC', sans-serif; font-size: 15px; }
+html.storefront .product-card-name { font-family: 'Noto Sans TC', sans-serif; }
 html.storefront :is(.heading-xl, .heading-lg, .font-serif-zh, .font-serif-en, .font-display, .eyebrow),
 html.storefront [style*="font-family"][style*="Noto Serif"],
 html.storefront [style*="font-family"][style*="Cormorant"] { font-family: 'Noto Sans TC', sans-serif !important; }
@@ -1290,9 +1291,13 @@ html.storefront .editorial-product-image img { aspect-ratio: 1/1.04; transition:
 html.storefront .editorial-product-tags { min-width: 0; width: 100%; margin: 6px 0 0; font-size: 11px; line-height: 1.5; }
 html.storefront .product-card-series { margin: 0 0 7px; font-family: 'Noto Sans TC', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10px; font-weight: 400; line-height: 1.8; letter-spacing: .12em; color: var(--sf-text-muted); overflow-wrap: anywhere; }
 html.storefront .editorial-product > .product-card-series { margin: 10px 0 0; }
-html.storefront .editorial-product-label { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding-top: 6px; }
+html.storefront .editorial-product-label { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; padding-top: 6px; }
 html.storefront .editorial-product-label h3 { min-width: 0; margin: 0; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 html.storefront .editorial-product-label p { margin: 0; font-size: 12px; line-height: 1.7; text-align: right; white-space: nowrap; color: var(--sf-text); }
+html.storefront .product-card-details { padding-top: 10px; min-width: 0; }
+html.storefront .product-card-amount { min-width: 0; text-align: right; }
+html.storefront .editorial-product-label .product-card-original-price { text-decoration: line-through; font-size: 10px; color: var(--sf-text-muted); }
+html.storefront .editorial-product-label .product-card-price-note { font-size: 10px; color: var(--sf-text-muted); }
 html.storefront .monthly-controls { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-top: 20px; }
 html.storefront .monthly-controls > p { font-size: 12px; color: var(--sf-text-muted); }
 html.storefront .monthly-controls > div { display: flex; align-items: center; gap: 14px; white-space: nowrap; font-size: 12px; }
@@ -2865,3 +2870,51 @@ html.storefront .editorial-product-label-expanded p { text-align: left; white-sp
 html.storefront .review-frame-area { height: calc(78dvh + 32px); min-height: 560px; overflow: hidden; }
 html.storefront .review-frame-area iframe { max-width: none; min-height: 0; margin: 0; }
 @media (max-width: 767px) { html.storefront .review-frame-area { height: 78dvh; } }
+
+/* 首頁以視窗高度控制大型視覺，長內容仍依實際內容展開。 */
+html.storefront .home-editorial > .editorial-section { padding-block: clamp(40px, 6svh, 64px); }
+html.storefront .home-editorial .editorial-hero { display: flex; align-items: center; height: auto; min-height: clamp(520px, calc(100svh - 140px), 700px); }
+html.storefront .home-editorial .editorial-hero-copy { position: relative; inset: auto; padding-block: 36px 64px; }
+html.storefront .home-editorial .monthly-gallery { width: min(100%, calc(48svh / 1.04), 430px); justify-self: end; }
+html.storefront .home-editorial .energy-editorial { min-height: 250px; padding-block: 48px; }
+html.storefront .home-editorial .energy-attribution { margin-top: 24px; }
+html.storefront .home-editorial .best-editorial-grid { max-width: 1040px; margin-inline: auto; gap: 36px 7%; }
+html.storefront .home-editorial .custom-editorial { min-height: clamp(520px, 72svh, 660px); }
+html.storefront .home-editorial .custom-editorial-content { gap: 24px; padding-block: 40px; }
+html.storefront .home-editorial .custom-editorial-process li { padding-block: 16px; }
+html.storefront .home-editorial .experience-header { margin-bottom: 24px; }
+html.storefront .home-editorial .experience-photo img { height: clamp(260px, 40svh, 360px); object-position: 50% 15%; }
+html.storefront .home-editorial .experience-features { margin-top: -36px; padding-block: 24px; }
+html.storefront .home-editorial .experience-feature-index { margin-bottom: 10px; }
+html.storefront .home-editorial .course-manual .course-sticky { height: clamp(560px, calc(100svh - 150px), 760px); }
+html.storefront .home-editorial .course-editorial { margin-bottom: 56px; }
+@media (min-width: 641px) {
+  html.storefront .home-editorial .monthly-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; justify-items: center; }
+  html.storefront .home-editorial .monthly-intro { min-width: 0; max-width: min(360px, 100%); justify-self: center; }
+  html.storefront .home-editorial .monthly-gallery { max-width: 100%; justify-self: center; }
+}
+@media (max-width: 640px) {
+  html.storefront .home-editorial > .editorial-section { padding-block: 40px; }
+  html.storefront .home-editorial .editorial-hero { min-height: clamp(500px, calc(100svh - 130px), 640px); }
+  html.storefront .home-editorial .editorial-hero-copy { width: calc(100% - 40px); padding-block: 28px 64px; }
+  html.storefront .home-editorial .editorial-hero h1 { line-height: 1.5; margin-bottom: 14px; }
+  html.storefront .home-editorial .editorial-hero-actions { margin-top: 24px; }
+  html.storefront .home-editorial .editorial-hero-actions a { padding-block: 12px; }
+  html.storefront .home-editorial .editorial-hero-explore { margin-top: 18px; }
+  html.storefront .home-editorial .monthly-gallery { width: min(87%, calc(32svh / 1.04), 280px); margin-top: 24px; }
+  html.storefront .home-editorial .energy-editorial { min-height: 220px; padding-block: 36px; }
+  html.storefront .home-editorial .best-editorial-grid { gap: 28px 12px; }
+  html.storefront .home-editorial .custom-editorial { min-height: 500px; }
+  html.storefront .home-editorial .custom-editorial-content { padding-block: 32px; }
+  html.storefront .home-editorial .custom-editorial-process li { padding-block: 14px; }
+  html.storefront .home-editorial .experience-photo img { height: clamp(180px, 28svh, 230px); aspect-ratio: auto; }
+  html.storefront .home-editorial .experience-header h2 { font-size: 22px; line-height: 1.55; }
+  html.storefront .home-editorial .experience-features h3 { font-size: 17px; margin-bottom: 6px; }
+  html.storefront .home-editorial .experience-features p { font-size: 13px; line-height: 1.9; }
+  html.storefront .home-editorial .experience-features { margin-top: -20px; padding-block: 4px; }
+  html.storefront .home-editorial .experience-features > article { padding-block: 14px; }
+  html.storefront .home-editorial .experience-footer { margin-top: 20px; gap: 20px; }
+  html.storefront .home-editorial .experience-footer .editorial-actions { flex-direction: row; flex-wrap: wrap; gap: 14px; }
+  html.storefront .home-editorial .experience-footer .editorial-button { min-width: 0; padding-inline: 18px; }
+  html.storefront .home-editorial .course-manual .course-sticky { height: clamp(600px, calc(100svh - 120px), 700px); }
+}

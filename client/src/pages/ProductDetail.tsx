@@ -6,6 +6,7 @@ import { getQueryKey } from "@trpc/react-query";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductReviews from "@/components/ProductReviews";
 import ProductCardTags from "@/components/ProductCardTags";
+import ProductCardInfo from "@/components/ProductCardInfo";
 import { SITE_NAME } from "@shared/branding";
 import ProductCardSeries from "@/components/ProductCardSeries";
 import PageMeta from "@/components/PageMeta";
@@ -1174,10 +1175,7 @@ function ProductDetailPage({ id }: { id?: string }) {
                     <div className="product-card-image">
                       <ResponsiveImage src={p.image} sizes="(min-width: 640px) 25vw, 50vw" alt={p.name} loading="lazy" decoding="async" />
                     </div>
-                    <div className="product-card-info">
-                      <p className="product-card-name">{p.name}</p>
-                      <p className="product-card-price">NT$ {p.price.toLocaleString()}</p>
-                    </div>
+                    <ProductCardInfo product={p} />
                   </div>
                 </Link>
               ))}
