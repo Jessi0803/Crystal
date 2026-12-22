@@ -198,26 +198,9 @@ export default function BrandStoryBook() {
             <p>{brandStory.name}</p>
           </div>
         </Sheet>
-        <Sheet index={3} kind="design" title="怎麼為妳挑選">
-          <p className="story-eyebrow">03 / LET THE STARS CHOOSE YOUR STONE</p>
-          <span className="story-margin-note">MADE FOR YOU</span>
-          <h2>{brandStory.designHeading}</h2>
-          <p>{brandStory.design}</p>
-          <div className="story-design-swatch"><span /><span /><span /><span /></div>
-          <a href="/custom">認識訂製方案 <span aria-hidden="true">↗</span></a>
-        </Sheet>
-        <Sheet index={4} kind="work" title="專屬的晶石寓意">
-          <p className="story-eyebrow">A STONE OF YOUR OWN</p>
-          <img src="/hero-cover.jpg" alt="LaFleur 白水晶與銀色配件手鍊作品實拍" />
-          <span className="story-work-note" aria-hidden="true">COLOUR · TEXTURE · YOU</span>
-          <div className="story-work-copy">
-            <p className="story-personal-lead">{brandStory.personal}</p>
-            <p>{brandStory.meaning}</p>
-          </div>
-        </Sheet>
-        <Sheet index={5} kind="materials" title="為什麼堅持高品水晶">
+        <Sheet index={3} kind="materials" title="為什麼堅持高品水晶">
           <div className="story-material-heading">
-            <p className="story-eyebrow">04 / OUR MATERIALS</p>
+            <p className="story-eyebrow">03 / OUR MATERIALS</p>
             <h2>為什麼堅持<br />高品水晶</h2>
             <div className="story-material-grade"><span>7A–9A</span><small>選品標準</small></div>
           </div>
@@ -228,6 +211,23 @@ export default function BrandStoryBook() {
             <p>{brandStory.quality}</p>
             <p>{brandStory.selection}</p>
             <p>{brandStory.standard}</p>
+          </div>
+        </Sheet>
+        <Sheet index={4} kind="design" title="怎麼為妳挑選">
+          <p className="story-eyebrow">04 / LET THE STARS CHOOSE YOUR STONE</p>
+          <span className="story-margin-note">MADE FOR YOU</span>
+          <h2>{brandStory.designHeading}</h2>
+          <p>{brandStory.design}</p>
+          <div className="story-design-swatch"><span /><span /><span /><span /></div>
+          <a href="/custom">認識訂製方案 <span aria-hidden="true">↗</span></a>
+        </Sheet>
+        <Sheet index={5} kind="work" title="專屬的晶石寓意">
+          <p className="story-eyebrow">A STONE OF YOUR OWN</p>
+          <img src="/hero-cover.jpg" alt="LaFleur 白水晶與銀色配件手鍊作品實拍" />
+          <span className="story-work-note" aria-hidden="true">COLOUR · TEXTURE · YOU</span>
+          <div className="story-work-copy">
+            <p className="story-personal-lead">{brandStory.personal}</p>
+            <p>{brandStory.meaning}</p>
           </div>
         </Sheet>
         <Sheet index={6} kind="companion" title="天天戴得出去的日常飾品">

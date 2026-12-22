@@ -9246,7 +9246,7 @@ function inferProductCategories(p) {
 }
 function normalizeProductCategories(p) {
   const categories = p.categories?.length ? p.categories : inferProductCategories(p);
-  const categoryLabels = p.categoryLabels?.length ? p.categoryLabels : labelsForCategories(categories);
+  const categoryLabels = p.categoryLabels?.length ? labelsForCategories(p.categoryLabels) : labelsForCategories(categories);
   return { categories, categoryLabels };
 }
 function toFrontendProduct(p) {

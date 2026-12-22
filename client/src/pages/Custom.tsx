@@ -10,7 +10,7 @@ import { useEffect, useRef } from "react";
 const plans = [
   {
     id: "A",
-    title: "純客製水晶飾品",
+    title: "訂製水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY],
     image: "/images/editorial/custom-plan-pure.jpg",
     imageAlt: "雙手串製淡色水晶珠串，搭配珍珠與銀色配件",
@@ -162,7 +162,7 @@ export default function Custom() {
               <div className="custom-service-plan-actions">
                 <Link href={`/products/${plan.productId}`} className="custom-service-text-link">查看方案詳情 <ArrowRight size={16} strokeWidth={1} /></Link>
                 <button type="button" className="editorial-button" onClick={() => handleStartPayment(plan.productId)}>
-                  <span>{plan.id === "B" ? "選擇占卜主題" : "支付訂金，開始客製"}</span><ArrowRight size={16} strokeWidth={1} />
+                  <span>{plan.id === "B" ? "選擇占卜主題" : "支付訂金，開始訂製"}</span><ArrowRight size={16} strokeWidth={1} />
                 </button>
               </div>
               </div>
@@ -172,7 +172,7 @@ export default function Custom() {
       </section>
 
       <section id="custom-process" className="custom-service-process" aria-labelledby="custom-process-title">
-        <div className="custom-service-section-heading"><div><p className="editorial-kicker">02 / THE PROCESS</p><h2 id="custom-process-title">客製流程</h2></div><p>從需求確認到完成交付，讓每一步都清楚。</p></div>
+        <div className="custom-service-section-heading"><div><p className="editorial-kicker">02 / THE PROCESS</p><h2 id="custom-process-title">訂製流程</h2></div><p>從需求確認到完成交付，讓每一步都清楚。</p></div>
         <div className="custom-service-process-layout">
           <figure className="custom-service-process-visual">
             <img src="/images/editorial/custom-process-design-pexels-37401984.jpg" alt="暖灰棕色紙張上的飾品設計草稿情境" loading="lazy" />

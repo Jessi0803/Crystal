@@ -57,7 +57,7 @@ export function normalizeProductCategories(p: DbProduct) {
     ? p.categories
     : inferProductCategories(p);
   const categoryLabels = p.categoryLabels?.length
-    ? p.categoryLabels
+    ? labelsForCategories(p.categoryLabels)
     : labelsForCategories(categories);
   return { categories, categoryLabels };
 }

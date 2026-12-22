@@ -245,6 +245,7 @@ function formatPriceRange(value: string) {
 }
 
 function getCategoryLabel(category: string) {
+  if (category === "custom") return "訂製";
   return CATEGORY_OPTIONS.find((c) => c.id === category)?.label ?? category;
 }
 
