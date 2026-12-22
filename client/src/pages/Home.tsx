@@ -348,11 +348,12 @@ export default function Home() {
         </header>
         <figure className="experience-photo">
           <ResponsiveImage
-            src="/images/editorial/workshop-still-life-v7.jpg"
-            alt="白水晶手鍊、石材珠盤、散珠與銀色配件的課程情境示意圖"
+            src="/images/editorial/numerology-workshop-hands.jpg"
+            alt="雙手串製淡色珠串，桌上擺放珠盤與水晶手鍊"
             sizes="(min-width: 1440px) 1320px, 100vw"
-            width={1536}
-            height={1024}
+            width={851}
+            height={1447}
+            maxWidth={851}
             loading="lazy"
           />
         </figure>

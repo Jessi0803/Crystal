@@ -12,8 +12,8 @@ const plans = [
     id: "A",
     title: "純客製水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY],
-    image: "/images/editorial/custom-plan-a-v1.jpg",
-    imageAlt: "自然光下，白水晶手鍊與陶盤的配色情境",
+    image: "/images/editorial/custom-plan-pure.jpg",
+    imageAlt: "雙手串製淡色水晶珠串，搭配珍珠與銀色配件",
     caption: "COLOUR & DETAILS",
     introduction: "已經有喜歡的色彩或款式，從你的想法開始，一起確認晶石、配色與細節。",
     features: [
@@ -28,8 +28,8 @@ const plans = [
     title: "塔羅 × 水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "塔羅價格：依價目表 9 折"],
     priceNote: "占卜主題與費用於商品頁選擇",
-    image: "/images/editorial/custom-plan-b-v1.jpg",
-    imageAlt: "暖色自然光下，塔羅牌與水晶的靜物情境",
+    image: "/images/editorial/custom-plan-tarot.jpg",
+    imageAlt: "燭光下進行塔羅解析，桌上搭配水晶與手鍊",
     caption: "TAROT & INTENTION",
     introduction: "想先聊聊此刻在意的事，透過塔羅解析整理方向，再把想法帶進水晶設計。",
     features: [
@@ -43,8 +43,8 @@ const plans = [
     id: "C",
     title: "脈輪檢測 × 水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "脈輪檢測價格：NT$500"],
-    image: "/images/editorial/custom-plan-c-v1.jpg",
-    imageAlt: "燭光下的天然晶簇與水晶靈擺情境",
+    image: "/images/editorial/custom-plan-chakra.jpg",
+    imageAlt: "陶盤上的兩條淡色水晶手鍊與後方晶石材料",
     caption: "BALANCE & CONNECTION",
     introduction: "從七脈輪探索認識當下的自己，將解析與配戴偏好，一起作為設計的參考。",
     features: [
@@ -58,8 +58,8 @@ const plans = [
     id: "D",
     title: "生命靈數 × 水晶飾品",
     priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "生命靈數解析價格：NT$500"],
-    image: "/images/editorial/custom-plan-d-v1.jpg",
-    imageAlt: "窗邊光線下的靈數筆記、鉛筆與淡色水晶",
+    image: "/images/editorial/custom-plan-numerology.jpg",
+    imageAlt: "生命靈數分析畫面、水晶材料與陶盤上的手鍊",
     caption: "NUMBERS & NATURE",
     introduction: "從出生資訊與生命靈數出發，認識自己的特質，再找到喜歡的水晶搭配。",
     features: [
@@ -132,7 +132,7 @@ export default function Custom() {
         <Link className="custom-service-text-link" href="/journal/crystal-price-and-quality">認識高品水晶 <ArrowRight size={16} strokeWidth={1} /></Link>
         </div>
         <figure className="custom-service-intro-visual">
-          <img src="/images/editorial/custom-hero-material-pexels-8356248.jpg" alt="暖色日光下，天然石材與米灰布料的材質靜物" fetchPriority="high" />
+          <img src="/images/editorial/custom-hero-bracelet.jpg" alt="淺色陶盤上，天然水晶與金色配件的訂製手鍊細節" fetchPriority="high" />
           <figcaption><span>色彩・材質・你的日常</span><span>A PERSONAL PIECE</span></figcaption>
         </figure>
       </section>

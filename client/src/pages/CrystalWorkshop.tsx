@@ -36,7 +36,7 @@ export default function CrystalWorkshop() {
       {experience ? (
         <>
           <section className="editorial-section workshop-intro">
-            <img src="/workshop-cover.jpg" alt="生命靈數水晶手鍊體驗課" />
+            <img src="/images/editorial/numerology-workshop-hands.jpg" alt="生命靈數體驗課中，雙手串製水晶手鍊的手作過程" width={851} height={1447} fetchPriority="high" />
             <div>
               <p className="editorial-kicker">EXPERIENCE / TAOYUAN</p>
               <h2>生命靈數水晶手鍊體驗課</h2>

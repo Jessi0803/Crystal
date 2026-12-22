@@ -13,7 +13,9 @@ export function JournalCard({
       href={`/journal/${article.slug}`}
       className={`journal-card ${className}`}
     >
-      <img src={article.image} alt={article.imageAlt} loading="lazy" />
+      <div className="journal-card-photo">
+        <img src={article.image} alt={article.imageAlt} style={{ objectPosition: article.imagePosition }} loading="lazy" />
+      </div>
       <div className="journal-card-copy">
         <p className="editorial-kicker">{article.category}</p>
         <h3>{article.title}</h3>

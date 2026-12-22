@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { journalArticles, journalSeo, SITE_ORIGIN } from "../shared/journal";
+import { renderJournalArticleHtml } from "../shared/journalHtml";
 import { journalNotes } from "../shared/journalNotes";
 import { SITE_NAME } from "../shared/branding";
 import { landingPages } from "../shared/landingSeo";
@@ -73,7 +74,7 @@ for (const article of [undefined, ...journalArticles]) {
       .join("\n")}
     <script type="application/ld+json" data-journal-seo>${JSON.stringify(seo.jsonLd).replace(/</g, "\\u003c")}</script>`;
   let body = article
-    ? `<article><nav><a href="/">首頁</a> / <a href="/journal">水晶專欄</a></nav><header><p>${escape(article.category)}</p><h1>${escape(article.title)}</h1><p>${escape(article.excerpt)}</p></header><img src="${escape(article.image)}" alt="${escape(article.imageAlt)}" />${article.sections.map((section, index) => `<section id="section-${index + 1}"><h2>${escape(section.heading)}</h2>${section.paragraphs.map(p => `<p>${escape(p)}</p>`).join("")}${section.points ? `<dl>${section.points.map(point => `<dt>${escape(point.title)}</dt><dd>${escape(point.body)}</dd>`).join("")}</dl>` : ""}${section.figure ? `<figure><img src="${escape(section.figure.src)}" alt="${escape(section.figure.alt)}" /><figcaption>${escape(section.figure.caption)}</figcaption></figure>` : ""}</section>`).join("")}<p>${escape(article.note)}</p><section><h2>把喜歡，戴進日常</h2>${article.recommendations.map(product => `<article><a href="/products/${encodeURIComponent(product.id)}"><img src="${escape(product.image)}" alt="${escape(product.name)}" /><h3>${escape(product.name)}</h3><p>${escape(product.detail)}</p></a></article>`).join("")}</section>${article.consultation ? `<aside><p>${escape(article.consultation.text)}</p><a href="${escape(article.consultation.href)}">${escape(article.consultation.label)}</a></aside>` : ""}<details><summary>延伸資料與知識來源</summary><ul>${article.sources.map(source => `<li><a href="${escape(source.url)}">${escape(source.title)}</a></li>`).join("")}</ul></details><a href="/journal">返回水晶專欄</a></article>`
+    ? renderJournalArticleHtml(article)
     : `<h1>水晶專欄</h1><p>${escape(seo.description)}</p>${journalArticles.map(a => `<article><a href="/journal/${a.slug}"><img src="${escape(a.image)}" alt="${escape(a.imageAlt)}" /><h2>${escape(a.title)}</h2><p>${escape(a.excerpt)}</p></a></article>`).join("")}`;
   if (!article) {
     body += `<section id="journal-notes"><h2>從一個小問題開始</h2>${journalNotes.map(note => `<details><summary>${escape(note.title)}</summary><p>${escape(note.content)}</p>${note.href ? `<a href="${escape(note.href)}">${escape(note.linkLabel ?? "延伸閱讀")}</a>` : ""}</details>`).join("")}</section>`;

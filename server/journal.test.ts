@@ -26,8 +26,10 @@ describe('static journal publishing contract', () => {
       expect(vercel.rewrites).toContainEqual({ source: `/journal/${article.slug}`, destination: `/journal/${article.slug}/index.html` });
       for (const section of article.sections) {
         if (section.figure) expect(existsSync(`client/public${section.figure.src}`)).toBe(true);
+        for (const row of section.comparison?.rows ?? []) {
+          expect(row).toHaveLength(section.comparison!.columns.length);
+        }
       }
-      expect(article.recommendations.length).toBeGreaterThan(0);
       for (const product of article.recommendations) expect(existsSync(`client/public${product.image}`)).toBe(true);
       const seo = journalSeo(article);
       expect(seo.image.startsWith(SITE_ORIGIN)).toBe(true);

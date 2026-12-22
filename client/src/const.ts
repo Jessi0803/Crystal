@@ -1,5 +1,8 @@
 export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 
+export const THREADS_HANDLE = "@lafleur_crystal_";
+export const THREADS_PROFILE_URL = `https://www.threads.com/${THREADS_HANDLE}`;
+
 function safeReturnTo(value: string | null | undefined) {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
   return value;

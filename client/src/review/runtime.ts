@@ -24,7 +24,10 @@ export function installReviewRuntime() {
     event => {
       const anchor = (event.target as Element)?.closest?.("a[href]");
       if (!anchor) return;
-      const url = new URL(anchor.getAttribute("href")!, location.origin);
+      const href = anchor.getAttribute("href")!;
+      // Page anchors stay in this document and retain its demo query parameters.
+      if (href.startsWith("#")) return;
+      const url = new URL(href, location.href);
       if (url.pathname === "/__review") return;
       event.preventDefault();
       event.stopImmediatePropagation();

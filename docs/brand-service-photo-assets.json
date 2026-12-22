@@ -1,0 +1,36 @@
+{
+  "updated": "2026-12-17",
+  "source": "使用者提供的品牌照片；圖二僅作方案對應參考。",
+  "assets": [
+    {
+      "original": "S__164462613_0.jpg",
+      "asset": "client/public/images/editorial/custom-hero-bracelet.jpg",
+      "usage": "高品訂製水晶手鍊頁首"
+    },
+    {
+      "original": "S__164462605_0.jpg",
+      "asset": "client/public/images/editorial/custom-plan-pure.jpg",
+      "usage": "A 純客製方案"
+    },
+    {
+      "original": "S__164462607_0.jpg",
+      "asset": "client/public/images/editorial/custom-plan-tarot.jpg",
+      "usage": "B 塔羅方案"
+    },
+    {
+      "original": "S__164462604_0.jpg",
+      "asset": "client/public/images/editorial/custom-plan-chakra.jpg",
+      "usage": "C 脈輪方案"
+    },
+    {
+      "original": "S__164462606_0.jpg",
+      "asset": "client/public/images/editorial/custom-plan-numerology.jpg",
+      "usage": "D 生命靈數方案"
+    },
+    {
+      "original": "S__164462610_0.jpg",
+      "asset": "client/public/images/editorial/numerology-workshop-hands.jpg",
+      "usage": "首頁體驗課介紹與生命靈數體驗課頁"
+    }
+  ]
+}
