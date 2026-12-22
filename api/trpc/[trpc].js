@@ -12084,6 +12084,22 @@ function productPageHandler(loadTemplate) {
   };
 }
 
+// server/notFoundPage.ts
+function notFoundPageHandler(loadTemplate) {
+  return async (req, res, next) => {
+    try {
+      const template = await loadTemplate();
+      if (req.query.review === "demo" && (process.env.NODE_ENV === "development" || process.env.VERCEL_ENV === "preview")) {
+        res.set("X-Frame-Options", "SAMEORIGIN");
+        res.set("Content-Security-Policy", "frame-ancestors 'self'");
+      }
+      res.status(404).set("X-Robots-Tag", "noindex").type("html").send(template);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 // server/_entry/trpcHandler.ts
 var app = express2();
 app.use(setSecurityHeaders);
@@ -12097,14 +12113,9 @@ app.get(["/sitemap.xml", "/api/trpc/sitemap", "/sitemap"], serveSitemap);
 app.get(["/products/:id", "/api/trpc/product-page", "/product-page"], productPageHandler(
   () => readFile(path2.resolve("dist/public/index.html"), "utf8")
 ));
-app.get(["/api/trpc/site-not-found", "/site-not-found"], async (_req, res, next) => {
-  try {
-    const template = await readFile(path2.resolve("dist/public/index.html"), "utf8");
-    res.status(404).set("X-Robots-Tag", "noindex").type("html").send(template);
-  } catch (error) {
-    next(error);
-  }
-});
+app.get(["/api/trpc/site-not-found", "/site-not-found"], notFoundPageHandler(
+  () => readFile(path2.resolve("dist/public/index.html"), "utf8")
+));
 registerLineOAuthRoutes(app);
 app.use(enforceTrustedOrigin);
 app.use(

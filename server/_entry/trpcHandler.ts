@@ -14,6 +14,7 @@ import { registerLineWebhookRoutes } from "../lineWebhookRoutes";
 import { enforceTrustedOrigin, publicServerError, setSecurityHeaders } from "../_core/httpSecurity";
 import { serveSitemap } from "../sitemap";
 import { productPageHandler } from "../productPage";
+import { notFoundPageHandler } from "../notFoundPage";
 
 const app = express();
 app.use(setSecurityHeaders);
@@ -28,14 +29,9 @@ app.get(["/sitemap.xml", "/api/trpc/sitemap", "/sitemap"], serveSitemap);
 app.get(["/products/:id", "/api/trpc/product-page", "/product-page"], productPageHandler(() =>
   readFile(path.resolve("dist/public/index.html"), "utf8")
 ));
-app.get(["/api/trpc/site-not-found", "/site-not-found"], async (_req, res, next) => {
-  try {
-    const template = await readFile(path.resolve("dist/public/index.html"), "utf8");
-    res.status(404).set("X-Robots-Tag", "noindex").type("html").send(template);
-  } catch (error) {
-    next(error);
-  }
-});
+app.get(["/api/trpc/site-not-found", "/site-not-found"], notFoundPageHandler(() =>
+  readFile(path.resolve("dist/public/index.html"), "utf8")
+));
 
 // LINE Login：與本地 server 共用路由，且走已部署的 /api/trpc/* function（單一路徑段）
 registerLineOAuthRoutes(app);
