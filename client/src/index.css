@@ -2888,6 +2888,10 @@ html.storefront .home-editorial .experience-features { margin-top: -36px; paddin
 html.storefront .home-editorial .experience-feature-index { margin-bottom: 10px; }
 html.storefront .home-editorial .course-manual .course-sticky { height: clamp(560px, calc(100svh - 150px), 760px); }
 html.storefront .home-editorial .course-editorial { margin-bottom: 56px; }
+@media (min-width: 1024px) {
+  html.storefront .home-editorial .custom-editorial-heading { top: 40px; }
+  html.storefront .home-editorial .custom-editorial-content { padding-top: 220px; }
+}
 @media (min-width: 641px) {
   html.storefront .home-editorial .monthly-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; justify-items: center; }
   html.storefront .home-editorial .monthly-intro { min-width: 0; max-width: min(360px, 100%); justify-self: center; }
