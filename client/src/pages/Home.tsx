@@ -285,16 +285,16 @@ export default function Home() {
               <span className="custom-kicker-right">FOR YOU</span>
             </p>
             <h2 id="custom-heading">
-              <span className="custom-title-left">客製化</span>
+              <span className="custom-title-left">高品訂製</span>
               <span className="custom-title-right">水晶手鍊</span>
             </h2>
           </div>
-          <ol className="custom-editorial-process" aria-label="客製化流程">
+          <ol className="custom-editorial-process" aria-label="訂製流程">
             {[
               {
-                title: "選擇客製化方案",
+                title: "選擇訂製方案",
                 description:
-                  "從喜歡的色系、款式與預算開始，選擇適合的客製化方案。",
+                  "從喜歡的色系、款式與預算開始，選擇適合的訂製方案。",
               },
               {
                 title: "提供需求與配戴資訊",
@@ -321,7 +321,7 @@ export default function Home() {
             ))}
           </ol>
           <Link href="/custom" className="editorial-text-link">
-            了解客製化方案 →
+            了解高品訂製方案 →
           </Link>
         </div>
       </section>

@@ -2889,8 +2889,16 @@ html.storefront .home-editorial .experience-feature-index { margin-bottom: 10px;
 html.storefront .home-editorial .course-manual .course-sticky { height: clamp(560px, calc(100svh - 150px), 760px); }
 html.storefront .home-editorial .course-editorial { margin-bottom: 56px; }
 @media (min-width: 1024px) {
-  html.storefront .home-editorial .custom-editorial-heading { top: 40px; }
-  html.storefront .home-editorial .custom-editorial-content { padding-top: 220px; }
+  html.storefront .home-editorial .experience-editorial { width: min(1080px, calc(100% - 128px)); }
+  html.storefront .home-editorial .custom-editorial { --custom-panel-offset: 28px; min-height: clamp(480px, calc(100svh - 160px), 620px); }
+  html.storefront .home-editorial .custom-editorial-heading { top: 24px; }
+  html.storefront .home-editorial .custom-editorial-content { padding-block: 164px 24px; gap: 16px; }
+  html.storefront .home-editorial .custom-editorial-process li { padding-block: 10px; }
+  html.storefront .home-editorial .custom-editorial-process h3 { font-size: 15px; }
+  html.storefront .home-editorial .custom-process-detail { margin-top: 4px; font-size: 13px; line-height: 1.7; }
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  html.storefront .home-editorial .experience-editorial { width: calc(100% - 80px); }
 }
 @media (min-width: 641px) {
   html.storefront .home-editorial .monthly-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; justify-items: center; }

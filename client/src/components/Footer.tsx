@@ -28,7 +28,7 @@ export default function Footer() {
           {/* Right: links + social */}
           <div className="flex flex-col items-start sm:items-end gap-5">
             <nav aria-label="頁尾連結" className="footer-text-links">
-              <Link href="/custom">客製化方案</Link>
+              <Link href="/custom">訂製方案</Link>
               <Link href="/journal">水晶專欄</Link>
               <Link href="/contact">聯絡我們</Link>
             </nav>
