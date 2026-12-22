@@ -20,14 +20,15 @@ export const landingPages = [
     heading: "水晶創業全科班",
     title: `水晶創業全科班｜${SITE_NAME}`,
     description: "從客製化創業方向、水晶理論、購買渠道到三件作品實作，認識 LaFleur 水晶創業全科班。",
-    file: "crystal-workshop/index.html",
+    // 避免靜態 /crystal-workshop/index.html 優先於帶 tab 條件的 rewrite。
+    file: "landing/crystal-workshop.html",
   },
   {
     path: "/crystal-workshop?tab=experience",
     heading: "桃園生命靈數水晶手鍊體驗課",
     title: `桃園生命靈數水晶手鍊體驗課｜${SITE_NAME}`,
     description: "桃園 1–4 人小班水晶手鍊體驗，從生命靈數、配色手作到日常保養。其他縣市 8 人以上可洽談到點授課。",
-    file: "crystal-workshop/experience.html",
+    file: "landing/crystal-workshop-experience.html",
   },
 ];
 

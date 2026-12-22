@@ -104,11 +104,11 @@
     {
       "source": "/crystal-workshop",
       "has": [{ "type": "query", "key": "tab", "value": "experience" }],
-      "destination": "/crystal-workshop/experience.html"
+      "destination": "/landing/crystal-workshop-experience.html"
     },
     {
       "source": "/crystal-workshop",
-      "destination": "/crystal-workshop/index.html"
+      "destination": "/landing/crystal-workshop.html"
     },
     {
       "source": "/journal",
