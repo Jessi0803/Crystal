@@ -113,7 +113,7 @@ function CustomFormEntries({ order }: { order: any }) {
 
   return (
     <div className="border-t border-sf-line pt-3 pb-3 space-y-2">
-      <p className="text-xs tracking-[0.08em] text-sf-text font-body">客製需求表單</p>
+      <p className="text-xs tracking-[0.08em] text-sf-text font-body">訂製需求表單</p>
       {entries.map(({ item, isSubmitted, formUrl }) => {
         if (!formUrl) return null;
         return (
@@ -143,7 +143,7 @@ function CustomFormEntries({ order }: { order: any }) {
                   : "bg-sf-accent text-white hover:bg-sf-accent-hover"
               }`}
             >
-              {isSubmitted ? "查看內容" : "填寫客製需求"}
+              {isSubmitted ? "查看內容" : "填寫訂製需求"}
             </button>
           </div>
         );

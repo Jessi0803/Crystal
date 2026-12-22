@@ -183,7 +183,7 @@ function MemberOrderDetail({ orderId }: { orderId: number }) {
 
       {(detail as any).customerNote && (
         <div className="bg-amber-50 border border-amber-100 p-3 text-xs font-body text-amber-800">
-          <p className="font-medium mb-2">客製化諮詢內容</p>
+          <p className="font-medium mb-2">訂製諮詢內容</p>
           <pre className="whitespace-pre-wrap leading-relaxed" style={{ fontFamily: "'Noto Sans TC', sans-serif" }}>
             {formatCustomConsultationNoteForDisplay((detail as any).customerNote)}
           </pre>

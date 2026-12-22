@@ -317,7 +317,7 @@ async function sendAdminOrderNotificationEmail(payload) {
               <tr><td style="font-size:13px;color:#555;padding:3px 0;">\u914D\u9001\u65B9\u5F0F\uFF1A${escapeHtml(SHIPPING_LABEL[shippingMethod] ?? shippingMethod)}</td></tr>
               <tr><td style="font-size:13px;color:#555;padding:3px 0;">${escapeHtml(deliveryInfo)}</td></tr>
               ${isPreorder ? `<tr><td style="font-size:13px;color:#9a6a2f;padding:3px 0;">\u5099\u8A3B\uFF1A\u9810\u8CFC\u5546\u54C1</td></tr>` : ""}
-              ${isCustomOrder ? `<tr><td style="font-size:13px;color:#9a6a2f;padding:3px 0;">\u5099\u8A3B\uFF1A\u5BA2\u88FD\u5316\u8A02\u55AE</td></tr>` : ""}
+              ${isCustomOrder ? `<tr><td style="font-size:13px;color:#9a6a2f;padding:3px 0;">\u5099\u8A3B\uFF1A\u8A02\u88FD\u8A02\u55AE</td></tr>` : ""}
             </table>
 
             <p style="margin:0 0 8px;font-size:12px;color:#999;letter-spacing:0.12em;">\u9867\u5BA2\u8CC7\u8A0A</p>

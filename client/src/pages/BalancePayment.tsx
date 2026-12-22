@@ -394,7 +394,7 @@ export default function BalancePayment() {
   const balanceItems: CheckoutFeeItem[] = [
     {
       id: "custom-balance-payment",
-      name: "客製化商品尾款",
+      name: "訂製商品尾款",
       price: data.amount,
       quantity: 1,
       twoItemFreeShippingEligible: false,
@@ -588,7 +588,7 @@ export default function BalancePayment() {
               <CreditCard className="w-14 h-14 text-rose-500 mx-auto mb-4" />
             )}
             <p className="text-xs tracking-[0.16em] text-sf-muted font-body mb-2">
-              CUSTOM ORDER / 客製化尾款
+              CUSTOM ORDER / 訂製尾款
             </p>
             <h1
               className="text-2xl text-sf-ink"
@@ -606,7 +606,7 @@ export default function BalancePayment() {
                       ? "本次信用卡付款未完成"
                       : data.amount === 0
                         ? "請確認配送資料"
-                        : "請完成客製化尾款"}
+                        : "請完成訂製尾款"}
             </h1>
             <p className="text-sm font-body text-sf-muted mt-3">
               {isPaid

@@ -857,7 +857,7 @@ function OrderRowCard({
 
               {((detail as any).mergeInfo?.members?.some((member: any) => member.customerNote) || (detail as any).customerNote) && (
                 <div className="mt-4 p-3 bg-amber-50 border border-amber-100 text-xs font-body text-amber-800">
-                  <p className="font-medium mb-2">客製化諮詢內容</p>
+                  <p className="font-medium mb-2">訂製諮詢內容</p>
                   {(detail as any).mergeInfo?.members?.some((member: any) => member.customerNote) ? (
                     <div className="space-y-3">
                       {(detail as any).mergeInfo.members
@@ -1207,7 +1207,7 @@ export default function AdminOrders() {
       new Date(order.createdAt).getTime() > new Date(latest.createdAt).getTime() ? order : latest
     );
     const mainOrder = customOrder ?? latestOrder;
-    const mainRule = customOrder ? "最先選取的客製化訂單" : "最晚建立的訂單";
+    const mainRule = customOrder ? "最先選取的訂製訂單" : "最晚建立的訂單";
     const confirmed = window.confirm(
       `確定要合併 ${selectedMergeOrderIds.length} 筆訂單嗎？${mainRule} ${mainOrder?.merchantTradeNo ?? ""} 會成為主訂單。合併後預設免運，也可以在主訂單內改成加入運費。`
     );
@@ -1336,7 +1336,7 @@ export default function AdminOrders() {
                 選取本頁可合併訂單
               </label>
               <span>已選 {selectedMergeOrderIds.length} 筆</span>
-              <span>客製化 {selectedMergeCustomCount} 筆</span>
+              <span>訂製 {selectedMergeCustomCount} 筆</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button

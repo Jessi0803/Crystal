@@ -211,7 +211,7 @@ export default function AdminInventory() {
               <div>
                 <p className="text-sm font-medium text-[oklch(0.12_0_0)]">一般商品庫存</p>
                 <p className="text-xs text-[oklch(0.52_0_0)] font-body mt-1">
-                  客製化商品不列入庫存管理。{IN_STOCK_FULFILLMENT_NOTE}。
+                  訂製商品不列入庫存管理。{IN_STOCK_FULFILLMENT_NOTE}。
                 </p>
               </div>
             </div>

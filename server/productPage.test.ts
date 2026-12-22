@@ -158,7 +158,7 @@ describe("product page HTML", () => {
     mockDb([]);
     const { res, html } = await requestProduct("custom-deposit-product");
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(html).toContain("客製化商品｜LaFleur Crystal");
+    expect(html).toContain("高品水晶訂製｜LaFleur Crystal");
     expect(html).not.toContain('"offers"');
   });
 

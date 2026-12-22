@@ -2,6 +2,11 @@
 export const FAQ_CATEGORIES = ["常見問題", "客製化", "課程", "選購需求"] as const;
 export type FaqCategory = (typeof FAQ_CATEGORIES)[number];
 
+/** 保留既有分類值，讓尚未部署的後台與既有知識資料仍可正常編輯。 */
+export function faqCategoryLabel(category: string) {
+  return category === "客製化" ? "訂製" : category;
+}
+
 /** AI 產生回答時，每則知識只會讀取答案的前 N 個字 */
 export const KNOWLEDGE_ANSWER_READ_LIMIT = 240;
 

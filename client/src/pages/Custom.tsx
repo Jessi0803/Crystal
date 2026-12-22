@@ -139,7 +139,7 @@ export default function Custom() {
 
       <section id="custom-plans" className="custom-service-plans" aria-labelledby="custom-plans-title">
         <div className="custom-service-section-heading">
-          <div><p className="editorial-kicker">01 / THE COLLECTION</p><h2 id="custom-plans-title">選擇客製方案</h2></div>
+          <div><p className="editorial-kicker">01 / THE COLLECTION</p><h2 id="custom-plans-title">選擇訂製方案</h2></div>
           <p>四種開始方式，依照你的需求選擇。<br />可製作手鍊、項鍊或吊飾，費用依規格與設計確認。</p>
         </div>
         <div className="custom-service-grid">

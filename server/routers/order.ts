@@ -345,7 +345,7 @@ const CartItemSchema = z.object({
   baseProductId: z.string().optional(),
   purchaseOptionId: z.string().optional(),
   purchaseOptionLabel: z.string().optional(),
-  // 客製方案的規格。不走 purchaseOptionId，理由見 shared/customSpecs。
+  // 訂製方案的規格。不走 purchaseOptionId，理由見 shared/customSpecs。
   specCode: z.enum(CUSTOM_SPEC_CODES).optional(),
   wristSize: z.string().optional(),
   wristSizeSelections: z.array(z.object({
@@ -582,7 +582,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
   return items.map((item) => {
     const productId = item.baseProductId ?? item.id;
     const product = productById.get(productId);
-    // 客製方案的規格由伺服器用共用定義收斂，不信任前端傳來的值；
+    // 訂製方案的規格由伺服器用共用定義收斂，不信任前端傳來的值；
     // 舊訂單與非客製商品沒有規格，resolveCustomSpec 會退回手鍊。
     const customSpec = product?.category === "custom" ? resolveCustomSpec(item.specCode) : null;
     const specDetail = customSpec ? { code: customSpec.code, label: customSpec.label } : null;
@@ -971,7 +971,7 @@ async function legacyBalancePaymentCheckout(
   }> = [
     {
       id: "custom-balance-payment",
-      name: "客製化商品尾款",
+      name: "訂製商品尾款",
       price: balancePayment.amount,
       quantity: 1,
       twoItemFreeShippingEligible: false,
@@ -1131,7 +1131,7 @@ async function legacyBalancePaymentCheckout(
     const origin = siteBaseUrl(ctx.req);
     const paymentParams = buildCreditPaymentParams({
       merchantTradeNo: attempt.merchantTradeNo,
-      tradeDesc: "LaFleur客製化尾款",
+      tradeDesc: "LaFleur訂製尾款",
       itemName: balanceItems
         .map(item => `${item.name} x${item.quantity}`)
         .join("#"),
@@ -1832,7 +1832,7 @@ export const orderRouter = router({
       }
       assertOrderAccess(order, ctx, input);
       if (!order.isCustomOrder) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單不是客製化訂金訂單" });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單不是訂製訂金訂單" });
       }
       const hasMatchingProduct = order.items.some((item) => item.productId === input.productId);
       if (!hasMatchingProduct) {
@@ -1853,10 +1853,10 @@ export const orderRouter = router({
         order.paymentStatus === "confirmed" ||
         order.paymentStatus === "transfer_pending";
       if (!canSubmit) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "請先完成付款後再填寫客製需求" });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "請先完成付款後再填寫訂製需求" });
       }
       if (order.orderStatus === "cancelled" || order.paymentStatus === "failed" || order.paymentStatus === "cancelled") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單狀態無法填寫客製需求" });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單狀態無法填寫訂製需求" });
       }
 
       // 多件客製商品可能同時送出，交由條件式 UPDATE 保證不會互相覆蓋
@@ -2057,7 +2057,7 @@ export const orderRouter = router({
     }),
 
   /**
-   * 手動合併訂單：有客製化時用第一筆選取的客製化作為主訂單；
+   * 手動合併訂單：有訂製時用第一筆選取的訂製作為主訂單；
    * 純一般商品合併時，使用最晚建立的訂單作為主訂單。
    */
   mergeOrders: adminProcedure
@@ -2615,7 +2615,7 @@ export const orderRouter = router({
         twoItemFreeShippingEligible?: boolean;
       }> = [{
           id: "custom-balance-payment",
-          name: "客製化商品尾款",
+          name: "訂製商品尾款",
           price: balancePayment.amount,
           quantity: 1,
           twoItemFreeShippingEligible: false,
@@ -2793,7 +2793,7 @@ export const orderRouter = router({
         const origin = siteBaseUrl(ctx.req);
         const paymentParams = buildCreditPaymentParams({
           merchantTradeNo: attempt.merchantTradeNo,
-          tradeDesc: "LaFleur客製化尾款",
+          tradeDesc: "LaFleur訂製尾款",
           itemName: balanceItems.map((item) => `${item.name} x${item.quantity}`).join("#"),
           totalAmount,
           returnURL: `${origin}/api/ecpay/notify`,

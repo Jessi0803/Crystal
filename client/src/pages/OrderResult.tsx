@@ -155,7 +155,7 @@ export default function OrderResult() {
       return {
         icon: <CheckCircle className="w-12 h-12 text-rose-500" />,
         title: "訂金付款成功",
-        desc: "訂金已收妥，請確認下方客製需求表單，後續由設計師與你聯繫。",
+        desc: "訂金已收妥，請確認下方訂製需求表單，後續由設計師與你聯繫。",
         color: "text-rose-600",
         bg: "bg-rose-50",
       };
@@ -442,7 +442,7 @@ export default function OrderResult() {
                   >
                     <span className="min-w-0">
                       <span className="mb-1 block text-[0.68rem] font-body tracking-[0.16em] text-brand-blush">
-                        填寫客製需求
+                        填寫訂製需求
                       </span>
                       <span className="block text-sm font-body font-medium leading-relaxed text-sf-ink">
                         {item.productName}
@@ -466,7 +466,7 @@ export default function OrderResult() {
             <div className="flex items-start gap-3">
               <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-sf-accent" strokeWidth={1.5} />
               <div className="w-full min-w-0">
-                <p className="mb-1 text-sm font-body font-medium text-sf-ink">客製需求表單</p>
+                <p className="mb-1 text-sm font-body font-medium text-sf-ink">訂製需求表單</p>
                 <p className="mb-4 text-xs font-body leading-relaxed text-sf-muted">
                   {pendingCustomFormEntries.length > 0
                     ? "填寫完成後，設計師才會開始為你進行設計。"
@@ -499,7 +499,7 @@ export default function OrderResult() {
                           onClick={() => setLocation(formUrl)}
                           className={isSubmitted ? "btn-ghost shrink-0" : "btn-primary shrink-0"}
                         >
-                          {isSubmitted ? "查看內容" : "填寫客製需求"}
+                          {isSubmitted ? "查看內容" : "填寫訂製需求"}
                         </button>
                       </div>
                     );

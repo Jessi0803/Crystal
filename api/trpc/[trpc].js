@@ -5214,7 +5214,7 @@ var CartItemSchema = z4.object({
   baseProductId: z4.string().optional(),
   purchaseOptionId: z4.string().optional(),
   purchaseOptionLabel: z4.string().optional(),
-  // 客製方案的規格。不走 purchaseOptionId，理由見 shared/customSpecs。
+  // 訂製方案的規格。不走 purchaseOptionId，理由見 shared/customSpecs。
   specCode: z4.enum(CUSTOM_SPEC_CODES).optional(),
   wristSize: z4.string().optional(),
   wristSizeSelections: z4.array(z4.object({
@@ -5712,7 +5712,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
   const balanceItems = [
     {
       id: "custom-balance-payment",
-      name: "\u5BA2\u88FD\u5316\u5546\u54C1\u5C3E\u6B3E",
+      name: "\u8A02\u88FD\u5546\u54C1\u5C3E\u6B3E",
       price: balancePayment.amount,
       quantity: 1,
       twoItemFreeShippingEligible: false
@@ -5835,7 +5835,7 @@ async function legacyBalancePaymentCheckout(input, ctx, balancePayment) {
     const origin = siteBaseUrl(ctx.req);
     const paymentParams = buildCreditPaymentParams({
       merchantTradeNo: attempt.merchantTradeNo,
-      tradeDesc: "LaFleur\u5BA2\u88FD\u5316\u5C3E\u6B3E",
+      tradeDesc: "LaFleur\u8A02\u88FD\u5C3E\u6B3E",
       itemName: balanceItems.map((item) => `${item.name} x${item.quantity}`).join("#"),
       totalAmount,
       returnURL: `${origin}/api/ecpay/notify`,
@@ -6464,7 +6464,7 @@ var orderRouter = router({
     }
     assertOrderAccess(order, ctx, input);
     if (!order.isCustomOrder) {
-      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u4E0D\u662F\u5BA2\u88FD\u5316\u8A02\u91D1\u8A02\u55AE" });
+      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u4E0D\u662F\u8A02\u88FD\u8A02\u91D1\u8A02\u55AE" });
     }
     const hasMatchingProduct = order.items.some((item) => item.productId === input.productId);
     if (!hasMatchingProduct) {
@@ -6480,10 +6480,10 @@ var orderRouter = router({
     }
     const canSubmit = order.paymentStatus === "paid" || order.paymentStatus === "confirmed" || order.paymentStatus === "transfer_pending";
     if (!canSubmit) {
-      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u5B8C\u6210\u4ED8\u6B3E\u5F8C\u518D\u586B\u5BEB\u5BA2\u88FD\u9700\u6C42" });
+      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u5B8C\u6210\u4ED8\u6B3E\u5F8C\u518D\u586B\u5BEB\u8A02\u88FD\u9700\u6C42" });
     }
     if (order.orderStatus === "cancelled" || order.paymentStatus === "failed" || order.paymentStatus === "cancelled") {
-      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u72C0\u614B\u7121\u6CD5\u586B\u5BEB\u5BA2\u88FD\u9700\u6C42" });
+      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u72C0\u614B\u7121\u6CD5\u586B\u5BEB\u8A02\u88FD\u9700\u6C42" });
     }
     const saved = await saveCustomConsultationNote({
       merchantTradeNo: input.merchantTradeNo,
@@ -6633,7 +6633,7 @@ var orderRouter = router({
     return { success: true, deletedCount: orderIds.length };
   }),
   /**
-   * 手動合併訂單：有客製化時用第一筆選取的客製化作為主訂單；
+   * 手動合併訂單：有訂製時用第一筆選取的訂製作為主訂單；
    * 純一般商品合併時，使用最晚建立的訂單作為主訂單。
    */
   mergeOrders: adminProcedure.input(
@@ -7040,7 +7040,7 @@ var orderRouter = router({
     }
     const balanceItems = [{
       id: "custom-balance-payment",
-      name: "\u5BA2\u88FD\u5316\u5546\u54C1\u5C3E\u6B3E",
+      name: "\u8A02\u88FD\u5546\u54C1\u5C3E\u6B3E",
       price: balancePayment.amount,
       quantity: 1,
       twoItemFreeShippingEligible: false
@@ -7191,7 +7191,7 @@ var orderRouter = router({
       const origin = siteBaseUrl(ctx.req);
       const paymentParams = buildCreditPaymentParams({
         merchantTradeNo: attempt.merchantTradeNo,
-        tradeDesc: "LaFleur\u5BA2\u88FD\u5316\u5C3E\u6B3E",
+        tradeDesc: "LaFleur\u8A02\u88FD\u5C3E\u6B3E",
         itemName: balanceItems.map((item) => `${item.name} x${item.quantity}`).join("#"),
         totalAmount,
         returnURL: `${origin}/api/ecpay/notify`,
@@ -7643,10 +7643,10 @@ var PRODUCT_COLOR_SCHEMES = [
 var products = [
   {
     id: "custom-deposit-product",
-    name: "\u5BA2\u88FD\u5316\u5546\u54C1",
-    subtitle: "\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
+    name: "\u9AD8\u54C1\u6C34\u6676\u8A02\u88FD",
+    subtitle: "\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
     category: "custom",
-    categoryLabel: "\u5BA2\u88FD\u5316",
+    categoryLabel: "\u8A02\u88FD",
     price: 500,
     priceRange: "NT$1,500 \xB1 NT$300",
     image: "/images/custom3.jpg",
@@ -7660,7 +7660,7 @@ var products = [
       "\u4E0B\u55AE\u5F8C\u8ACB\u52A0\u5165\u5B98\u65B9 LINE \u7559\u4E0B\u8A02\u55AE\u7DE8\u865F\u8DDF\u59D3\u540D\uFF0C\u4EE5\u4FBF\u6536\u5230\u624B\u934A\u8A2D\u8A08\u5B8C\u5F8C\u7684\u6210\u54C1\u5716",
       "\u652F\u4ED8\u5C3E\u6B3E"
     ],
-    disclaimer: "\u6B64\u5546\u54C1\u70BA\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
+    disclaimer: "\u6B64\u5546\u54C1\u70BA\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
     inStock: true,
     featured: false,
     crystalType: "\u53EF\u63D0\u4F9B\u60F3\u8981\u7684\u529F\u6548\u3001\u8272\u7CFB\u3001\u6B3E\u5F0F\uFF0C\u6216\u662F\u4E5F\u53EF\u4EE5\u8DDF\u6211\u8A0E\u8AD6\uFF5C\u5982\u611B\u60C5\u3001\u6E9D\u901A\u80FD\u529B\u3001\u8CA1\u904B\u3001\u75BE\u75C5\u7B49\u7B49\uFF5C\u63D0\u4F9B\u521D\u7248\u514D\u8CBB\u4FEE\u6539 1 \u6B21",
@@ -7668,24 +7668,24 @@ var products = [
   },
   {
     id: "tarot-crystal-deposit-product",
-    name: "\u5854\u7F85 \xD7 \u6C34\u6676\u5BA2\u88FD\u5316\u5546\u54C1",
-    subtitle: "\u5854\u7F85 \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
+    name: "\u5854\u7F85 \xD7 \u9AD8\u54C1\u6C34\u6676\u8A02\u88FD",
+    subtitle: "\u5854\u7F85 \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
     category: "custom",
-    categoryLabel: "\u5BA2\u88FD\u5316",
+    categoryLabel: "\u8A02\u88FD",
     price: 1399,
     priceRange: "\u624B\u934A NT$1,500 \xB1 NT$300\uFF5C\u5854\u7F85\u4F9D\u50F9\u76EE\u8868 9 \u6298",
     image: "/images/custom-tarot2.jpg",
     tags: ["\u5854\u7F85"],
-    description: "\u5854\u7F85 \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\u3002",
+    description: "\u5854\u7F85 \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\u3002",
     story: "",
     benefits: [],
-    suitableFor: ["\u5DF2\u6C7A\u5B9A\u9810\u7D04\u5854\u7F85 \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u7684\u9867\u5BA2"],
+    suitableFor: ["\u5DF2\u6C7A\u5B9A\u9810\u7D04\u5854\u7F85 \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u7684\u9867\u5BA2"],
     howToUse: [
       "\u6B64\u5546\u54C1\u70BA\u8A02\u91D1\u5C08\u7528",
       "\u4E0B\u55AE\u5F8C\u8ACB\u52A0\u5165\u5B98\u65B9 LINE \u7559\u4E0B\u8A02\u55AE\u7DE8\u865F\u8DDF\u59D3\u540D\uFF0C\u4EE5\u4FBF\u6536\u5230\u624B\u934A\u8A2D\u8A08\u5B8C\u5F8C\u7684\u6210\u54C1\u5716",
       "\u652F\u4ED8\u5C3E\u6B3E"
     ],
-    disclaimer: "\u6B64\u5546\u54C1\u70BA\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
+    disclaimer: "\u6B64\u5546\u54C1\u70BA\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
     inStock: true,
     featured: false,
     crystalType: "\u63D0\u4F9B\u5854\u7F85\u89E3\u6790\uFF0C\u900F\u904E\u89E3\u6790\u5206\u6790\u51FA\u7F3A\u5931\u7684\u80FD\u91CF\uFF0C\u5229\u7528\u6C34\u6676\u80FD\u91CF\u88DC\u8DB3\uFF5C\u4E5F\u53EF\u4EE5\u8A31\u9858\u60F3\u984D\u5916\u52A0\u5F37\u7684\u80FD\u91CF\uFF01\uFF5C\u63D0\u4F9B\u521D\u7248\u514D\u8CBB\u4FEE\u6539 1 \u6B21",
@@ -7693,24 +7693,24 @@ var products = [
   },
   {
     id: "chakra-crystal-deposit-product",
-    name: "\u8108\u8F2A\u6AA2\u6E2C \xD7 \u6C34\u6676\u5BA2\u88FD\u5316\u5546\u54C1",
-    subtitle: "\u8108\u8F2A\u6AA2\u6E2C \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
+    name: "\u8108\u8F2A\u6AA2\u6E2C \xD7 \u9AD8\u54C1\u6C34\u6676\u8A02\u88FD",
+    subtitle: "\u8108\u8F2A\u6AA2\u6E2C \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
     category: "custom",
-    categoryLabel: "\u5BA2\u88FD\u5316",
+    categoryLabel: "\u8A02\u88FD",
     price: 1e3,
     priceRange: "\u624B\u934A NT$1,500 \xB1 NT$300\uFF5C\u8108\u8F2A\u6AA2\u6E2C NT$500",
     image: "/images/custom-chakra2.jpg",
     tags: ["\u8108\u8F2A"],
-    description: "\u8108\u8F2A\u6AA2\u6E2C \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\u3002",
+    description: "\u8108\u8F2A\u6AA2\u6E2C \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\u3002",
     story: "",
     benefits: [],
-    suitableFor: ["\u5DF2\u6C7A\u5B9A\u9810\u7D04\u8108\u8F2A\u6AA2\u6E2C \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u7684\u9867\u5BA2"],
+    suitableFor: ["\u5DF2\u6C7A\u5B9A\u9810\u7D04\u8108\u8F2A\u6AA2\u6E2C \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u7684\u9867\u5BA2"],
     howToUse: [
       "\u6B64\u5546\u54C1\u70BA\u8A02\u91D1\u5C08\u7528",
       "\u4E0B\u55AE\u5F8C\u8ACB\u52A0\u5165\u5B98\u65B9 LINE \u7559\u4E0B\u8A02\u55AE\u7DE8\u865F\u8DDF\u59D3\u540D\uFF0C\u4EE5\u4FBF\u6536\u5230\u624B\u934A\u8A2D\u8A08\u5B8C\u5F8C\u7684\u6210\u54C1\u5716",
       "\u652F\u4ED8\u5C3E\u6B3E"
     ],
-    disclaimer: "\u6B64\u5546\u54C1\u70BA\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
+    disclaimer: "\u6B64\u5546\u54C1\u70BA\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
     inStock: true,
     featured: false,
     crystalType: "\u4EE5\u9748\u64FA\u8207\u5854\u7F85\u6E2C\u51FA\u60A8\u7684\u4E03\u8108\u8F2A\u80FD\u91CF\u72C0\u6CC1\uFF5C\u63D0\u4F9B\u4E00\u4EFD\u5C08\u5C6C\u8108\u8F2A\u6AA2\u6E2C\u5831\u544A\uFF5C\u5229\u7528\u6C34\u6676\u80FD\u91CF\u88DC\u8DB3\u8108\u8F2A\u80FD\u91CF\u7F3A\u5931\uFF5C\u4E5F\u53EF\u4EE5\u8A31\u9858\u60F3\u984D\u5916\u52A0\u5F37\u7684\u80FD\u91CF\uFF01\uFF5C\u63D0\u4F9B\u521D\u7248\u514D\u8CBB\u4FEE\u6539 1 \u6B21",
@@ -7718,24 +7718,24 @@ var products = [
   },
   {
     id: "numerology-crystal-deposit-product",
-    name: "\u751F\u547D\u9748\u6578 \xD7 \u6C34\u6676\u5BA2\u88FD\u5316\u5546\u54C1",
-    subtitle: "\u751F\u547D\u9748\u6578 \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
+    name: "\u751F\u547D\u9748\u6578 \xD7 \u9AD8\u54C1\u6C34\u6676\u8A02\u88FD",
+    subtitle: "\u751F\u547D\u9748\u6578 \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\u4E0B\u55AE\u5C08\u7528",
     category: "custom",
-    categoryLabel: "\u5BA2\u88FD\u5316",
+    categoryLabel: "\u8A02\u88FD",
     price: 1e3,
     priceRange: "\u624B\u934A NT$1,500 \xB1 NT$300\uFF5C\u751F\u547D\u9748\u6578\u89E3\u6790 NT$500",
     image: "/images/custom-numerology3.jpg",
     tags: ["\u751F\u547D\u9748\u6578"],
-    description: "\u751F\u547D\u9748\u6578 \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\u3002",
+    description: "\u751F\u547D\u9748\u6578 \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\u3002",
     story: "",
     benefits: [],
-    suitableFor: ["\u5DF2\u6C7A\u5B9A\u9810\u7D04\u751F\u547D\u9748\u6578 \xD7 \u6C34\u6676\u98FE\u54C1\u5BA2\u88FD\u5316\u670D\u52D9\u7684\u9867\u5BA2"],
+    suitableFor: ["\u5DF2\u6C7A\u5B9A\u9810\u7D04\u751F\u547D\u9748\u6578 \xD7 \u6C34\u6676\u98FE\u54C1\u8A02\u88FD\u670D\u52D9\u7684\u9867\u5BA2"],
     howToUse: [
       "\u6B64\u5546\u54C1\u70BA\u8A02\u91D1\u5C08\u7528",
       "\u4E0B\u55AE\u5F8C\u8ACB\u52A0\u5165\u5B98\u65B9 LINE \u7559\u4E0B\u8A02\u55AE\u7DE8\u865F\u8DDF\u59D3\u540D\uFF0C\u4EE5\u4FBF\u6536\u5230\u624B\u934A\u8A2D\u8A08\u5B8C\u5F8C\u7684\u6210\u54C1\u5716",
       "\u652F\u4ED8\u5C3E\u6B3E"
     ],
-    disclaimer: "\u6B64\u5546\u54C1\u70BA\u5BA2\u88FD\u5316\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
+    disclaimer: "\u6B64\u5546\u54C1\u70BA\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
     inStock: true,
     featured: false,
     crystalType: "\u900F\u904E\u897F\u5143\u51FA\u751F\u5E74\u6708\u65E5\u627E\u51FA\u5929\u8CE6\u6578\u3001\u751F\u547D\u6578\u3001\u5148\u5929\u6578\u3001\u661F\u5EA7\u6578\uFF5C\u627E\u51FA\u7F3A\u6578\u4E26\u900F\u904E\u751F\u547D\u6578\u8207\u7F3A\u6578\u505A\u80FD\u91CF\u642D\u914D\uFF5C\u4E5F\u53EF\u4EE5\u8A31\u9858\u60F3\u984D\u5916\u52A0\u5F37\u7684\u80FD\u91CF\uFF01\uFF5C\u63D0\u4F9B\u521D\u7248\u514D\u8CBB\u4FEE\u6539 1 \u6B21",
@@ -8508,7 +8508,7 @@ A: ${clipKnowledgeAnswer(guardChatbotStockClaims(answer).reply)}`;
       ).join("\n\n");
     }
     if (isCleansingCare) {
-      ragContext += "\n\n\u3010\u672C\u6B21\u56DE\u7B54\u9806\u5E8F\u3011\u5148\u8AAA\u660E\u624B\u934A\u7684\u6DE8\u5316\u65B9\u6CD5\u3002\u767D\u6C34\u6676\u788E\u77F3\u82E5\u80FD\u88DC\u5145\u9019\u6B21\u7684\u4FDD\u990A\u5EFA\u8B70\uFF0C\u53EF\u4EE5\u7C21\u77ED\u63D0\u4F9B\u9023\u7D50\uFF0C\u4E0D\u5FC5\u5F37\u884C\u63A8\u92B7\u3002\u6E05\u55AE\u82E5\u6C92\u6709\u5546\u54C1\uFF0C\u53EA\u56DE\u7B54\u6DE8\u5316\u65B9\u6CD5\u3002\u5373\u4F7F\u5148\u524D\u804A\u904E\u5176\u4ED6\u5546\u54C1\uFF0C\u672C\u6B21\u4E5F\u4E0D\u8981\u63A8\u85A6\u5176\u4ED6\u5546\u54C1\u6216\u5BA2\u88FD\u5316\u670D\u52D9\u3002";
+      ragContext += "\n\n\u3010\u672C\u6B21\u56DE\u7B54\u9806\u5E8F\u3011\u5148\u8AAA\u660E\u624B\u934A\u7684\u6DE8\u5316\u65B9\u6CD5\u3002\u767D\u6C34\u6676\u788E\u77F3\u82E5\u80FD\u88DC\u5145\u9019\u6B21\u7684\u4FDD\u990A\u5EFA\u8B70\uFF0C\u53EF\u4EE5\u7C21\u77ED\u63D0\u4F9B\u9023\u7D50\uFF0C\u4E0D\u5FC5\u5F37\u884C\u63A8\u92B7\u3002\u6E05\u55AE\u82E5\u6C92\u6709\u5546\u54C1\uFF0C\u53EA\u56DE\u7B54\u6DE8\u5316\u65B9\u6CD5\u3002\u5373\u4F7F\u5148\u524D\u804A\u904E\u5176\u4ED6\u5546\u54C1\uFF0C\u672C\u6B21\u4E5F\u4E0D\u8981\u63A8\u85A6\u5176\u4ED6\u5546\u54C1\u6216\u8A02\u88FD\u670D\u52D9\u3002";
     }
     const usedFallback = materialChunks === null && !isCleansingCare && !chunksForAnswer.some((c) => c.score >= 0.5);
     if (usedFallback) {
@@ -9215,7 +9215,7 @@ var CATEGORY_LABELS = {
   pendant: "\u540A\u98FE",
   "energy-perfume": "\u80FD\u91CF\u9999\u6C34",
   other: "\u5176\u4ED6",
-  custom: "\u5BA2\u88FD\u5316",
+  custom: "\u8A02\u88FD",
   test: "\u6E2C\u8A66"
 };
 var PRODUCT_CATEGORY_OVERRIDES = {

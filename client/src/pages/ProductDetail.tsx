@@ -175,7 +175,7 @@ function ProductDetailPage({ id }: { id?: string }) {
     : defaultWristSize;
   const [selectedClaspType, setSelectedClaspType] = useState<"elastic" | "lobster" | "magnetic">("elastic");
   const [selectedPurchaseOptionId, setSelectedPurchaseOptionId] = useState("");
-  // 客製方案的規格（手鍊／項鍊／吊飾）。預設手鍊，與改版前的唯一選項一致。
+  // 訂製方案的規格（手鍊／項鍊／吊飾）。預設手鍊，與改版前的唯一選項一致。
   const [selectedSpecCode, setSelectedSpecCode] = useState<CustomSpecCode>(DEFAULT_CUSTOM_SPEC_CODE);
   const [selectedWristSizeSelections, setSelectedWristSizeSelections] = useState<Record<string, string>>({});
   const [hasSelectedClasp, setHasSelectedClasp] = useState(false);
@@ -534,7 +534,7 @@ function ProductDetailPage({ id }: { id?: string }) {
             {/* Name */}
             {product.category === "custom" && (
               <p className="text-[0.68rem] tracking-[0.22em] font-body text-sf-muted mb-3">
-                客製化服務
+                訂製服務
               </p>
             )}
             <h1 className="heading-lg mb-2">{product.name}</h1>
@@ -549,7 +549,7 @@ function ProductDetailPage({ id }: { id?: string }) {
                 : product.subtitle}
             </p>
 
-            {/* 客製方案的規格：同一個方案可以做成手鍊／項鍊／吊飾，訂金相同、本體價格不同 */}
+            {/* 訂製方案的規格：同一個方案可以做成手鍊／項鍊／吊飾，訂金相同、本體價格不同 */}
             {isCustomDeposit && (
               <div className="mb-6">
                 <p className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text mb-2">
@@ -1020,7 +1020,7 @@ function ProductDetailPage({ id }: { id?: string }) {
                   {isTarotDepositProduct && !selectedTarotTopic ? "請先選擇占卜主題" : "加入購物袋"}
                 </button>
                 <p className="text-[0.65rem] font-body text-sf-muted text-center mt-2">
-                  完成付款後，訂單頁會引導您填寫客製需求
+                  完成付款後，訂單頁會引導您填寫訂製需求
                 </p>
               </div>
             )}

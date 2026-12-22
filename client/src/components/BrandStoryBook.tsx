@@ -204,7 +204,7 @@ export default function BrandStoryBook() {
           <h2>{brandStory.designHeading}</h2>
           <p>{brandStory.design}</p>
           <div className="story-design-swatch"><span /><span /><span /><span /></div>
-          <a href="/custom">認識客製化方案 <span aria-hidden="true">↗</span></a>
+          <a href="/custom">認識訂製方案 <span aria-hidden="true">↗</span></a>
         </Sheet>
         <Sheet index={4} kind="work" title="專屬的晶石寓意">
           <p className="story-eyebrow">A STONE OF YOUR OWN</p>

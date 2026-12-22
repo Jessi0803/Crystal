@@ -298,7 +298,7 @@ const EMPTY_BRACELET: BraceletData = {
 
 function buildNote(tarot: TarotData, bracelet: BraceletData, spec: CustomSpec): string {
   const tarotLines = [
-    "【塔羅 × 水晶客製化諮詢表單】",
+    "【塔羅 × 水晶訂製諮詢表單】",
     `規格：${spec.label}`,
     "",
     "── 塔羅占卜資料 ──",
@@ -523,7 +523,7 @@ export default function CustomFormB() {
               付完訂金後，請加入官方 LINE 並傳送
               <br />
               <strong>「訂單編號 ＋ 姓名」</strong>，<br />
-              設計師才能將客製化水晶的<strong>初版及成品圖</strong>傳送給您！
+              設計師才能將訂製水晶的<strong>初版及成品圖</strong>傳送給您！
             </p>
             <a
               href="https://line.me/R/ti/p/@011tymeh"
@@ -628,7 +628,7 @@ export default function CustomFormB() {
       await formSubmission.submitCustomNote(customConsultationNote);
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "客製需求送出失敗，請稍後再試"
+        err instanceof Error ? err.message : "訂製需求送出失敗，請稍後再試"
       );
     }
   }
@@ -851,7 +851,7 @@ export default function CustomFormB() {
                 style={{ backgroundColor: "var(--sf-accent)" }}
               >
                 <Check className="w-4 h-4" />
-                {formSubmission.isSubmitting ? "送出中..." : "送出客製需求"}
+                {formSubmission.isSubmitting ? "送出中..." : "送出訂製需求"}
               </button>
             )}
           </div>

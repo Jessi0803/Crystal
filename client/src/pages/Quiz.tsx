@@ -66,7 +66,7 @@ export default function Quiz() {
       if (requiresDetailSelectionBeforeCart(resultProduct)) {
         toast.message(
           requiresCustomFormBeforeCart(resultProduct)
-            ? "請先填寫客製化諮詢表單"
+            ? "請先填寫訂製諮詢表單"
             : "請先選擇手圍、鬆緊度與扣件類型"
         );
         setLocation(`/products/${resultProduct.id}`);
@@ -189,8 +189,8 @@ export default function Quiz() {
         {atResult && resultReady && !resultError && !resultProduct && (
           <div className="quiz-result-heading">
             <h2 tabIndex={-1}>讓設計更貼近你的期待</h2>
-            <p className="text-sm mt-4 mb-6">目前沒有可推薦的對應手鍊，可以從客製化方案繼續探索。</p>
-            <Link href="/custom" className="btn-outline">認識客製化方案</Link>
+            <p className="text-sm mt-4 mb-6">目前沒有可推薦的對應手鍊，可以從訂製方案繼續探索。</p>
+            <Link href="/custom" className="btn-outline">認識訂製方案</Link>
             <button onClick={handleReset} className="block mx-auto mt-6 text-sm">重新測驗</button>
           </div>
         )}
@@ -263,7 +263,7 @@ export default function Quiz() {
             </div>
             <div className="quiz-custom-guidance">
               <p>如果你已有更明確的想法，<br />讓我們一起完成專屬於你的水晶設計。</p>
-              <Link href="/custom">探索客製化方案 <ArrowRight size={16} strokeWidth={1.2} aria-hidden="true" /></Link>
+              <Link href="/custom">探索訂製方案 <ArrowRight size={16} strokeWidth={1.2} aria-hidden="true" /></Link>
             </div>
           </div>
         )}

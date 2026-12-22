@@ -205,7 +205,7 @@ export default function CustomForm() {
               付完訂金後，請加入官方 LINE 並傳送
               <br />
               <strong>「訂單編號 ＋ 姓名」</strong>，<br />
-              設計師才能將客製化水晶的<strong>初版及成品圖</strong>傳送給您！
+              設計師才能將訂製水晶的<strong>初版及成品圖</strong>傳送給您！
             </p>
             <a
               href="https://line.me/R/ti/p/@011tymeh"
@@ -290,7 +290,7 @@ export default function CustomForm() {
     try {
       await formSubmission.submitCustomNote(customConsultationNote);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "客製需求送出失敗，請稍後再試");
+      toast.error(err instanceof Error ? err.message : "訂製需求送出失敗，請稍後再試");
     }
   };
 
@@ -363,7 +363,7 @@ export default function CustomForm() {
             style={{ backgroundColor: "var(--sf-accent)" }}
           >
             <Check className="w-4 h-4" />
-            {formSubmission.isSubmitting ? "送出中..." : "送出客製需求"}
+            {formSubmission.isSubmitting ? "送出中..." : "送出訂製需求"}
           </button>
         </div>
       </div>

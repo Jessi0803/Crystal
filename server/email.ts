@@ -395,7 +395,7 @@ export async function sendAdminOrderNotificationEmail(payload: AdminOrderNotific
               <tr><td style="font-size:13px;color:#555;padding:3px 0;">配送方式：${escapeHtml(SHIPPING_LABEL[shippingMethod] ?? shippingMethod)}</td></tr>
               <tr><td style="font-size:13px;color:#555;padding:3px 0;">${escapeHtml(deliveryInfo)}</td></tr>
               ${isPreorder ? `<tr><td style="font-size:13px;color:#9a6a2f;padding:3px 0;">備註：預購商品</td></tr>` : ""}
-              ${isCustomOrder ? `<tr><td style="font-size:13px;color:#9a6a2f;padding:3px 0;">備註：客製化訂單</td></tr>` : ""}
+              ${isCustomOrder ? `<tr><td style="font-size:13px;color:#9a6a2f;padding:3px 0;">備註：訂製訂單</td></tr>` : ""}
             </table>
 
             <p style="margin:0 0 8px;font-size:12px;color:#999;letter-spacing:0.12em;">顧客資訊</p>

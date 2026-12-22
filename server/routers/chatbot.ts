@@ -606,10 +606,10 @@ export const chatbotRouter = router({
       if (isCleansingCare) {
         ragContext +=
           "\n\n【本次回答順序】先說明手鍊的淨化方法。白水晶碎石若能補充這次的保養建議，可以簡短提供連結，不必強行推銷。" +
-          "清單若沒有商品，只回答淨化方法。即使先前聊過其他商品，本次也不要推薦其他商品或客製化服務。";
+          "清單若沒有商品，只回答淨化方法。即使先前聊過其他商品，本次也不要推薦其他商品或訂製服務。";
       }
 
-      // 當沒有撈到任何相關結果時，補入客製化服務資訊作為備援
+      // 當沒有撈到任何相關結果時，補入訂製服務資訊作為備援
       const usedFallback = materialChunks === null && !isCleansingCare && !chunksForAnswer.some((c) => c.score >= 0.5);
       if (usedFallback) {
         ragContext +=

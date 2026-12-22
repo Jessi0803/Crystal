@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   FAQ_ANSWER_MAX,
   FAQ_CATEGORIES,
+  faqCategoryLabel,
   FAQ_QUESTION_MAX,
   KNOWLEDGE_ANSWER_READ_LIMIT,
   parseKeywords,
@@ -111,7 +112,7 @@ function FaqEditorDialog({ draft, onClose }: { draft: FaqDraft | null; onClose: 
               <select value={form.category} onChange={(e) => set("category", e.target.value as FaqCategory)} className={inputClass}>
                 {FAQ_CATEGORIES.map((category) => (
                   <option key={category} value={category}>
-                    {category}
+                    {faqCategoryLabel(category)}
                   </option>
                 ))}
               </select>
@@ -233,7 +234,7 @@ function TestSearchPanel() {
       {test.data && (
         <div className="mt-4 space-y-2">
           {test.data.results.length === 0 ? (
-            <p className="text-xs font-body text-amber-700">沒有找到相關知識，AI 會改用客製化服務與 LINE 客服的備援說明回覆。</p>
+            <p className="text-xs font-body text-amber-700">沒有找到相關知識，AI 會改用訂製服務與 LINE 客服的備援說明回覆。</p>
           ) : (
             <ol className="divide-y divide-[oklch(0.93_0_0)] border border-[oklch(0.93_0_0)]">
               {test.data.results.map((result, index) => (
@@ -241,7 +242,7 @@ function TestSearchPanel() {
                   <span className="min-w-0">
                     <span className="text-[oklch(0.55_0_0)]">{index + 1}.</span>{" "}
                     <span className="text-[oklch(0.2_0_0)]">{result.question}</span>
-                    <span className="ml-2 text-[oklch(0.55_0_0)]">{result.category}</span>
+                    <span className="ml-2 text-[oklch(0.55_0_0)]">{faqCategoryLabel(result.category)}</span>
                   </span>
                   <span className={`shrink-0 tabular-nums ${result.score >= 0.5 ? "text-emerald-700" : "text-[oklch(0.5_0_0)]"}`}>
                     {result.score.toFixed(2)}
@@ -251,7 +252,7 @@ function TestSearchPanel() {
             </ol>
           )}
           {test.data.results.length > 0 && test.data.usesFallback && (
-            <p className="text-xs font-body text-amber-700">分數都低於 0.5，AI 會另外附上客製化服務與 LINE 客服的備援說明。</p>
+            <p className="text-xs font-body text-amber-700">分數都低於 0.5，AI 會另外附上訂製服務與 LINE 客服的備援說明。</p>
           )}
           {test.data.products.length > 0 && (
             <p className="text-xs font-body text-[oklch(0.45_0_0)]">
@@ -382,7 +383,7 @@ export default function ChatbotKnowledgeManager() {
               <option value="all">全部分類</option>
               {FAQ_CATEGORIES.map((item) => (
                 <option key={item} value={item}>
-                  {item}
+                  {faqCategoryLabel(item)}
                 </option>
               ))}
             </select>
@@ -420,7 +421,7 @@ export default function ChatbotKnowledgeManager() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="border border-[oklch(0.88_0_0)] px-1.5 py-0.5 text-[10px] font-body text-[oklch(0.45_0_0)]">
-                        {entry.category}
+                        {faqCategoryLabel(entry.category)}
                       </span>
                       {!entry.active && (
                         <span className="border border-[oklch(0.86_0_0)] bg-[oklch(0.96_0_0)] px-1.5 py-0.5 text-[10px] font-body text-[oklch(0.45_0_0)]">

@@ -72,7 +72,7 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
       return;
     }
     if (!merchantTradeNo) {
-      toast.error("請先完成訂金付款後再填寫客製需求");
+      toast.error("請先完成訂金付款後再填寫訂製需求");
       return;
     }
     await submitMutation.mutateAsync({
@@ -94,7 +94,7 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
     } catch {
       /* ignore */
     }
-    toast.success("客製需求已送出");
+    toast.success("訂製需求已送出");
     setLocation(`/order/${merchantTradeNo}`);
   };
 
@@ -148,7 +148,7 @@ export function CustomFormAccessGate({
       <CustomFormGateMessage
         icon={<LockKeyhole className="h-10 w-10 text-brand-blush" strokeWidth={1.5} />}
         title="請先完成訂金付款"
-        description="付款成功後，訂單頁會出現填寫客製需求的按鈕。"
+        description="付款成功後，訂單頁會出現填寫訂製需求的按鈕。"
       />
     );
   }
@@ -254,7 +254,7 @@ function CustomFormGateMessage({
         <h1 className="mb-2 text-xl font-light tracking-[0.08em] text-sf-ink" style={{ fontFamily: "'Noto Serif TC', serif" }}>{title}</h1>
         <p className="mb-6 text-sm font-body leading-relaxed text-sf-muted">{description}</p>
         <Link href="/custom">
-          <button className="btn-primary w-full justify-center">前往客製方案頁</button>
+          <button className="btn-primary w-full justify-center">前往訂製方案頁</button>
         </Link>
       </div>
     </div>

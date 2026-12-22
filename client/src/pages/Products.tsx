@@ -16,7 +16,7 @@ import { toast } from "sonner";
 const categories = [
   { id: "all", label: "全部商品" },
   { id: "monthly", label: "每月限量" },
-  { id: "custom", label: "客製化方案" },
+  { id: "custom", label: "訂製方案" },
   { id: "love", label: "愛情桃花" },
   { id: "wealth", label: "財運事業" },
   { id: "protect", label: "能量防護" },
@@ -145,7 +145,7 @@ export default function Products() {
     if (requiresDetailSelectionBeforeCart(product)) {
       toast.message(
         requiresCustomFormBeforeCart(product)
-          ? "請先填寫客製化諮詢表單"
+          ? "請先填寫訂製諮詢表單"
           : "請先選擇手圍、鬆緊度與扣件類型"
       );
       setLocation(`/products/${product.id}`);

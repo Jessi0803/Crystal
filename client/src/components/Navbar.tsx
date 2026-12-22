@@ -156,7 +156,7 @@ function CategoryDropdown({ onProductsIntent }: { onProductsIntent?: () => void 
                 className="flex items-center justify-between cursor-pointer group"
               >
                 <span className="text-[0.65rem] tracking-[0.15em] text-sf-accent group-hover:text-sf-ink transition-colors font-medium">
-                  客製化方案
+                  訂製方案
                 </span>
                 <span className="text-[0.65rem] text-brand-blush group-hover:text-sf-ink transition-colors">→</span>
               </div>
@@ -379,7 +379,7 @@ export default function Navbar() {
                     </Link>
                     <Link href="/products?category=custom" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
                       <div onClick={closeMobileMenu} className="flex items-center justify-between bg-sf-selected px-5 py-3 transition-colors cursor-pointer">
-                        <span className="text-xs tracking-[0.1em] text-sf-accent font-medium">客製化方案</span>
+                        <span className="text-xs tracking-[0.1em] text-sf-accent font-medium">訂製方案</span>
                         <span className="text-xs text-brand-blush">→</span>
                       </div>
                     </Link>

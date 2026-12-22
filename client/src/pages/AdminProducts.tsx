@@ -52,8 +52,8 @@ type FormState = {
   crystalType: string; // 每行一項內容，存檔時用 ｜ 串接
   color: ProductColorScheme | "";
   secondaryColor: ProductColorScheme | "";
-  howToUse: string;    // 每行一個步驟（客製化下單流程）
-  disclaimer: string;  // 注意事項（客製化）
+  howToUse: string;    // 每行一個步驟（訂製下單流程）
+  disclaimer: string;  // 注意事項（訂製）
   featured: boolean;
   active: boolean;
   isMonthlyLimited: boolean;
@@ -1645,7 +1645,7 @@ function ProductModal({
             />
           </fieldset>
 
-          {/* 非客製化：功效說明 / 客製化：下單流程 + 注意事項 */}
+          {/* 非訂製：功效說明 / 訂製：下單流程 + 注意事項 */}
           {primaryCategory !== "custom" ? (
             <div>
               <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">功效說明</span>

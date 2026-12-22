@@ -28,7 +28,7 @@ export interface CartItem {
   unitPrice: number;
   purchaseOptionId?: string;
   purchaseOptionLabel?: string;
-  /** 客製方案的規格（手鍊／項鍊／吊飾）；非客製商品為 undefined */
+  /** 訂製方案的規格（手鍊／項鍊／吊飾）；非客製商品為 undefined */
   specCode?: CustomSpecCode;
   wristSize?: string;
   wristSizeSelections?: { id: string; label: string; value: string }[];

@@ -168,7 +168,7 @@ const BulkTwoItemFreeShippingInputSchema = z.object({
 
 /**
  * 首頁熱銷：依實際銷量排序，後台勾選「精選」的商品優先。
- * 排除測試、客製化訂金與已下架商品；沒有銷售紀錄時以排序值遞補，避免首頁開天窗。
+ * 排除測試、訂製訂金與已下架商品；沒有銷售紀錄時以排序值遞補，避免首頁開天窗。
  */
 export function rankTopSellers<T extends { id: string; featured?: boolean; sortOrder?: number }>(
   products: T[],

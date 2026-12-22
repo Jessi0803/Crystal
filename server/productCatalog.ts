@@ -16,7 +16,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   pendant: "吊飾",
   "energy-perfume": "能量香水",
   other: "其他",
-  custom: "客製化",
+  custom: "訂製",
   test: "測試",
 };
 

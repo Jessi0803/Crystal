@@ -26,7 +26,7 @@ const groups: { title: string; entries: Entry[] }[] = [
       entry("一般商品詳細", "/products/d001-moon-secret"),
       entry("純客製商品詳細", "/products/custom-deposit-product"),
       entry("塔羅客製商品詳細", "/products/tarot-crystal-deposit-product"),
-      entry("客製化方案", "/custom"),
+      entry("訂製方案", "/custom"),
       entry("品牌故事", "/about", "可切換長頁與雜誌模式"),
       entry("水晶創業全科班", "/crystal-workshop"),
       entry("生命靈數體驗課", "/crystal-workshop?tab=experience"),

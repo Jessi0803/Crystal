@@ -131,7 +131,7 @@ export default function Home() {
               每月限量 <span>↗</span>
             </Link>
             <Link href="/custom">
-              客製款 <span>↗</span>
+              訂製款 <span>↗</span>
             </Link>
           </div>
           <Link href="/products" className="editorial-hero-explore">
