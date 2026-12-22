@@ -29,7 +29,7 @@ app.get(["/sitemap.xml", "/api/trpc/sitemap", "/sitemap"], serveSitemap);
 app.get(["/products/:id", "/api/trpc/product-page", "/product-page"], productPageHandler(() =>
   readFile(path.resolve("dist/public/index.html"), "utf8")
 ));
-app.get(["/api/trpc/site-not-found", "/site-not-found"], notFoundPageHandler(() =>
+app.get(["/404", "/api/trpc/site-not-found", "/site-not-found"], notFoundPageHandler(() =>
   readFile(path.resolve("dist/public/index.html"), "utf8")
 ));
 
