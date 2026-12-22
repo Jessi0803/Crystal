@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { X, Send, Loader2 } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useCart } from "@/contexts/CartContext";
 
 interface Message {
@@ -103,6 +103,8 @@ function CrystalChatIcon({ className }: { className?: string }) {
 }
 
 export default function ChatBot() {
+  const [location] = useLocation();
+  const isStoryPage = location === "/about" || location.startsWith("/about/");
   const { isOpen: isCartOpen } = useCart();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE]);
@@ -114,6 +116,10 @@ export default function ChatBot() {
   const inputRef = useRef<HTMLInputElement>(null);
   const isAtMessageLimit = input.length >= MAX_CHATBOT_MESSAGE_LENGTH;
   const shouldShowMessageCount = input.length >= Math.floor(MAX_CHATBOT_MESSAGE_LENGTH * 0.8);
+
+  useEffect(() => {
+    if (isStoryPage) setIsOpen(false);
+  }, [isStoryPage]);
 
   const chatMutation = trpc.chatbot.chat.useMutation({
     onSuccess: (data) => {
@@ -159,19 +165,21 @@ export default function ChatBot() {
    * 對話框開著時不收，免得使用者打到一半被藏起來。
    */
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen || isStoryPage) {
       setIsTucked(false);
       return;
     }
 
-    const footer = document.querySelector("footer");
+    const footer = document.querySelector("[data-site-footer]");
     if (!footer) return;
 
     let frame = 0;
     const update = () => {
       frame = 0;
       // 懸浮按鈕約佔畫面底部 96px；頁尾進到這個範圍就收起
-      setIsTucked(footer.getBoundingClientRect().top < window.innerHeight - 96);
+      const footerTop = footer.getBoundingClientRect().top;
+      // 收起、恢復使用不同門檻，避免手機工具列伸縮或輕微捲動時反覆閃現。
+      setIsTucked(wasTucked => footerTop < window.innerHeight - (wasTucked ? 32 : 96));
     };
     const onScroll = () => {
       if (frame) return;
@@ -181,21 +189,25 @@ export default function ChatBot() {
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
+    const resizeObserver = new ResizeObserver(onScroll);
+    resizeObserver.observe(document.body);
+    resizeObserver.observe(footer);
     return () => {
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      resizeObserver.disconnect();
     };
-  }, [isOpen]);
+  }, [isOpen, isStoryPage, location]);
 
   // Allow other pages to open chatbot programmatically.
   useEffect(() => {
     const openHandler = () => {
-      setIsOpen(true);
+      if (!isStoryPage) setIsOpen(true);
     };
     window.addEventListener("open-chatbot", openHandler);
     return () => window.removeEventListener("open-chatbot", openHandler);
-  }, []);
+  }, [isStoryPage]);
 
   const sendMessage = async (text: string) => {
     const trimmedText = text.trim();
@@ -240,14 +252,14 @@ export default function ChatBot() {
     sendMessage(q);
   };
 
-  if (isCartOpen) return null;
+  if (isCartOpen || isStoryPage) return null;
 
   return (
     <>
       {/* 懸浮按鈕區域 */}
       <div
-        className={`chatbot-launcher fixed bottom-6 right-6 z-50 flex items-center gap-3 transition-[opacity,transform] duration-300 ease-out ${
-          isTucked ? "pointer-events-none translate-y-3 opacity-0" : "translate-y-0 opacity-100"
+        className={`chatbot-launcher fixed bottom-6 right-6 z-50 flex items-center gap-3 transition-opacity duration-300 ease-out ${
+          isTucked ? "pointer-events-none opacity-0" : "opacity-100"
         }`}
         aria-hidden={isTucked}
       >
@@ -280,14 +292,14 @@ export default function ChatBot() {
           {!isOpen && (
             <>
               <span
-                className="absolute inset-0 rounded-full"
+                className="chatbot-halo absolute inset-0 rounded-full"
                 style={{
                   background: "rgba(195, 131, 128, 0.35)",
                   animation: "ping 2s cubic-bezier(0, 0, 0.2, 1) infinite",
                 }}
               />
               <span
-                className="absolute inset-0 rounded-full"
+                className="chatbot-halo absolute inset-0 rounded-full"
                 style={{
                   background: "rgba(195, 131, 128, 0.2)",
                   animation: "ping 2s cubic-bezier(0, 0, 0.2, 1) infinite 0.5s",

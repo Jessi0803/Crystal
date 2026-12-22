@@ -654,6 +654,10 @@ html.storefront {
 }
 
 /* ── ChatBot button animations ── */
+/* 觸控裝置使用靜態光暈，減少固定浮層在捲動時反覆合成。 */
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .chatbot-launcher .chatbot-halo { animation: none !important; opacity: .18; }
+}
 @keyframes fadeInRight {
   from {
     opacity: 0;

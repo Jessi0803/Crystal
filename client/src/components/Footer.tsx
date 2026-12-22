@@ -9,7 +9,7 @@ import ThreadsLogo from "./ThreadsLogo";
 
 export default function Footer() {
   return (
-    <footer className="bg-sf-ink text-white">
+    <footer data-site-footer className="bg-sf-ink text-white">
       {/* Main Footer — Brand Only */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-8">

@@ -194,9 +194,18 @@ export default function Products() {
             ))}
           </div>
 
+
+        </div>
+
+        {/* Results Count */}
+        <div className="flex items-center justify-between gap-4 py-4 border-b border-sf-line">
+          <p className="text-[0.65rem] font-body text-sf-muted tracking-wide">
+            {productsLoading ? "商品載入中…" : `共 ${filtered.length} 件商品`}
+          </p>
           {/* Sort */}
-          <div className="flex items-center gap-3 shrink-0 ml-4">
+          <div className="flex items-center gap-3 shrink-0">
             <select
+              aria-label="商品排序"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               className="text-[0.7rem] tracking-[0.08em] font-body text-sf-text bg-transparent border-none outline-none cursor-pointer"
@@ -206,13 +215,6 @@ export default function Products() {
               ))}
             </select>
           </div>
-        </div>
-
-        {/* Results Count */}
-        <div className="py-4 border-b border-sf-line">
-          <p className="text-[0.65rem] font-body text-sf-muted tracking-wide">
-            {productsLoading ? "商品載入中…" : `共 ${filtered.length} 件商品`}
-          </p>
         </div>
 
         {/* Product Grid */}
