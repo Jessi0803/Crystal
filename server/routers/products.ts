@@ -10,6 +10,7 @@ import { removeProductKnowledge, syncProductKnowledge, syncProductKnowledgeById 
 import { recordAuditEventSafely } from "../auditDb";
 import { getProductSalesTotals } from "../orderDb";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
+import { isEligibleForTopSellers } from "@shared/topSellers";
 import { products as legacyProducts } from "../../client/src/lib/data";
 import { RICH_TEXT_MAX_LENGTH } from "@shared/richText";
 import { findLegacyProduct, normalizeProductCategories, toFrontendProduct } from "../productCatalog";
@@ -168,14 +169,14 @@ const BulkTwoItemFreeShippingInputSchema = z.object({
 
 /**
  * 首頁熱銷：依實際銷量排序，後台勾選「精選」的商品優先。
- * 排除測試、訂製訂金與已下架商品；沒有銷售紀錄時以排序值遞補，避免首頁開天窗。
+ * 排除其他分類、測試、訂製訂金與已下架商品；沒有銷售紀錄時以排序值遞補，避免首頁開天窗。
  */
-export function rankTopSellers<T extends { id: string; featured?: boolean; sortOrder?: number }>(
+export function rankTopSellers<T extends { id: string; featured?: boolean; sortOrder?: number; category?: string; categories?: string[] | null }>(
   products: T[],
   salesByProductId: Map<string, number>,
   limit: number
 ) {
-  return [...products]
+  return products.filter(isEligibleForTopSellers)
     .sort((a, b) => {
       if (Boolean(b.featured) !== Boolean(a.featured)) return Number(Boolean(b.featured)) - Number(Boolean(a.featured));
       const sales = (salesByProductId.get(b.id) ?? 0) - (salesByProductId.get(a.id) ?? 0);

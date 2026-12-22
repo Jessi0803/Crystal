@@ -9,6 +9,16 @@ const products = [
 ];
 
 describe("rankTopSellers", () => {
+  it("excludes other-category products before limiting, including featured and multi-category products", () => {
+    const candidates = [
+      { id: "other", category: "other", featured: true },
+      { id: "mixed", category: "healing", categories: ["healing", "other"], featured: true },
+      { id: "bracelet", category: "healing" },
+      { id: "pendant", category: "pendant" },
+    ];
+    expect(rankTopSellers(candidates, new Map([["other", 100]]), 2).map(p => p.id)).toEqual(["bracelet", "pendant"]);
+  });
+
   it("puts featured products first, then the best sellers", () => {
     const sales = new Map([
       ["a", 5],

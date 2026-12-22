@@ -9192,6 +9192,11 @@ import { eq as eq17, and as and11, inArray as inArray7, or as or5, sql as sql10 
 import { TRPCError as TRPCError12 } from "@trpc/server";
 init_schema();
 
+// shared/topSellers.ts
+function isEligibleForTopSellers(product) {
+  return product.category !== "other" && !product.categories?.includes("other");
+}
+
 // client/src/lib/purchaseOptions.ts
 function normalizeImageUrl(url) {
   const trimmed = url.trim();
@@ -9496,7 +9501,7 @@ var BulkTwoItemFreeShippingInputSchema = z9.object({
   eligible: z9.boolean()
 });
 function rankTopSellers(products2, salesByProductId, limit) {
-  return [...products2].sort((a, b) => {
+  return products2.filter(isEligibleForTopSellers).sort((a, b) => {
     if (Boolean(b.featured) !== Boolean(a.featured)) return Number(Boolean(b.featured)) - Number(Boolean(a.featured));
     const sales = (salesByProductId.get(b.id) ?? 0) - (salesByProductId.get(a.id) ?? 0);
     if (sales !== 0) return sales;

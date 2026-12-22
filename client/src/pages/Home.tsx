@@ -11,6 +11,7 @@ import type { Product } from "@/lib/data";
 import { trpc } from "@/lib/trpc";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductCardInfo from "@/components/ProductCardInfo";
+import { isEligibleForTopSellers } from "@shared/topSellers";
 import JournalSection from "@/components/JournalSection";
 import EntrepreneurEditorial from "@/components/EntrepreneurEditorial";
 import { useHomeMotion } from "@/hooks/useHomeMotion";
@@ -53,7 +54,8 @@ export default function Home() {
   const { data: topSellers } = trpc.product.topSellers.useQuery({ limit: 4 });
   const products = (dbProducts ?? []).filter(product => product.category !== "custom");
   const monthly = products.filter(p => p.isMonthlyLimited);
-  const best = topSellers?.length ? topSellers : products.slice(0, 4);
+  const eligibleTopSellers = topSellers?.filter(isEligibleForTopSellers);
+  const best = eligibleTopSellers?.length ? eligibleTopSellers : products.filter(isEligibleForTopSellers).slice(0, 4);
   const carousel = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
   const [autoEnabled, setAutoEnabled] = useState(true);
