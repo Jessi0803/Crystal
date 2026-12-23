@@ -65,11 +65,22 @@ function renderProductPage(
       : []),
   ].join("\n    ");
   const serializedPage = superjson.stringify(snapshot).replace(/</g, "\\u003c");
+  const { materials = [], wristSize } = seo.specifications ?? {};
+  const specifications = materials.length || wristSize
+    ? `<section>
+      <h2>商品規格</h2>
+      <dl>
+        ${materials.length ? `<dt>材質</dt><dd>${escapeHtml(materials.join("、"))}</dd>` : ""}
+        ${wristSize ? `<dt>可選手圍</dt><dd>${escapeHtml(wristSize)}</dd>` : ""}
+      </dl>
+    </section>`
+    : "";
   const content = `<main class="mx-auto max-w-5xl px-6 py-8">
     <p><a href="/products">所有商品</a></p>
     <h1>${escapeHtml(seo.name)}</h1>
     <p>${escapeHtml(seo.description)}</p>
     ${seo.price ? `<p>NT$ ${seo.price.toLocaleString("zh-TW")}</p>` : ""}
+    ${specifications}
   </main>`;
 
   return template

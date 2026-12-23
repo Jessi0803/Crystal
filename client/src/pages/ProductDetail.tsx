@@ -191,8 +191,9 @@ function ProductDetailPage({ id }: { id?: string }) {
     { productId: product?.id ?? "" },
     { enabled: Boolean(product && product.category !== "custom"), staleTime: PRODUCT_DETAIL_STALE_TIME }
   );
-  const pageMeta = product ? (
-    <PageMeta {...productSeo(product, availability)} preserveProductSource />
+  const seo = product ? productSeo(product, availability) : undefined;
+  const pageMeta = seo ? (
+    <PageMeta {...seo} preserveProductSource />
   ) : (
     <PageMeta
       title={`${isLoading || isError ? "水晶飾品" : "找不到商品"}｜${SITE_NAME}`}
@@ -1102,7 +1103,7 @@ function ProductDetailPage({ id }: { id?: string }) {
               {activeTab === "benefits" && (
                 <RichTextContent value={benefitText} />
               )}
-              {activeTab === "content" && (
+              <div className="space-y-3" hidden={activeTab !== "content"}>
                 <ul className="space-y-2">
                   {contentItems.map((item) => (
                     <li key={item} className="flex gap-3 text-sm font-body font-light text-sf-text">
@@ -1111,7 +1112,13 @@ function ProductDetailPage({ id }: { id?: string }) {
                     </li>
                   ))}
                 </ul>
-              )}
+                {seo?.specifications?.wristSize && (
+                  <dl className="flex gap-2 text-sm font-body text-sf-text">
+                    <dt>可選手圍</dt>
+                    <dd>{seo.specifications.wristSize}</dd>
+                  </dl>
+                )}
+              </div>
               {showHowToTab && activeTab === "howto" && (
                 <ul className="space-y-2">
                   {product.howToUse.map((h, i) => (

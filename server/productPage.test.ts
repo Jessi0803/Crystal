@@ -19,11 +19,14 @@ const product = {
   id: "商品&1",
   name: '天然水晶 <手鍊> "A&B"',
   description: "<p>白水晶 &amp; 月光石</p>",
+  crystalType: "水晶：白水晶、月光石｜白水晶｜功效：舊版說明",
   category: "healing",
   image: "/images/bracelet.jpg",
   price: 1500,
   originalPrice: 1800,
   active: true,
+  wristSizeMin: 13.5,
+  wristSizeMax: 18.5,
   wristSizePriceRules: [{ maxWristSize: 19, price: 1700 }],
 };
 
@@ -84,6 +87,11 @@ describe("product page HTML", () => {
     expect(html).toContain(
       "<h1>天然水晶 &lt;手鍊&gt; &quot;A&amp;B&quot;</h1>"
     );
+    expect(html).toContain(
+      '<title data-product-seo>天然水晶 &lt;手鍊&gt; &quot;A&amp;B&quot;｜白水晶・月光石｜LaFleur Crystal</title>'
+    );
+    expect(html).toContain("<dt>材質</dt><dd>白水晶、月光石</dd>");
+    expect(html).toContain("<dt>可選手圍</dt><dd>13.5–18.5 cm</dd>");
     expect(html).toContain("白水晶 &amp; 月光石");
     expect(html).toContain('src="/assets/index.js"');
     expect(html).not.toContain("網站標題");
@@ -116,13 +124,15 @@ describe("product page HTML", () => {
     mockDb([]);
     const { res, html } = await requestProduct("d001-moon-secret");
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(html).toContain("月下密語手鍊｜LaFleur Crystal");
+    expect(html).toContain("月下密語手鍊｜白幽靈・藍月光｜LaFleur Crystal");
+    expect(html).toContain("<h1>月下密語手鍊</h1>");
+    expect(html).toContain("<dt>材質</dt><dd>白幽靈、藍月光、灰月光、藍針、珍珠</dd>");
     expect(html).toContain('"price":1480');
   });
 
   it("uses availability after inventory holds in the initial HTML for limited products", async () => {
     mockDb([{
-      product: { ...product, isMonthlyLimited: true },
+      product: { ...product, isMonthlyLimited: true, showWristSize: false },
       inventory: { stock: 1, preorderNote: null },
     }]);
     vi.mocked(getProductAvailability).mockResolvedValue({
@@ -137,6 +147,7 @@ describe("product page HTML", () => {
 
     const { html } = await requestProduct(product.id);
     expect(html).toContain('https://schema.org/OutOfStock');
+    expect(html).not.toContain("<dt>可選手圍</dt>");
     expect(getProductAvailability).toHaveBeenCalledWith(product.id);
   });
 
@@ -159,6 +170,7 @@ describe("product page HTML", () => {
     const { res, html } = await requestProduct("custom-deposit-product");
     expect(res.status).toHaveBeenCalledWith(200);
     expect(html).toContain("高品水晶訂製｜LaFleur Crystal");
+    expect(html).not.toContain("<h2>商品規格</h2>");
     expect(html).not.toContain('"offers"');
   });
 

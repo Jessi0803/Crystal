@@ -8,6 +8,7 @@ import {
   DEFAULT_CLASP_OPTIONS,
   DEFAULT_WRIST_SIZE,
   getProductDetailPricing,
+  hasProductWristSize,
   PAID_CLASP_SURCHARGE,
 } from "./pricing";
 
@@ -39,6 +40,7 @@ export type ProductSeo = {
   image?: string;
   jsonLd: Record<string, unknown>[];
   price?: number;
+  specifications?: { materials: string[]; wristSize?: string };
 };
 
 export function productPath(id: string) {
@@ -76,6 +78,19 @@ export function productSeo(
 
   const option = product.purchaseOptions?.find(item => item.active !== false);
   const sizes = buildWristSizes(product.wristSizeMin, product.wristSizeMax);
+  const materials = Array.from(new Set(
+    richTextToPlainText(product.crystalType ?? "")
+      .split(/(?:^|[｜|\r\n])\s*功效[：:]/)[0]
+      .split(/[、，,｜|\r\n]+/)
+      .map(item => item.trim().replace(/^(?:水晶(?:材質)?|材質)[：:]\s*/, ""))
+      .filter(Boolean)
+  ));
+  const titleMaterials = materials
+    .filter(material => material.length <= 12 && !/[：:。；;]/.test(material) && !name.includes(material))
+    .slice(0, 2);
+  const wristSize = hasProductWristSize(product)
+    ? `${sizes.length > 1 ? `${sizes[0]}–${sizes.at(-1)}` : sizes[0]} cm`
+    : undefined;
   const size = Number(
     sizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : sizes[0]
   );
@@ -120,7 +135,7 @@ export function productSeo(
   ];
 
   return {
-    title: `${name}｜${SITE_NAME}`,
+    title: [name, titleMaterials.join("・"), SITE_NAME].filter(Boolean).join("｜"),
     description,
     path,
     image,
@@ -128,5 +143,6 @@ export function productSeo(
     noindex,
     jsonLd,
     price,
+    specifications: { materials, wristSize },
   };
 }
