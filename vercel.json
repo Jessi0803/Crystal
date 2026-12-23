@@ -2,6 +2,17 @@
   "framework": "vite",
   "installCommand": "pnpm install",
   "buildCommand": "pnpm run build",
+  "headers": [
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://goodaytarot.com/>; rel=\"canonical\""
+        }
+      ]
+    }
+  ],
   "images": {
     "sizes": [
       128,
@@ -160,6 +171,11 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
+    },
     {
       "source": "/knowledge",
       "destination": "/journal#journal-notes",
