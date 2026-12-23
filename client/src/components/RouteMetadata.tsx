@@ -34,9 +34,10 @@ export default function RouteMetadata() {
       description="以天然水晶與細緻設計，收藏日常的光。探索水晶手鍊、訂製飾品與手作課程，找到貼近自己的溫柔陪伴。"
       path={path}
       jsonLd={path === "/" ? [{ "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE_ORIGIN}/#website`, name: SITE_NAME, alternateName: BRAND_NAME, url: `${SITE_ORIGIN}/` }] : undefined}
-      noindex={/^\/(admin|checkout|order|balance|member|login|register|reset-password|forgot-password|verify-email)(\/|$)/.test(
-        path
-      )}
+      noindex={
+        path.replace(/\/+$/, "") === "/custom/form-c" ||
+        /^\/(admin|checkout|order|balance|member|login|register|reset-password|forgot-password|verify-email)(\/|$)/.test(path)
+      }
     />
   );
 }

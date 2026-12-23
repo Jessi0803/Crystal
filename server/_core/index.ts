@@ -37,6 +37,10 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   app.use(setSecurityHeaders);
+  app.get("/custom/form-c", (_req, res, next) => {
+    res.set("X-Robots-Tag", "noindex");
+    next();
+  });
   app.get("/sitemap.xml", serveSitemap);
   const server = createServer(app);
   const uploadDir = process.env.LOCAL_STORAGE_DIR

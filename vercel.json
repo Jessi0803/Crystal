@@ -11,6 +11,15 @@
           "value": "<https://goodaytarot.com/>; rel=\"canonical\""
         }
       ]
+    },
+    {
+      "source": "/custom/form-c",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
     }
   ],
   "images": {
@@ -113,6 +122,18 @@
       "destination": "/custom/index.html"
     },
     {
+      "source": "/shopping-guide",
+      "destination": "/shopping-guide/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about/index.html"
+    },
+    {
+      "source": "/quiz",
+      "destination": "/quiz/index.html"
+    },
+    {
       "source": "/crystal-workshop",
       "has": [{ "type": "query", "key": "tab", "value": "experience" }],
       "destination": "/landing/crystal-workshop-experience.html"
@@ -146,7 +167,7 @@
       "destination": "/journal/phantom-quartz-guide/index.html"
     },
     {
-      "source": "/:page(quiz|shopping-guide|contact|about|login|register|member|forgot-password|reset-password|verify-email|terms|privacy|__review|checkout)",
+      "source": "/:page(contact|login|register|member|forgot-password|reset-password|verify-email|terms|privacy|__review|checkout)",
       "destination": "/index.html"
     },
     {

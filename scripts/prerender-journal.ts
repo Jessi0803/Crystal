@@ -36,9 +36,10 @@ for (const page of landingPages) {
     .replace(/<meta (?:name="(?:description|keywords)"|property="og:(?:title|description|url)")[^>]*>/g, "")
     .replace(/<script type="application\/ld\+json" data-home-seo>[^]*?<\/script>/, "")
     .replace("</head>", () => `${meta}\n</head>`)
-    .replace('<div id="root"></div>', () =>
-      `<div id="root"><main><h1>${escape(page.heading)}</h1><p>${escape(page.description)}</p></main></div>`
-    );
+    .replace('<div id="root"></div>', () => {
+      const intro = page.intro ? `<p>${escape(page.intro)}</p>` : "";
+      return `<div id="root"><main><h1>${escape(page.heading)}</h1><p>${escape(page.description)}</p>${intro}</main></div>`;
+    });
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, html);
 }
