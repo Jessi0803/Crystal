@@ -20,6 +20,7 @@ const effectSeriesLinks: { label: string; href: string; desc: string; icon: Luci
   { label: "項鍊", href: "/products?category=necklace", desc: "日常疊戴・優雅配搭", icon: Gem },
   { label: "吊飾", href: "/products?category=pendant", desc: "隨身小物・能量點綴", icon: Ribbon },
   { label: "能量香水", href: "/products?category=energy-perfume", desc: "香氣能量・即將推出", icon: Droplet },
+  { label: "男款", href: "/products?category=men", desc: "俐落風格・日常搭配", icon: User },
   { label: "其他", href: "/products?category=other", desc: "更多周邊與特別款", icon: Sparkles },
 ];
 
@@ -117,6 +118,7 @@ function CategoryDropdown({ onProductsIntent }: { onProductsIntent?: () => void 
   return (
     <div ref={ref} className="relative" onMouseEnter={onProductsIntent} onFocus={onProductsIntent}>
       <button
+        aria-expanded={open}
         onClick={() => {
           onProductsIntent?.();
           setOpen((v) => !v);
@@ -133,74 +135,77 @@ function CategoryDropdown({ onProductsIntent }: { onProductsIntent?: () => void 
       </button>
 
       {open && (
-        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-4 w-64 rounded-md bg-white border border-sf-line shadow-[0_12px_32px_rgb(75_52_44/0.1)] z-50">
-          <div className="absolute -top-[5px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-white border-l border-t border-sf-line rotate-45" />
-          <div className="px-5 pt-4 pb-3 border-b border-sf-line">
-            <p className="text-[0.6rem] tracking-[0.2em] text-sf-muted uppercase">SHOP BY CATEGORY</p>
-          </div>
-          <div className="border-b border-sf-line px-5 py-3">
-            <Link href="/products">
-              <div
-                onMouseEnter={onProductsIntent}
-                onClick={() => setOpen(false)}
-                className="flex items-center justify-between cursor-pointer group"
+        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-4 w-64 z-50">
+          <div aria-hidden="true" className="pointer-events-none absolute -top-[4px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-white border-l border-t border-sf-line rotate-45" />
+          <div className="storefront-category-dropdown rounded-md bg-white border border-sf-line shadow-[0_12px_32px_rgb(75_52_44/0.1)]">
+            <div className="px-5 pt-4 pb-3 border-b border-sf-line">
+              <p className="text-[0.6rem] tracking-[0.2em] text-sf-muted uppercase">SHOP BY CATEGORY</p>
+            </div>
+            <div className="border-b border-sf-line px-5 py-3">
+              <Link href="/products">
+                <div
+                  onMouseEnter={onProductsIntent}
+                  onClick={() => setOpen(false)}
+                  className="flex items-center justify-between cursor-pointer group"
+                >
+                  <span className="text-[0.65rem] tracking-[0.15em] text-sf-text group-hover:text-sf-ink transition-colors">
+                    查看全部商品
+                  </span>
+                  <span className="text-[0.65rem] text-sf-muted group-hover:text-sf-ink transition-colors">→</span>
+                </div>
+              </Link>
+            </div>
+            <div className="border-b border-sf-line bg-sf-selected px-5 py-3">
+              <Link href="/products?category=custom" onMouseEnter={onProductsIntent} onFocus={onProductsIntent}>
+                <div
+                  onClick={() => setOpen(false)}
+                  className="flex items-center justify-between cursor-pointer group"
+                >
+                  <span className="text-[0.65rem] tracking-[0.15em] text-sf-accent group-hover:text-sf-ink transition-colors font-medium">
+                    訂製方案
+                  </span>
+                  <span className="text-[0.65rem] text-brand-blush group-hover:text-sf-ink transition-colors">→</span>
+                </div>
+              </Link>
+            </div>
+            <div className="py-2">
+              <button
+                type="button"
+                aria-expanded={effectOpen}
+                onClick={() => setEffectOpen((v) => !v)}
+                className="w-full flex items-center justify-between px-5 py-3 hover:bg-sf-selected transition-colors group"
               >
                 <span className="text-[0.65rem] tracking-[0.15em] text-sf-text group-hover:text-sf-ink transition-colors">
-                  查看全部商品
+                  功效系列
                 </span>
-                <span className="text-[0.65rem] text-sf-muted group-hover:text-sf-ink transition-colors">→</span>
-              </div>
-            </Link>
-          </div>
-          <div className="border-b border-sf-line bg-sf-selected px-5 py-3">
-            <Link href="/products?category=custom" onMouseEnter={onProductsIntent} onFocus={onProductsIntent}>
-              <div
-                onClick={() => setOpen(false)}
-                className="flex items-center justify-between cursor-pointer group"
-              >
-                <span className="text-[0.65rem] tracking-[0.15em] text-sf-accent group-hover:text-sf-ink transition-colors font-medium">
-                  訂製方案
-                </span>
-                <span className="text-[0.65rem] text-brand-blush group-hover:text-sf-ink transition-colors">→</span>
-              </div>
-            </Link>
-          </div>
-          <div className="py-2">
-            <button
-              type="button"
-              onClick={() => setEffectOpen((v) => !v)}
-              className="w-full flex items-center justify-between px-5 py-3 hover:bg-sf-selected transition-colors group"
-            >
-              <span className="text-[0.65rem] tracking-[0.15em] text-sf-text group-hover:text-sf-ink transition-colors">
-                功效系列
-              </span>
-              <ChevronDown
-                className={`w-3 h-3 text-sf-muted transition-transform duration-200 ${effectOpen ? "rotate-180" : ""}`}
-                strokeWidth={1.5}
-              />
-            </button>
-            {effectOpen && (
-              <div className="pb-1">
-                {effectSeriesLinks.map((cat) => (
-                  <Link key={cat.href} href={cat.href}>
-                    <div
-                      onClick={() => setOpen(false)}
-                      className="flex items-center gap-3 px-5 py-3 pl-7 hover:bg-sf-selected transition-colors group cursor-pointer"
-                    >
-                      <CategoryIcon icon={cat.icon} />
-                      <div className="min-w-0">
-                        <p className="text-[0.75rem] font-medium text-sf-ink tracking-[0.05em] group-hover:text-sf-accent transition-colors">
-                          {cat.label}
-                        </p>
-                        <p className="text-[0.6rem] text-sf-muted mt-0.5 tracking-wide">
-                          {cat.desc}
-                        </p>
+                <ChevronDown
+                  className={`w-3 h-3 text-sf-muted transition-transform duration-200 ${effectOpen ? "rotate-180" : ""}`}
+                  strokeWidth={1.5}
+                />
+              </button>
+              {effectOpen && (
+                <div className="pb-1">
+                  {effectSeriesLinks.map((cat) => (
+                    <Link key={cat.href} href={cat.href}>
+                      <div
+                        onClick={() => setOpen(false)}
+                        className="flex items-center gap-3 px-5 py-3 pl-7 hover:bg-sf-selected transition-colors group cursor-pointer"
+                      >
+                        <CategoryIcon icon={cat.icon} />
+                        <div className="min-w-0">
+                          <p className="text-[0.75rem] font-medium text-sf-ink tracking-[0.05em] group-hover:text-sf-accent transition-colors">
+                            {cat.label}
+                          </p>
+                          <p className="text-[0.6rem] text-sf-muted mt-0.5 tracking-wide">
+                            {cat.desc}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

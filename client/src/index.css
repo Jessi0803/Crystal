@@ -2131,6 +2131,19 @@ html.storefront .balance-payment-page :is(.border-blue-100,.border-blue-200,.bor
 html.storefront .brand-image-mark, .admin-brand .brand-image-mark { position: relative; display: block; flex-shrink: 0; width: 112px; aspect-ratio: 4.1; overflow: hidden; }
 html.storefront .brand-image-mark img, .admin-brand .brand-image-mark img { position: absolute; width: 126%; max-width: none; height: auto; left: -13%; top: 50%; transform: translateY(-50%); }
 html.storefront .storefront-navbar .brand-image-mark { width: 96px; }
+html.storefront .storefront-category-dropdown {
+  max-height: calc(100dvh - 4.75rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+html.storefront .storefront-category-dropdown::-webkit-scrollbar { width: 10px; }
+html.storefront .storefront-category-dropdown::-webkit-scrollbar-track { background: var(--sf-cream); }
+html.storefront .storefront-category-dropdown::-webkit-scrollbar-thumb {
+  background: var(--sf-line-strong);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
+}
 html.storefront footer .brand-image-mark { width: 112px; }
 html.storefront .brand-image-mark-light img { filter: brightness(0) invert(1); opacity: .9; }
 html.storefront .story-sheet-closing .story-signature .brand-image-mark { width: clamp(112px, 34cqw, 160px); }
