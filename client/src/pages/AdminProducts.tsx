@@ -25,6 +25,7 @@ const CATEGORY_OPTIONS = [
   { id: "necklace", label: "項鍊" },
   { id: "pendant", label: "吊飾" },
   { id: "energy-perfume", label: "能量香水" },
+  { id: "men", label: "男款" },
   { id: "other", label: "其他" },
 ];
 
