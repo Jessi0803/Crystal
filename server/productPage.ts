@@ -5,6 +5,7 @@ import { productPath, productSeo } from "../client/src/lib/productSeo";
 import { dbProducts, productInventory } from "../drizzle/schema";
 import { SITE_ORIGIN } from "../shared/journal";
 import { SITE_NAME } from "../shared/branding";
+import { isProductUnpublishDue } from "../shared/productSchedule";
 import {
   PRODUCT_PAGE_DATA_ID,
   type ProductPageSnapshot,
@@ -129,9 +130,10 @@ async function findProductPage(id: string): Promise<ProductPageSnapshot> {
   }
 
   const row = match.product;
+  const now = Date.now();
   if (
-    !row.active &&
-    (!row.scheduledPublishAt || row.scheduledPublishAt > new Date())
+    isProductUnpublishDue(row.scheduledUnpublishAt, now) ||
+    (!row.active && (!row.scheduledPublishAt || row.scheduledPublishAt.getTime() > now))
   ) {
     return { id, product: null };
   }

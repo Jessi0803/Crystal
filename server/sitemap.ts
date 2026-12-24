@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { products as staticProducts } from "../client/src/lib/data";
 import { dbProducts } from "../drizzle/schema";
 import { getDb } from "./db";
+import { isProductUnpublishDue } from "../shared/productSchedule";
 
 import { journalArticles, SITE_ORIGIN } from "../shared/journal";
 const PUBLIC_PATHS = [
@@ -31,12 +32,19 @@ export async function serveSitemap(_req: Request, res: Response) {
     // Match the storefront's active catalog and static products. A DB row
     // takes precedence over its static counterpart, even after unpublishing.
     const rows = await db
-      .select({ id: dbProducts.id, active: dbProducts.active, category: dbProducts.category })
+      .select({
+        id: dbProducts.id,
+        active: dbProducts.active,
+        category: dbProducts.category,
+        scheduledUnpublishAt: dbProducts.scheduledUnpublishAt,
+      })
       .from(dbProducts)
       .where(or(eq(dbProducts.active, true), inArray(dbProducts.id, staticProductIds)));
     const databaseIds = new Set(rows.map((product) => product.id));
     const productIds = [
-      ...rows.filter((product) => product.active && product.category !== "test").map((product) => product.id),
+      ...rows
+        .filter(product => product.active && !isProductUnpublishDue(product.scheduledUnpublishAt) && product.category !== "test")
+        .map(product => product.id),
       ...staticProductIds.filter((id) => !databaseIds.has(id)),
     ];
     const paths = [

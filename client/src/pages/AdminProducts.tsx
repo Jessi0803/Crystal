@@ -13,6 +13,8 @@ import { normalizeImageUrl } from "@/lib/purchaseOptions";
 import { compressImage } from "@/lib/imageCompression";
 import { isLimitedEventProduct, LIMITED_EVENT_CATEGORY } from "@shared/limitedEventCategory";
 import { PRODUCT_COLOR_SCHEMES, isProductColorScheme, type ProductColorScheme } from "@shared/productColors";
+import { GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
+import { validateProductUnpublishTime } from "@shared/productSchedule";
 
 // 富文字編輯器較大，開啟商品表單時才載入
 const BenefitsEditor = lazy(() => import("@/components/admin/BenefitsEditor"));
@@ -85,6 +87,7 @@ type FormState = {
     }[];
   }[];
   scheduledPublishAt: string;
+  scheduledUnpublishAt: string;
   initialStock: string;
 };
 
@@ -117,6 +120,7 @@ const DEFAULT_FORM: FormState = {
   wristSizePriceRules: [],
   purchaseOptions: [],
   scheduledPublishAt: "",
+  scheduledUnpublishAt: "",
   initialStock: "5",
 };
 
@@ -124,12 +128,7 @@ function formatDateTimeLocal(value?: Date | string | null) {
   if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-  ].join("-") + `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return new Date(date.getTime() + 8 * 3600_000).toISOString().slice(0, 16);
 }
 
 function formatAdminDateTime(value?: Date | string | null) {
@@ -137,6 +136,8 @@ function formatAdminDateTime(value?: Date | string | null) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleString("zh-TW", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -145,9 +146,9 @@ function formatAdminDateTime(value?: Date | string | null) {
   });
 }
 
-function parseScheduledPublishAt(value: string) {
+function parseScheduledTime(value: string) {
   if (!value) return null;
-  const date = new Date(value);
+  const date = new Date(`${value}+08:00`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -412,6 +413,12 @@ function ProductRow({
               {formatAdminDateTime(product.scheduledPublishAt)} 上架
             </p>
           )}
+          {product.scheduledUnpublishAt && (
+            <p className="text-xs text-amber-700 font-body mt-0.5 flex items-center gap-1">
+              <CalendarClock className="w-3 h-3" />
+              {formatAdminDateTime(product.scheduledUnpublishAt)} 下架
+            </p>
+          )}
           <p className="text-xs text-[oklch(0.4_0_0)] font-body mt-0.5">
             {product.originalPrice && product.originalPrice > product.price ? (
               <>
@@ -556,6 +563,7 @@ function ProductModal({
           wristSizePriceRules: toFormWristSizePriceRules(editing.wristSizePriceRules),
           purchaseOptions: toFormPurchaseOptions(editing.purchaseOptions),
           scheduledPublishAt: formatDateTimeLocal(editing.scheduledPublishAt),
+          scheduledUnpublishAt: formatDateTimeLocal(editing.scheduledUnpublishAt),
           initialStock: "5",
         }
       : DEFAULT_FORM
@@ -948,12 +956,20 @@ function ProductModal({
     const galleryImages = form.images.map(normalizeImageUrl).filter(Boolean);
     const imageUrl = galleryImages[0];
     if (!imageUrl) { toast.error("請至少上傳或加入一張圖片"); return; }
-    const scheduledPublishAt = parseScheduledPublishAt(form.scheduledPublishAt);
+    const scheduledPublishAt = parseScheduledTime(form.scheduledPublishAt);
     if (form.scheduledPublishAt && !scheduledPublishAt) { toast.error("請填寫正確的預約上架時間"); return; }
     if (scheduledPublishAt && scheduledPublishAt.getTime() <= Date.now()) {
       toast.error("預約上架時間需晚於現在");
       return;
     }
+    const active = !scheduledPublishAt && form.active;
+    const scheduledUnpublishAt = parseScheduledTime(form.scheduledUnpublishAt);
+    if (form.scheduledUnpublishAt && !scheduledUnpublishAt) {
+      toast.error("請填寫正確的預約下架時間");
+      return;
+    }
+    const unpublishError = validateProductUnpublishTime(scheduledUnpublishAt, scheduledPublishAt, active);
+    if (unpublishError) { toast.error(unpublishError); return; }
     const wristSizeMin = parseWristSize(form.wristSizeMin);
     const wristSizeMax = parseWristSize(form.wristSizeMax);
     if (!isValidWristSize(wristSizeMin) || !isValidWristSize(wristSizeMax)) {
@@ -990,7 +1006,9 @@ function ProductModal({
     const purchaseOptions = form.purchaseOptions
       .map((option) => {
         const label = option.label.trim();
-        const baseId = slugifyOptionId(label || option.id);
+        const baseId = editing?.id === GIFT_BUNDLE_2027_PRODUCT_ID
+          ? option.id
+          : slugifyOptionId(label || option.id);
         const optionWristSizePriceRules = option.wristSizePriceRules
           .map((rule) => ({
             maxWristSize: parseWristSize(rule.maxWristSize),
@@ -1133,8 +1151,9 @@ function ProductModal({
       wristSizeMax,
       wristSizePriceRules: sortedWristSizePriceRules,
       purchaseOptions,
-      active: scheduledPublishAt ? false : form.active,
+      active,
       scheduledPublishAt,
+      scheduledUnpublishAt,
       sortOrder: editing?.sortOrder ?? 0,
     };
 
@@ -1955,18 +1974,32 @@ function ProductModal({
                 {form.scheduledPublishAt ? "已設定預約，時間到自動上架" : "立即上架"}
               </span>
             </label>
-            <label className="block">
-              <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">預約上架時間</span>
-              <div className="relative">
-                <CalendarClock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[oklch(0.55_0_0)]" />
-                <input
-                  type="datetime-local"
-                  value={form.scheduledPublishAt}
-                  onChange={(e) => setForm((p) => ({ ...p, scheduledPublishAt: e.target.value, active: e.target.value ? false : p.active }))}
-                  className="w-full border border-[oklch(0.86_0_0)] pl-9 pr-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
-                />
-              </div>
-            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block min-w-0">
+                <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">預約上架時間（台灣時間）</span>
+                <div className="relative">
+                  <CalendarClock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[oklch(0.55_0_0)] pointer-events-none" />
+                  <input
+                    type="datetime-local"
+                    value={form.scheduledPublishAt}
+                    onChange={(e) => setForm((p) => ({ ...p, scheduledPublishAt: e.target.value, active: e.target.value ? false : p.active }))}
+                    className="w-full border border-[oklch(0.86_0_0)] pl-9 pr-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
+                  />
+                </div>
+              </label>
+              <label className="block min-w-0">
+                <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">預約下架時間（台灣時間）</span>
+                <div className="relative">
+                  <CalendarClock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[oklch(0.55_0_0)] pointer-events-none" />
+                  <input
+                    type="datetime-local"
+                    value={form.scheduledUnpublishAt}
+                    onChange={(e) => setForm((p) => ({ ...p, scheduledUnpublishAt: e.target.value }))}
+                    className="w-full border border-[oklch(0.86_0_0)] pl-9 pr-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
+                  />
+                </div>
+              </label>
+            </div>
           </div>
         </div>
 

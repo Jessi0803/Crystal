@@ -1,15 +1,17 @@
 import { z } from "zod";
 import { productColorInput, secondaryProductColorInput } from "../productColorInput";
-import { eq, and, inArray, or, sql } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { dbProducts, productInventory } from "../../drizzle/schema";
 import { storagePut } from "../storage";
 import { removeProductKnowledge, syncProductKnowledge, syncProductKnowledgeById } from "../crystalKnowledge";
-import { recordAuditEventSafely } from "../auditDb";
+import { applyDueProductSchedules, trySyncChatbotKnowledge } from "../productPublishing";
+import { isProductUnpublishDue, validateProductUnpublishTime } from "@shared/productSchedule";
 import { getProductSalesTotals } from "../orderDb";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
+import { getGiftBundle2027Plan, GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 import { isEligibleForTopSellers } from "@shared/topSellers";
 import { products as legacyProducts } from "../../client/src/lib/data";
 import { RICH_TEXT_MAX_LENGTH } from "@shared/richText";
@@ -32,44 +34,6 @@ async function uploadImageToBlob(folder: string, input: z.infer<typeof ImageUplo
       throw new TRPCError({ code: error.code === "TOO_LARGE" ? "BAD_REQUEST" : "PRECONDITION_FAILED", message: error.message });
     }
     throw error;
-  }
-}
-
-
-async function trySyncChatbotKnowledge(action: () => Promise<void>, productIds: string[] = []) {
-  try {
-    await action();
-  } catch (error) {
-    console.warn("[products] failed to sync chatbot product knowledge:", error);
-    await recordAuditEventSafely({
-      source: "system",
-      category: "chatbot",
-      action: "chatbot.knowledge.sync",
-      outcome: "failed",
-      severity: "warning",
-      summary: "商品的 AI 客服知識同步失敗，AI 可能查不到最新的商品資訊",
-      details: { productIds, error: error instanceof Error ? error.message : String(error) },
-    });
-  }
-}
-
-export async function publishDueProducts() {
-  const db = await getDb();
-  if (!db) return;
-  const dueWhere = and(
-    eq(dbProducts.active, false),
-    sql`${dbProducts.scheduledPublishAt} IS NOT NULL AND ${dbProducts.scheduledPublishAt} <= NOW()`
-  );
-  const due = await db.select({ id: dbProducts.id }).from(dbProducts).where(dueWhere);
-  if (due.length === 0) return;
-  const ids = due.map((product) => product.id);
-  await db
-    .update(dbProducts)
-    .set({ active: true, scheduledPublishAt: null })
-    .where(and(inArray(dbProducts.id, ids), dueWhere));
-  // 排程上架也要把 AI 客服的商品知識改為啟用，否則 AI 查不到新上架的商品
-  for (const id of ids) {
-    await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
   }
 }
 
@@ -141,6 +105,7 @@ const ProductInputSchema = z.object({
   wristSizePriceRules: z.array(WristSizePriceRuleSchema).default([]),
   purchaseOptions: z.array(PurchaseOptionSchema).default([]),
   scheduledPublishAt: scheduledPublishAtSchema.default(null),
+  scheduledUnpublishAt: scheduledPublishAtSchema.optional(),
   sortOrder: z.number().int().default(0),
 }).refine((value) => value.wristSizeMin <= value.wristSizeMax, {
   message: "手圍最小值不可大於最大值",
@@ -151,6 +116,9 @@ const ProductInputSchema = z.object({
 }).refine((value) => !value.secondaryColor || value.secondaryColor !== value.color, {
   message: "次要色系不可與主要色系相同",
   path: ["secondaryColor"],
+}).superRefine(({ active, scheduledPublishAt, scheduledUnpublishAt }, ctx) => {
+  const message = validateProductUnpublishTime(scheduledUnpublishAt ?? null, scheduledPublishAt, active);
+  if (message) ctx.addIssue({ code: "custom", path: ["scheduledUnpublishAt"], message });
 });
 
 const BulkDiscountInputSchema = z.object({
@@ -187,7 +155,7 @@ export function rankTopSellers<T extends { id: string; featured?: boolean; sortO
 }
 
 async function getPublicCatalog() {
-  await publishDueProducts();
+  await applyDueProductSchedules();
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品資料暫時無法載入" });
   const rows = await db.select().from(dbProducts)
@@ -195,7 +163,7 @@ async function getPublicCatalog() {
   const managedIds = new Set(rows.map(product => product.id));
   return [
     ...rows
-      .filter(product => product.active && product.category !== "test")
+      .filter(product => product.active && !isProductUnpublishDue(product.scheduledUnpublishAt) && product.category !== "test")
       .sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime())
       .map(toFrontendProduct),
     ...legacyProducts.filter(product => !managedIds.has(product.id) && product.category !== "test"),
@@ -206,11 +174,13 @@ export const productRouter = router({
   topSellers: publicProcedure
     .input(z.object({ limit: z.number().int().min(1).max(12).default(6) }).default({ limit: 6 }))
     .query(async ({ input }) => {
-        await publishDueProducts();
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) return [];
       const rows = await db.select().from(dbProducts).where(eq(dbProducts.active, true));
-      const sellable = rows.filter((p) => p.category !== "test" && !CUSTOM_PRODUCT_IDS.includes(p.id));
+      const sellable = rows.filter(p =>
+        !isProductUnpublishDue(p.scheduledUnpublishAt) && p.category !== "test" && !CUSTOM_PRODUCT_IDS.includes(p.id)
+      );
 
       let salesByProductId = new Map<string, number>();
       try {
@@ -234,7 +204,7 @@ export const productRouter = router({
   getById: publicProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ input }) => {
-        await publishDueProducts();
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品資料暫時無法載入" });
       const [row] = await db
@@ -243,11 +213,11 @@ export const productRouter = router({
         .where(eq(dbProducts.id, input.id))
         .limit(1);
       if (!row) return findLegacyProduct(input.id);
-      return row.active ? toFrontendProduct(row) : null;
+      return row.active && !isProductUnpublishDue(row.scheduledUnpublishAt) ? toFrontendProduct(row) : null;
     }),
 
   adminList: adminProcedure.query(async () => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) return [];
     const rows = await db.select().from(dbProducts);
@@ -260,7 +230,7 @@ export const productRouter = router({
   create: adminProcedure
     .input(ProductInputSchema)
     .mutation(async ({ input }) => {
-        await publishDueProducts();
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
       const id = `prod-${Date.now()}`;
@@ -272,7 +242,13 @@ export const productRouter = router({
   update: adminProcedure
     .input(ProductInputSchema.safeExtend({ id: z.string() }))
     .mutation(async ({ input }) => {
-        await publishDueProducts();
+      if (
+        input.id === GIFT_BUNDLE_2027_PRODUCT_ID &&
+        input.purchaseOptions.some(option => !getGiftBundle2027Plan(option.id))
+      ) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "2027 大禮包的方案代碼不正確，請重新整理商品編輯頁再試。" });
+      }
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
       const { id, ...data } = input;
@@ -284,10 +260,14 @@ export const productRouter = router({
   toggleActive: adminProcedure
     .input(z.object({ id: z.string(), active: z.boolean() }))
     .mutation(async ({ input }) => {
-        await publishDueProducts();
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
-      await db.update(dbProducts).set({ active: input.active, scheduledPublishAt: null }).where(eq(dbProducts.id, input.id));
+      await db.update(dbProducts).set({
+        active: input.active,
+        scheduledPublishAt: null,
+        ...(!input.active && { scheduledUnpublishAt: null }),
+      }).where(eq(dbProducts.id, input.id));
       await trySyncChatbotKnowledge(() => syncProductKnowledgeById(input.id), [input.id]);
       return { success: true };
     }),
@@ -295,7 +275,7 @@ export const productRouter = router({
   bulkApplyDiscount: adminProcedure
     .input(BulkDiscountInputSchema)
     .mutation(async ({ input }) => {
-        await publishDueProducts();
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
 
@@ -330,7 +310,7 @@ export const productRouter = router({
   bulkClearDiscount: adminProcedure
     .input(BulkClearDiscountInputSchema)
     .mutation(async ({ input }) => {
-        await publishDueProducts();
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
 
@@ -362,7 +342,7 @@ export const productRouter = router({
   bulkSetTwoItemFreeShipping: adminProcedure
     .input(BulkTwoItemFreeShippingInputSchema)
     .mutation(async ({ input }) => {
-        await publishDueProducts();
+      await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
 

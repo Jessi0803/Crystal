@@ -479,6 +479,7 @@ var init_schema = __esm({
       wristSizePriceRules: json("wristSizePriceRules").$type(),
       purchaseOptions: json("purchaseOptions").$type(),
       scheduledPublishAt: timestamp("scheduledPublishAt"),
+      scheduledUnpublishAt: timestamp("scheduledUnpublishAt"),
       sortOrder: int("sortOrder").notNull().default(0),
       createdAt: timestamp("createdAt").defaultNow().notNull(),
       updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
@@ -3604,6 +3605,18 @@ async function saveCustomConsultationNote(input) {
 import { z as z4 } from "zod";
 import { TRPCError as TRPCError9 } from "@trpc/server";
 
+// shared/productSchedule.ts
+function isProductUnpublishDue(scheduledUnpublishAt, now = Date.now()) {
+  return scheduledUnpublishAt != null && scheduledUnpublishAt.getTime() <= now;
+}
+function validateProductUnpublishTime(scheduledUnpublishAt, scheduledPublishAt, active) {
+  if (!scheduledUnpublishAt) return null;
+  if (isProductUnpublishDue(scheduledUnpublishAt)) return "\u9810\u7D04\u4E0B\u67B6\u6642\u9593\u9700\u665A\u65BC\u73FE\u5728";
+  if (scheduledPublishAt && scheduledUnpublishAt <= scheduledPublishAt) return "\u9810\u7D04\u4E0B\u67B6\u6642\u9593\u9700\u665A\u65BC\u9810\u7D04\u4E0A\u67B6\u6642\u9593";
+  if (!active && !scheduledPublishAt) return "\u8ACB\u5148\u9078\u64C7\u7ACB\u5373\u4E0A\u67B6\u6216\u8A2D\u5B9A\u9810\u7D04\u4E0A\u67B6\u6642\u9593";
+  return null;
+}
+
 // server/ecpay.ts
 import crypto2 from "crypto";
 var usePaymentSandbox = process.env.ECPAY_SANDBOX === "true";
@@ -5367,6 +5380,7 @@ async function normalizePurchaseOptionItems(items) {
     price: dbProducts.price,
     image: dbProducts.image,
     active: dbProducts.active,
+    scheduledUnpublishAt: dbProducts.scheduledUnpublishAt,
     category: dbProducts.category,
     claspOptions: dbProducts.claspOptions,
     wristSizeMin: dbProducts.wristSizeMin,
@@ -5393,6 +5407,9 @@ async function normalizePurchaseOptionItems(items) {
   return items.map((item) => {
     const productId = item.baseProductId ?? item.id;
     const product = productById.get(productId);
+    if (product && isProductUnpublishDue(product.scheduledUnpublishAt)) {
+      throw new TRPCError9({ code: "BAD_REQUEST", message: `\u300C${product.name}\u300D\u5DF2\u4E0B\u67B6\uFF0C\u8ACB\u5F9E\u8CFC\u7269\u888B\u79FB\u9664\u3002` });
+    }
     const customSpec = product?.category === "custom" ? resolveCustomSpec(item.specCode) : null;
     const specDetail = customSpec ? { code: customSpec.code, label: customSpec.label } : null;
     if (productId === TAROT_DEPOSIT_PRODUCT_ID) {
@@ -7356,7 +7373,11 @@ var orderRouter = router({
 // server/routers/chatbot.ts
 import { z as z5 } from "zod";
 import { TRPCError as TRPCError10 } from "@trpc/server";
-import { and as and10, desc as desc7, eq as eq16, inArray as inArray6, isNull as isNull2, or as or4, sql as sql9 } from "drizzle-orm";
+import { and as and11, desc as desc7, eq as eq16, inArray as inArray7, isNull as isNull2, or as or4, sql as sql10 } from "drizzle-orm";
+
+// server/productPublishing.ts
+init_schema();
+import { and as and9, inArray as inArray6, sql as sql8 } from "drizzle-orm";
 
 // server/crystalKnowledge.ts
 init_schema();
@@ -7677,6 +7698,52 @@ async function searchKnowledge(query, queryVector, topK = 3, threshold = 0.45, f
     return { ...rest, score: Math.max(vecScore, kwScore) };
   };
   return chunks.map(scoreChunk).filter((c) => preferred(c) || c.score >= threshold).sort((a, b) => Number(preferred(b)) - Number(preferred(a)) || b.score - a.score).slice(0, topK);
+}
+
+// server/productPublishing.ts
+async function trySyncChatbotKnowledge(action, productIds = []) {
+  try {
+    await action();
+  } catch (error) {
+    console.warn("[products] failed to sync chatbot product knowledge:", error);
+    await recordAuditEventSafely({
+      source: "system",
+      category: "chatbot",
+      action: "chatbot.knowledge.sync",
+      outcome: "failed",
+      severity: "warning",
+      summary: "\u5546\u54C1\u7684 AI \u5BA2\u670D\u77E5\u8B58\u540C\u6B65\u5931\u6557\uFF0CAI \u53EF\u80FD\u67E5\u4E0D\u5230\u6700\u65B0\u7684\u5546\u54C1\u8CC7\u8A0A",
+      details: { productIds, error: error instanceof Error ? error.message : String(error) }
+    });
+  }
+}
+var unpublishDue = sql8`${dbProducts.scheduledUnpublishAt} <= NOW()`;
+var productHasNotReachedUnpublishTime = sql8`(${dbProducts.scheduledUnpublishAt} IS NULL OR ${dbProducts.scheduledUnpublishAt} > NOW())`;
+var publishDue = sql8`${dbProducts.active} = FALSE AND ${dbProducts.scheduledPublishAt} <= NOW() AND ${productHasNotReachedUnpublishTime}`;
+async function applyDueSchedule(dueWhere, changes) {
+  const db = await getDb();
+  if (!db) return;
+  const due = await db.select({ id: dbProducts.id }).from(dbProducts).where(dueWhere);
+  if (due.length === 0) return;
+  const ids = due.map((product) => product.id);
+  const [result] = await db.update(dbProducts).set(changes).where(and9(inArray6(dbProducts.id, ids), dueWhere));
+  if (result.affectedRows === 0) return;
+  for (const id of ids) {
+    await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
+  }
+}
+function publishDueProducts() {
+  return applyDueSchedule(publishDue, { active: true, scheduledPublishAt: null });
+}
+function unpublishDueProducts() {
+  return applyDueSchedule(unpublishDue, {
+    active: false,
+    scheduledPublishAt: null,
+    scheduledUnpublishAt: null
+  });
+}
+async function applyDueProductSchedules() {
+  await Promise.all([unpublishDueProducts(), publishDueProducts()]);
 }
 
 // shared/productColors.ts
@@ -8083,7 +8150,7 @@ function buildFaqEmbedText(question, keywords) {
 // server/chatbotKnowledgeAdmin.ts
 init_schema();
 import crypto5 from "node:crypto";
-import { and as and9, asc as asc2, eq as eq15, sql as sql8 } from "drizzle-orm";
+import { and as and10, asc as asc2, eq as eq15, sql as sql9 } from "drizzle-orm";
 var KnowledgeAdminError = class extends Error {
   constructor(code, message) {
     super(message);
@@ -8107,7 +8174,7 @@ async function listKnowledgeEntries() {
     keywords: chatbotKnowledge.keywords,
     category: chatbotKnowledge.category,
     active: chatbotKnowledge.active,
-    hasVector: sql8`${chatbotKnowledge.vector} IS NOT NULL`,
+    hasVector: sql9`${chatbotKnowledge.vector} IS NOT NULL`,
     updatedAt: chatbotKnowledge.updatedAt
   }).from(chatbotKnowledge).orderBy(asc2(chatbotKnowledge.sourceType), asc2(chatbotKnowledge.category), asc2(chatbotKnowledge.createdAt));
   return rows.map(({ hasVector, keywords, ...row }) => ({
@@ -8146,7 +8213,7 @@ async function saveFaq(input) {
   };
   const id = existing?.id ?? newFaqId();
   if (existing) {
-    await db.update(chatbotKnowledge).set(values).where(and9(eq15(chatbotKnowledge.id, id), eq15(chatbotKnowledge.sourceType, "faq")));
+    await db.update(chatbotKnowledge).set(values).where(and10(eq15(chatbotKnowledge.id, id), eq15(chatbotKnowledge.sourceType, "faq")));
   } else {
     await db.insert(chatbotKnowledge).values({ id, sourceType: "faq", sourceId: id, ...values });
   }
@@ -8155,12 +8222,12 @@ async function saveFaq(input) {
 async function setFaqActive(id, active) {
   const db = await requireDb3();
   await getFaq(id);
-  await db.update(chatbotKnowledge).set({ active }).where(and9(eq15(chatbotKnowledge.id, id), eq15(chatbotKnowledge.sourceType, "faq")));
+  await db.update(chatbotKnowledge).set({ active }).where(and10(eq15(chatbotKnowledge.id, id), eq15(chatbotKnowledge.sourceType, "faq")));
 }
 async function deleteFaq(id) {
   const db = await requireDb3();
   await getFaq(id);
-  await db.delete(chatbotKnowledge).where(and9(eq15(chatbotKnowledge.id, id), eq15(chatbotKnowledge.sourceType, "faq")));
+  await db.delete(chatbotKnowledge).where(and10(eq15(chatbotKnowledge.id, id), eq15(chatbotKnowledge.sourceType, "faq")));
 }
 async function refreshKnowledgeVector(id) {
   const db = await requireDb3();
@@ -8421,10 +8488,11 @@ async function loadRelatedProducts(productIds) {
         subtitle: dbProducts.subtitle,
         price: dbProducts.price,
         image: dbProducts.image
-      }).from(dbProducts).where(and10(
-        inArray6(dbProducts.id, productIds),
+      }).from(dbProducts).where(and11(
+        inArray7(dbProducts.id, productIds),
         eq16(dbProducts.active, true),
-        sql9`${dbProducts.category} != 'test'`
+        productHasNotReachedUnpublishTime,
+        sql10`${dbProducts.category} != 'test'`
       ));
       for (const row of rows) {
         byId.set(row.id, {
@@ -8633,12 +8701,12 @@ A: ${clipKnowledgeAnswer(guardChatbotStockClaims(answer).reply)}`;
       const term = `%${search}%`;
       conditions.push(
         or4(
-          sql9`${chatbotLogs.customerQuestion} LIKE ${term}`,
-          sql9`${chatbotLogs.botReply} LIKE ${term}`,
-          sql9`${chatbotLogs.customerEmail} LIKE ${term}`,
-          sql9`${chatbotLogs.customerName} LIKE ${term}`,
-          sql9`CAST(${chatbotLogs.relatedProducts} AS CHAR) LIKE ${term}`,
-          sql9`CAST(${chatbotLogs.retrievedQuestions} AS CHAR) LIKE ${term}`
+          sql10`${chatbotLogs.customerQuestion} LIKE ${term}`,
+          sql10`${chatbotLogs.botReply} LIKE ${term}`,
+          sql10`${chatbotLogs.customerEmail} LIKE ${term}`,
+          sql10`${chatbotLogs.customerName} LIKE ${term}`,
+          sql10`CAST(${chatbotLogs.relatedProducts} AS CHAR) LIKE ${term}`,
+          sql10`CAST(${chatbotLogs.retrievedQuestions} AS CHAR) LIKE ${term}`
         )
       );
     }
@@ -8647,9 +8715,9 @@ A: ${clipKnowledgeAnswer(guardChatbotStockClaims(answer).reply)}`;
     } else if (input.answerStatus) {
       conditions.push(eq16(chatbotLogs.answerStatus, input.answerStatus));
     }
-    const where = conditions.length > 0 ? and10(...conditions) : void 0;
+    const where = conditions.length > 0 ? and11(...conditions) : void 0;
     const rowsQuery = db.select().from(chatbotLogs).orderBy(desc7(chatbotLogs.createdAt)).limit(input.limit).offset(input.offset);
-    const countQuery = db.select({ count: sql9`CAST(COUNT(*) AS SIGNED)` }).from(chatbotLogs);
+    const countQuery = db.select({ count: sql10`CAST(COUNT(*) AS SIGNED)` }).from(chatbotLogs);
     const [items, countRows] = await Promise.all([
       where ? rowsQuery.where(where) : rowsQuery,
       where ? countQuery.where(where) : countQuery
@@ -8669,7 +8737,7 @@ A: ${clipKnowledgeAnswer(guardChatbotStockClaims(answer).reply)}`;
       throw new TRPCError10({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     }
     const ids = Array.from(new Set(input.ids));
-    await db.delete(chatbotLogs).where(inArray6(chatbotLogs.id, ids));
+    await db.delete(chatbotLogs).where(inArray7(chatbotLogs.id, ids));
     return { success: true, deletedCount: ids.length };
   }),
   // ─── 後台知識庫管理 ─────────────────────────────────────────────────────────
@@ -9238,7 +9306,7 @@ var secondaryProductColorInput = z8.union([
 ]).optional();
 
 // server/routers/products.ts
-import { eq as eq17, and as and11, inArray as inArray7, or as or5, sql as sql10 } from "drizzle-orm";
+import { eq as eq17, inArray as inArray8, or as or5, sql as sql11 } from "drizzle-orm";
 import { TRPCError as TRPCError12 } from "@trpc/server";
 init_schema();
 
@@ -9438,37 +9506,6 @@ async function uploadImageToBlob(folder, input) {
     throw error;
   }
 }
-async function trySyncChatbotKnowledge(action, productIds = []) {
-  try {
-    await action();
-  } catch (error) {
-    console.warn("[products] failed to sync chatbot product knowledge:", error);
-    await recordAuditEventSafely({
-      source: "system",
-      category: "chatbot",
-      action: "chatbot.knowledge.sync",
-      outcome: "failed",
-      severity: "warning",
-      summary: "\u5546\u54C1\u7684 AI \u5BA2\u670D\u77E5\u8B58\u540C\u6B65\u5931\u6557\uFF0CAI \u53EF\u80FD\u67E5\u4E0D\u5230\u6700\u65B0\u7684\u5546\u54C1\u8CC7\u8A0A",
-      details: { productIds, error: error instanceof Error ? error.message : String(error) }
-    });
-  }
-}
-async function publishDueProducts() {
-  const db = await getDb();
-  if (!db) return;
-  const dueWhere = and11(
-    eq17(dbProducts.active, false),
-    sql10`${dbProducts.scheduledPublishAt} IS NOT NULL AND ${dbProducts.scheduledPublishAt} <= NOW()`
-  );
-  const due = await db.select({ id: dbProducts.id }).from(dbProducts).where(dueWhere);
-  if (due.length === 0) return;
-  const ids = due.map((product) => product.id);
-  await db.update(dbProducts).set({ active: true, scheduledPublishAt: null }).where(and11(inArray7(dbProducts.id, ids), dueWhere));
-  for (const id of ids) {
-    await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
-  }
-}
 var scheduledPublishAtSchema = z9.preprocess(
   (value) => value === "" || value === void 0 ? null : value,
   z9.coerce.date().nullable()
@@ -9533,6 +9570,7 @@ var ProductInputSchema = z9.object({
   wristSizePriceRules: z9.array(WristSizePriceRuleSchema).default([]),
   purchaseOptions: z9.array(PurchaseOptionSchema).default([]),
   scheduledPublishAt: scheduledPublishAtSchema.default(null),
+  scheduledUnpublishAt: scheduledPublishAtSchema.optional(),
   sortOrder: z9.number().int().default(0)
 }).refine((value) => value.wristSizeMin <= value.wristSizeMax, {
   message: "\u624B\u570D\u6700\u5C0F\u503C\u4E0D\u53EF\u5927\u65BC\u6700\u5927\u503C",
@@ -9543,6 +9581,9 @@ var ProductInputSchema = z9.object({
 }).refine((value) => !value.secondaryColor || value.secondaryColor !== value.color, {
   message: "\u6B21\u8981\u8272\u7CFB\u4E0D\u53EF\u8207\u4E3B\u8981\u8272\u7CFB\u76F8\u540C",
   path: ["secondaryColor"]
+}).superRefine(({ active, scheduledPublishAt, scheduledUnpublishAt }, ctx) => {
+  const message = validateProductUnpublishTime(scheduledUnpublishAt ?? null, scheduledPublishAt, active);
+  if (message) ctx.addIssue({ code: "custom", path: ["scheduledUnpublishAt"], message });
 });
 var BulkDiscountInputSchema = z9.object({
   productIds: z9.array(z9.string().min(1)).min(1),
@@ -9564,23 +9605,25 @@ function rankTopSellers(products2, salesByProductId, limit) {
   }).slice(0, limit);
 }
 async function getPublicCatalog() {
-  await publishDueProducts();
+  await applyDueProductSchedules();
   const db = await getDb();
   if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u5546\u54C1\u8CC7\u6599\u66AB\u6642\u7121\u6CD5\u8F09\u5165" });
-  const rows = await db.select().from(dbProducts).where(or5(eq17(dbProducts.active, true), inArray7(dbProducts.id, products.map((product) => product.id))));
+  const rows = await db.select().from(dbProducts).where(or5(eq17(dbProducts.active, true), inArray8(dbProducts.id, products.map((product) => product.id))));
   const managedIds = new Set(rows.map((product) => product.id));
   return [
-    ...rows.filter((product) => product.active && product.category !== "test").sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime()).map(toFrontendProduct),
+    ...rows.filter((product) => product.active && !isProductUnpublishDue(product.scheduledUnpublishAt) && product.category !== "test").sort((a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime()).map(toFrontendProduct),
     ...products.filter((product) => !managedIds.has(product.id) && product.category !== "test")
   ];
 }
 var productRouter = router({
   topSellers: publicProcedure.input(z9.object({ limit: z9.number().int().min(1).max(12).default(6) }).default({ limit: 6 })).query(async ({ input }) => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) return [];
     const rows = await db.select().from(dbProducts).where(eq17(dbProducts.active, true));
-    const sellable = rows.filter((p) => p.category !== "test" && !CUSTOM_PRODUCT_IDS.includes(p.id));
+    const sellable = rows.filter(
+      (p) => !isProductUnpublishDue(p.scheduledUnpublishAt) && p.category !== "test" && !CUSTOM_PRODUCT_IDS.includes(p.id)
+    );
     let salesByProductId = /* @__PURE__ */ new Map();
     try {
       const totals = await getProductSalesTotals();
@@ -9597,22 +9640,22 @@ var productRouter = router({
     return totals.filter((item) => visibleIds.has(item.productId)).map((item) => item.productId);
   }),
   getById: publicProcedure.input(z9.object({ id: z9.string() })).query(async ({ input }) => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u5546\u54C1\u8CC7\u6599\u66AB\u6642\u7121\u6CD5\u8F09\u5165" });
     const [row] = await db.select().from(dbProducts).where(eq17(dbProducts.id, input.id)).limit(1);
     if (!row) return findLegacyProduct(input.id);
-    return row.active ? toFrontendProduct(row) : null;
+    return row.active && !isProductUnpublishDue(row.scheduledUnpublishAt) ? toFrontendProduct(row) : null;
   }),
   adminList: adminProcedure.query(async () => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) return [];
     const rows = await db.select().from(dbProducts);
     return rows.filter((p) => p.category !== "test").sort((a, b) => (a.active ? 0 : 1) - (b.active ? 0 : 1) || a.sortOrder - b.sortOrder).map((p) => ({ ...p, ...normalizeProductCategories(p) }));
   }),
   create: adminProcedure.input(ProductInputSchema).mutation(async ({ input }) => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const id = `prod-${Date.now()}`;
@@ -9621,7 +9664,10 @@ var productRouter = router({
     return { id };
   }),
   update: adminProcedure.input(ProductInputSchema.safeExtend({ id: z9.string() })).mutation(async ({ input }) => {
-    await publishDueProducts();
+    if (input.id === GIFT_BUNDLE_2027_PRODUCT_ID && input.purchaseOptions.some((option) => !getGiftBundle2027Plan(option.id))) {
+      throw new TRPCError12({ code: "BAD_REQUEST", message: "2027 \u5927\u79AE\u5305\u7684\u65B9\u6848\u4EE3\u78BC\u4E0D\u6B63\u78BA\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5546\u54C1\u7DE8\u8F2F\u9801\u518D\u8A66\u3002" });
+    }
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const { id, ...data } = input;
@@ -9630,18 +9676,22 @@ var productRouter = router({
     return { success: true };
   }),
   toggleActive: adminProcedure.input(z9.object({ id: z9.string(), active: z9.boolean() })).mutation(async ({ input }) => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    await db.update(dbProducts).set({ active: input.active, scheduledPublishAt: null }).where(eq17(dbProducts.id, input.id));
+    await db.update(dbProducts).set({
+      active: input.active,
+      scheduledPublishAt: null,
+      ...!input.active && { scheduledUnpublishAt: null }
+    }).where(eq17(dbProducts.id, input.id));
     await trySyncChatbotKnowledge(() => syncProductKnowledgeById(input.id), [input.id]);
     return { success: true };
   }),
   bulkApplyDiscount: adminProcedure.input(BulkDiscountInputSchema).mutation(async ({ input }) => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    const rows = await db.select().from(dbProducts).where(inArray7(dbProducts.id, input.productIds));
+    const rows = await db.select().from(dbProducts).where(inArray8(dbProducts.id, input.productIds));
     const products2 = rows.filter((product) => product.category !== "test");
     for (const product of products2) {
       const basePrice = product.originalPrice && product.originalPrice > product.price ? product.originalPrice : product.price;
@@ -9657,17 +9707,17 @@ var productRouter = router({
     return { count: products2.length };
   }),
   bulkClearDiscount: adminProcedure.input(BulkClearDiscountInputSchema).mutation(async ({ input }) => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    const rows = await db.select().from(dbProducts).where(inArray7(dbProducts.id, input.productIds));
+    const rows = await db.select().from(dbProducts).where(inArray8(dbProducts.id, input.productIds));
     const products2 = rows.filter((product) => product.category !== "test" && product.originalPrice);
     for (const product of products2) {
       const originalPrice = product.originalPrice;
       if (!originalPrice) continue;
       await db.update(dbProducts).set({
         price: originalPrice,
-        originalPrice: sql10`NULL`
+        originalPrice: sql11`NULL`
       }).where(eq17(dbProducts.id, product.id));
     }
     await trySyncChatbotKnowledge(async () => {
@@ -9676,13 +9726,13 @@ var productRouter = router({
     return { count: products2.length };
   }),
   bulkSetTwoItemFreeShipping: adminProcedure.input(BulkTwoItemFreeShippingInputSchema).mutation(async ({ input }) => {
-    await publishDueProducts();
+    await applyDueProductSchedules();
     const db = await getDb();
     if (!db) throw new TRPCError12({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
-    const rows = await db.select({ id: dbProducts.id, category: dbProducts.category }).from(dbProducts).where(inArray7(dbProducts.id, input.productIds));
+    const rows = await db.select({ id: dbProducts.id, category: dbProducts.category }).from(dbProducts).where(inArray8(dbProducts.id, input.productIds));
     const productIds = rows.filter((product) => product.category !== "test").map((product) => product.id);
     if (productIds.length > 0) {
-      await db.update(dbProducts).set({ twoItemFreeShippingEligible: input.eligible }).where(inArray7(dbProducts.id, productIds));
+      await db.update(dbProducts).set({ twoItemFreeShippingEligible: input.eligible }).where(inArray8(dbProducts.id, productIds));
     }
     return { count: productIds.length };
   }),
@@ -9730,7 +9780,7 @@ import { z as z10 } from "zod";
 
 // server/reviewDb.ts
 init_schema();
-import { and as and12, asc as asc3, avg, count, desc as desc8, eq as eq18, inArray as inArray8 } from "drizzle-orm";
+import { and as and12, asc as asc3, avg, count, desc as desc8, eq as eq18, inArray as inArray9 } from "drizzle-orm";
 
 // server/reviewDisplayName.ts
 var ANONYMOUS_DISPLAY_NAME = "\u533F\u540D\u9867\u5BA2";
@@ -9831,7 +9881,7 @@ async function listAdminReviews(filter = {}) {
   const db = await requireDb4();
   const rows = await db.select().from(productReviews).where(filter.productId ? eq18(productReviews.productId, filter.productId) : void 0).orderBy(desc8(productReviews.createdAt));
   const productIds = Array.from(new Set(rows.map((row) => row.productId)));
-  const existing = productIds.length ? await db.select({ id: dbProducts.id }).from(dbProducts).where(inArray8(dbProducts.id, productIds)) : [];
+  const existing = productIds.length ? await db.select({ id: dbProducts.id }).from(dbProducts).where(inArray9(dbProducts.id, productIds)) : [];
   const existingIds = new Set(existing.map((product) => product.id));
   return rows.sort(compareReviews).map((row) => ({
     ...row,
@@ -9964,7 +10014,7 @@ async function getOrderItemReviewStates(orderId, identity) {
   }
   const items = await db.select({ id: orderItems.id, productId: orderItems.productId }).from(orderItems).where(eq18(orderItems.orderId, orderId));
   if (items.length === 0) return [];
-  const reviews = await db.select().from(productReviews).where(inArray8(productReviews.orderItemId, items.map((item) => item.id)));
+  const reviews = await db.select().from(productReviews).where(inArray9(productReviews.orderItemId, items.map((item) => item.id)));
   const reviewByItemId = new Map(reviews.map((review) => [review.orderItemId, review]));
   return items.map((item) => {
     const review = reviewByItemId.get(item.id) ?? null;
@@ -10196,7 +10246,7 @@ var reviewRouter = router({
 // server/routers/adminMembers.ts
 init_schema();
 import { TRPCError as TRPCError14 } from "@trpc/server";
-import { and as and13, asc as asc4, desc as desc9, eq as eq19, or as or6, sql as sql11 } from "drizzle-orm";
+import { and as and13, asc as asc4, desc as desc9, eq as eq19, or as or6, sql as sql12 } from "drizzle-orm";
 import { z as z11 } from "zod";
 var VIP_TIERS = ["none", "vip", "vvip"];
 async function requireMemberDb() {
@@ -10212,10 +10262,10 @@ function buildMemberSearchWhere(search) {
     ...tokens.map((token) => {
       const pattern = `%${token.replace(/[!%_]/g, (char) => `!${char}`)}%`;
       return or6(
-        sql11`LOWER(${users.name}) LIKE ${pattern} ESCAPE '!'`,
-        sql11`LOWER(${users.email}) LIKE ${pattern} ESCAPE '!'`,
-        sql11`LOWER(${users.lineEmail}) LIKE ${pattern} ESCAPE '!'`,
-        sql11`CAST(${users.id} AS CHAR) LIKE ${pattern} ESCAPE '!'`
+        sql12`LOWER(${users.name}) LIKE ${pattern} ESCAPE '!'`,
+        sql12`LOWER(${users.email}) LIKE ${pattern} ESCAPE '!'`,
+        sql12`LOWER(${users.lineEmail}) LIKE ${pattern} ESCAPE '!'`,
+        sql12`CAST(${users.id} AS CHAR) LIKE ${pattern} ESCAPE '!'`
       );
     })
   );
@@ -10224,11 +10274,11 @@ function memberOrderMatch(userId, email) {
   const conditions = [eq19(orders.userId, userId)];
   const normalizedEmail = email?.trim().toLowerCase();
   if (normalizedEmail) {
-    conditions.push(sql11`LOWER(TRIM(${orders.buyerEmail})) = ${normalizedEmail}`);
+    conditions.push(sql12`LOWER(TRIM(${orders.buyerEmail})) = ${normalizedEmail}`);
   }
   return or6(...conditions);
 }
-var paidValueSql = sql11`
+var paidValueSql = sql12`
   SUM(
     CASE
       WHEN ${orders.paymentStatus} IN ('paid', 'confirmed')
@@ -10248,31 +10298,31 @@ var adminMembersRouter = router({
   ).query(async ({ input }) => {
     const db = await requireMemberDb();
     const where = buildMemberSearchWhere(input.search);
-    const [totalRow] = where ? await db.select({ count: sql11`CAST(COUNT(*) AS SIGNED)` }).from(users).where(where) : await db.select({ count: sql11`CAST(COUNT(*) AS SIGNED)` }).from(users);
+    const [totalRow] = where ? await db.select({ count: sql12`CAST(COUNT(*) AS SIGNED)` }).from(users).where(where) : await db.select({ count: sql12`CAST(COUNT(*) AS SIGNED)` }).from(users);
     const rows = await db.select({
       id: users.id,
       name: users.name,
       email: users.email,
       loginMethod: users.loginMethod,
-      lineBound: sql11`CASE WHEN ${users.openId} LIKE 'line:%' THEN 1 ELSE 0 END`,
+      lineBound: sql12`CASE WHEN ${users.openId} LIKE 'line:%' THEN 1 ELSE 0 END`,
       lineDisplayName: users.lineDisplayName,
       linePictureUrl: users.linePictureUrl,
       role: users.role,
       createdAt: users.createdAt,
       lastSignedIn: users.lastSignedIn,
-      vipTier: sql11`COALESCE(\`vipTier\`, 'none')`,
-      vipNote: sql11`${sql11.raw("`vipNote`")}`,
-      orderCount: sql11`CAST(COUNT(DISTINCT ${orders.id}) AS SIGNED)`,
-      totalSpent: sql11`CAST(COALESCE(${paidValueSql}, 0) AS SIGNED)`,
-      latestOrderAt: sql11`MAX(${orders.createdAt})`
+      vipTier: sql12`COALESCE(\`vipTier\`, 'none')`,
+      vipNote: sql12`${sql12.raw("`vipNote`")}`,
+      orderCount: sql12`CAST(COUNT(DISTINCT ${orders.id}) AS SIGNED)`,
+      totalSpent: sql12`CAST(COALESCE(${paidValueSql}, 0) AS SIGNED)`,
+      latestOrderAt: sql12`MAX(${orders.createdAt})`
     }).from(users).leftJoin(
       orders,
       or6(
         eq19(orders.userId, users.id),
         and13(
-          sql11`${users.email} IS NOT NULL`,
-          sql11`${users.email} != ''`,
-          sql11`LOWER(TRIM(${orders.buyerEmail})) = LOWER(TRIM(${users.email}))`
+          sql12`${users.email} IS NOT NULL`,
+          sql12`${users.email} != ''`,
+          sql12`LOWER(TRIM(${orders.buyerEmail})) = LOWER(TRIM(${users.email}))`
         )
       )
     ).where(where).groupBy(
@@ -10286,9 +10336,9 @@ var adminMembersRouter = router({
       users.role,
       users.createdAt,
       users.lastSignedIn,
-      sql11.raw("`vipTier`"),
-      sql11.raw("`vipNote`")
-    ).orderBy(desc9(sql11`MAX(${orders.createdAt})`), desc9(users.createdAt)).limit(input.limit).offset(input.offset);
+      sql12.raw("`vipTier`"),
+      sql12.raw("`vipNote`")
+    ).orderBy(desc9(sql12`MAX(${orders.createdAt})`), desc9(users.createdAt)).limit(input.limit).offset(input.offset);
     return {
       items: rows.map((row) => {
         const lineBound = Number(row.lineBound) === 1;
@@ -10314,19 +10364,19 @@ var adminMembersRouter = router({
   ).query(async ({ input }) => {
     const db = await requireMemberDb();
     const searchWhere = buildMemberSearchWhere(input.search);
-    const where = and13(eq19(users.birthMonth, input.month), sql11`${users.birthDay} IS NOT NULL`, searchWhere);
+    const where = and13(eq19(users.birthMonth, input.month), sql12`${users.birthDay} IS NOT NULL`, searchWhere);
     const campaignKey = `birthday:${input.year}`;
-    const issuedSql = sql11`EXISTS(
+    const issuedSql = sql12`EXISTS(
         SELECT 1 FROM \`memberCoupons\` mc
         WHERE mc.\`userId\` = ${users.id}
           AND mc.\`source\` = 'BIRTHDAY'
           AND mc.\`campaignKey\` = ${campaignKey}
       )`;
-    const lineBoundSql = sql11`${users.openId} LIKE 'line:%'`;
+    const lineBoundSql = sql12`${users.openId} LIKE 'line:%'`;
     const [totalRow] = await db.select({
-      count: sql11`CAST(COUNT(*) AS SIGNED)`,
-      issued: sql11`CAST(COALESCE(SUM(CASE WHEN ${issuedSql} THEN 1 ELSE 0 END), 0) AS SIGNED)`,
-      lineBound: sql11`CAST(COALESCE(SUM(CASE WHEN ${lineBoundSql} THEN 1 ELSE 0 END), 0) AS SIGNED)`
+      count: sql12`CAST(COUNT(*) AS SIGNED)`,
+      issued: sql12`CAST(COALESCE(SUM(CASE WHEN ${issuedSql} THEN 1 ELSE 0 END), 0) AS SIGNED)`,
+      lineBound: sql12`CAST(COALESCE(SUM(CASE WHEN ${lineBoundSql} THEN 1 ELSE 0 END), 0) AS SIGNED)`
     }).from(users).where(where);
     const rows = await db.select({
       id: users.id,
@@ -10335,9 +10385,9 @@ var adminMembersRouter = router({
       birthYear: users.birthYear,
       birthMonth: users.birthMonth,
       birthDay: users.birthDay,
-      lineBound: sql11`CASE WHEN ${lineBoundSql} THEN 1 ELSE 0 END`,
+      lineBound: sql12`CASE WHEN ${lineBoundSql} THEN 1 ELSE 0 END`,
       lineDisplayName: users.lineDisplayName,
-      birthdayCouponIssued: sql11`${issuedSql}`
+      birthdayCouponIssued: sql12`${issuedSql}`
     }).from(users).where(where).orderBy(asc4(users.birthDay), asc4(users.name), asc4(users.id)).limit(input.limit).offset(input.offset);
     return {
       campaignKey,
@@ -10369,8 +10419,8 @@ var adminMembersRouter = router({
       createdAt: users.createdAt,
       updatedAt: users.updatedAt,
       lastSignedIn: users.lastSignedIn,
-      vipTier: sql11`COALESCE(\`vipTier\`, 'none')`,
-      vipNote: sql11`${sql11.raw("`vipNote`")}`
+      vipTier: sql12`COALESCE(\`vipTier\`, 'none')`,
+      vipNote: sql12`${sql12.raw("`vipNote`")}`
     }).from(users).where(eq19(users.id, input.userId)).limit(1);
     if (!member) throw new TRPCError14({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
     const history = await db.select({
@@ -10388,7 +10438,7 @@ var adminMembersRouter = router({
       buyerPhone: orders.buyerPhone,
       createdAt: orders.createdAt,
       paidAt: orders.paidAt,
-      itemCount: sql11`CAST(COUNT(${orderItems.id}) AS SIGNED)`
+      itemCount: sql12`CAST(COUNT(${orderItems.id}) AS SIGNED)`
     }).from(orders).leftJoin(orderItems, eq19(orderItems.orderId, orders.id)).where(memberOrderMatch(member.id, member.email)).groupBy(
       orders.id,
       orders.merchantTradeNo,
@@ -10438,7 +10488,7 @@ var adminMembersRouter = router({
     })
   ).mutation(async ({ input }) => {
     const db = await requireMemberDb();
-    await db.execute(sql11`
+    await db.execute(sql12`
         UPDATE \`users\`
         SET \`vipTier\` = ${input.vipTier},
             \`vipNote\` = ${input.vipNote?.trim() || null},
@@ -10460,10 +10510,10 @@ var adminMembersRouter = router({
     if (member.role === "admin") {
       throw new TRPCError14({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u5F9E\u6703\u54E1\u7BA1\u7406\u522A\u9664\u7BA1\u7406\u54E1\u5E33\u865F" });
     }
-    await db.execute(sql11`UPDATE \`orders\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
-    await db.execute(sql11`UPDATE \`chatbotLogs\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
-    await db.execute(sql11`DELETE FROM \`memberCoupons\` WHERE \`userId\` = ${input.userId} AND \`status\` <> 'used'`);
-    await db.execute(sql11`DELETE FROM \`users\` WHERE \`id\` = ${input.userId}`);
+    await db.execute(sql12`UPDATE \`orders\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
+    await db.execute(sql12`UPDATE \`chatbotLogs\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
+    await db.execute(sql12`DELETE FROM \`memberCoupons\` WHERE \`userId\` = ${input.userId} AND \`status\` <> 'used'`);
+    await db.execute(sql12`DELETE FROM \`users\` WHERE \`id\` = ${input.userId}`);
     return { success: true, deletedUserId: input.userId };
   })
 });
@@ -10555,7 +10605,7 @@ var auditRouter = router({
 // server/routers/coupons.ts
 init_schema();
 import { TRPCError as TRPCError16 } from "@trpc/server";
-import { eq as eq21, inArray as inArray9 } from "drizzle-orm";
+import { eq as eq21, inArray as inArray10 } from "drizzle-orm";
 import { z as z14 } from "zod";
 
 // server/lineFriendship.ts
@@ -10735,7 +10785,7 @@ var couponRouter = router({
     const db = await getDb();
     if (!db) throw new TRPCError16({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     const userIds = Array.from(new Set(input.userIds));
-    const members = await db.select({ id: users.id, birthMonth: users.birthMonth }).from(users).where(inArray9(users.id, userIds));
+    const members = await db.select({ id: users.id, birthMonth: users.birthMonth }).from(users).where(inArray10(users.id, userIds));
     const memberById = new Map(members.map((member) => [member.id, member]));
     const campaignKey = `birthday:${input.campaignYear}`;
     const results = [];
@@ -11219,7 +11269,7 @@ function publicServerError(err) {
 }
 
 // server/sitemap.ts
-import { eq as eq22, inArray as inArray10, or as or7 } from "drizzle-orm";
+import { eq as eq22, inArray as inArray11, or as or7 } from "drizzle-orm";
 init_schema();
 
 // shared/journal.ts
@@ -11829,10 +11879,15 @@ async function serveSitemap(_req, res) {
   try {
     const db = await getDb();
     if (!db) throw new Error("Database unavailable");
-    const rows = await db.select({ id: dbProducts.id, active: dbProducts.active, category: dbProducts.category }).from(dbProducts).where(or7(eq22(dbProducts.active, true), inArray10(dbProducts.id, staticProductIds)));
+    const rows = await db.select({
+      id: dbProducts.id,
+      active: dbProducts.active,
+      category: dbProducts.category,
+      scheduledUnpublishAt: dbProducts.scheduledUnpublishAt
+    }).from(dbProducts).where(or7(eq22(dbProducts.active, true), inArray11(dbProducts.id, staticProductIds)));
     const databaseIds = new Set(rows.map((product) => product.id));
     const productIds = [
-      ...rows.filter((product) => product.active && product.category !== "test").map((product) => product.id),
+      ...rows.filter((product) => product.active && !isProductUnpublishDue(product.scheduledUnpublishAt) && product.category !== "test").map((product) => product.id),
       ...staticProductIds.filter((id) => !databaseIds.has(id))
     ];
     const paths = [
@@ -12113,7 +12168,8 @@ async function findProductPage(id) {
     return { id, product: product2, availability: availability2 };
   }
   const row = match.product;
-  if (!row.active && (!row.scheduledPublishAt || row.scheduledPublishAt > /* @__PURE__ */ new Date())) {
+  const now = Date.now();
+  if (isProductUnpublishDue(row.scheduledUnpublishAt, now) || !row.active && (!row.scheduledPublishAt || row.scheduledPublishAt.getTime() > now)) {
     return { id, product: null };
   }
   const product = toFrontendProduct(

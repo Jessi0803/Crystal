@@ -360,6 +360,26 @@ describe("2027 gift bundle checkout and consultation", () => {
     expect(createOrderMock).not.toHaveBeenCalled();
   });
 
+  it.each(["gift-2027-standard", "gift-2027-ritual"])(
+    "rejects a stale cart for %s at the cutoff even if the product is still marked active",
+    async purchaseOptionId => {
+      getDbMock.mockResolvedValue(createMutationMockDb([[{
+        id: GIFT_BUNDLE_2027_PRODUCT_ID,
+        name: "2027 大禮包",
+        active: true,
+        scheduledUnpublishAt: new Date(),
+      }]]) as any);
+      const checkout = checkoutInput("credit");
+
+      await expect(createPublicCaller().order.createAndPay({
+        ...checkout,
+        items: [{ ...checkout.items[0], id: GIFT_BUNDLE_2027_PRODUCT_ID, purchaseOptionId }],
+      })).rejects.toThrow("「2027 大禮包」已下架，請從購物袋移除。");
+
+      expect(createOrderMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("opens both plans after transfer proof is submitted and enforces the wish for plan 2", async () => {
     const order = {
       merchantTradeNo: "GIFT2027",

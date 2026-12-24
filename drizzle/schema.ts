@@ -547,6 +547,7 @@ export const dbProducts = mysqlTable("products", {
   wristSizePriceRules: json("wristSizePriceRules").$type<WristSizePriceRule[]>(),
   purchaseOptions: json("purchaseOptions").$type<ProductPurchaseOption[]>(),
   scheduledPublishAt: timestamp("scheduledPublishAt"),
+  scheduledUnpublishAt: timestamp("scheduledUnpublishAt"),
   sortOrder: int("sortOrder").notNull().default(0),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

@@ -2,23 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./db", () => ({ getDb: vi.fn() }));
 vi.mock("./auditDb", () => ({ recordAuditEventSafely: vi.fn() }));
-vi.mock("./storage", () => ({ storagePut: vi.fn() }));
-vi.mock("./crystalKnowledge", () => ({
-  removeProductKnowledge: vi.fn(),
-  syncProductKnowledge: vi.fn(),
-  syncProductKnowledgeById: vi.fn(),
-}));
+vi.mock("./crystalKnowledge", () => ({ syncProductKnowledgeById: vi.fn() }));
 
 import { getDb } from "./db";
 import { recordAuditEventSafely } from "./auditDb";
 import { syncProductKnowledgeById } from "./crystalKnowledge";
-import { publishDueProducts } from "./routers/products";
+import { publishDueProducts, unpublishDueProducts } from "./productPublishing";
 
 const getDbMock = vi.mocked(getDb);
 const syncMock = vi.mocked(syncProductKnowledgeById);
 const auditMock = vi.mocked(recordAuditEventSafely);
 
-function fakeDb(dueIds: string[]) {
+function fakeDb(dueIds: string[], affectedRows = dueIds.length) {
   const updates: Record<string, unknown>[] = [];
   const db = {
     updates,
@@ -26,7 +21,7 @@ function fakeDb(dueIds: string[]) {
     update: () => ({
       set: (values: Record<string, unknown>) => {
         updates.push(values);
-        return { where: () => Promise.resolve([{ affectedRows: dueIds.length }]) };
+        return { where: () => Promise.resolve([{ affectedRows }]) };
       },
     }),
   };
@@ -37,6 +32,25 @@ function fakeDb(dueIds: string[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+describe("unpublishDueProducts", () => {
+  it("takes expired products offline and clears both appointments", async () => {
+    const db = fakeDb(["prod-a"]);
+
+    await unpublishDueProducts();
+
+    expect(db.updates).toEqual([{ active: false, scheduledPublishAt: null, scheduledUnpublishAt: null }]);
+    expect(syncMock).toHaveBeenCalledWith("prod-a");
+  });
+
+  it("skips syncing when another request has already applied the schedule", async () => {
+    fakeDb(["prod-a"], 0);
+
+    await unpublishDueProducts();
+
+    expect(syncMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("publishDueProducts", () => {

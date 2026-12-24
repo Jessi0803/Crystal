@@ -14,6 +14,7 @@ import type { OverseasShipCountryCode } from "@shared/overseasShipping";
 import { adminProcedure, publicProcedure, rateLimitedProtectedProcedure, rateLimitedPublicProcedure, router } from "../_core/trpc";
 import type { TrpcContext } from "../_core/context";
 import { enforceRateLimit } from "../_core/rateLimit";
+import { isProductUnpublishDue } from "@shared/productSchedule";
 import {
   generateMerchantTradeNo,
   buildCreditPaymentParams,
@@ -561,6 +562,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
       price: dbProducts.price,
       image: dbProducts.image,
       active: dbProducts.active,
+      scheduledUnpublishAt: dbProducts.scheduledUnpublishAt,
       category: dbProducts.category,
       claspOptions: dbProducts.claspOptions,
       wristSizeMin: dbProducts.wristSizeMin,
@@ -589,6 +591,9 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
   return items.map((item) => {
     const productId = item.baseProductId ?? item.id;
     const product = productById.get(productId);
+    if (product && isProductUnpublishDue(product.scheduledUnpublishAt)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `「${product.name}」已下架，請從購物袋移除。` });
+    }
     // 訂製方案的規格由伺服器用共用定義收斂，不信任前端傳來的值；
     // 舊訂單與非客製商品沒有規格，resolveCustomSpec 會退回手鍊。
     const customSpec = product?.category === "custom" ? resolveCustomSpec(item.specCode) : null;

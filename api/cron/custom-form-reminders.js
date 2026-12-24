@@ -463,6 +463,7 @@ var dbProducts = mysqlTable("products", {
   wristSizePriceRules: json("wristSizePriceRules").$type(),
   purchaseOptions: json("purchaseOptions").$type(),
   scheduledPublishAt: timestamp("scheduledPublishAt"),
+  scheduledUnpublishAt: timestamp("scheduledUnpublishAt"),
   sortOrder: int("sortOrder").notNull().default(0),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
@@ -1046,6 +1047,299 @@ async function runCustomFormReminderJob() {
   return result;
 }
 
+// server/productPublishing.ts
+import { and as and5, inArray as inArray3, sql as sql7 } from "drizzle-orm";
+
+// server/auditDb.ts
+import { and as and4, desc as desc2, eq as eq6, gte as gte2, sql as sql6 } from "drizzle-orm";
+var SENSITIVE_KEY = /(password|secret|hash|token|receipt|image|base64|checkmac|authorization|cookie)/i;
+function sanitizeValue(value, depth) {
+  if (depth > 3) return "[truncated]";
+  if (value === null || value === void 0 || typeof value === "boolean" || typeof value === "number") return value;
+  if (typeof value === "string") return value.length > 300 ? `${value.slice(0, 300)}\u2026` : value;
+  if (Array.isArray(value)) return value.slice(0, 30).map((item) => sanitizeValue(item, depth + 1));
+  if (typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).slice(0, 50).map(([key, nested]) => [key, SENSITIVE_KEY.test(key) ? "[redacted]" : sanitizeValue(nested, depth + 1)])
+    );
+  }
+  return String(value);
+}
+function sanitizeAuditDetails(value) {
+  const sanitized = sanitizeValue(value, 0);
+  return sanitized && typeof sanitized === "object" && !Array.isArray(sanitized) ? sanitized : null;
+}
+async function recordAuditEvent(event) {
+  const db = await getDb();
+  if (!db) return false;
+  await db.insert(operationAuditEvents).values({
+    source: event.source,
+    category: event.category.slice(0, 32),
+    action: event.action.slice(0, 96),
+    outcome: event.outcome,
+    severity: event.severity ?? (event.outcome === "failed" ? "error" : event.outcome === "rejected" ? "warning" : "info"),
+    orderId: event.orderId ?? null,
+    merchantTradeNo: event.merchantTradeNo?.slice(0, 32) ?? null,
+    actorUserId: event.actorUserId ?? null,
+    summary: event.summary.slice(0, 255),
+    details: sanitizeAuditDetails(event.details)
+  });
+  return true;
+}
+async function recordAuditEventSafely(event) {
+  if (process.env.NODE_ENV === "test" && process.env.ENABLE_AUDIT_IN_TESTS !== "true") return false;
+  try {
+    return await recordAuditEvent(event);
+  } catch (error) {
+    console.error("[Audit] Failed to persist event", {
+      action: event.action,
+      outcome: event.outcome,
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return false;
+  }
+}
+
+// server/crystalKnowledge.ts
+import { eq as eq7 } from "drizzle-orm";
+
+// shared/richText.ts
+var RICH_TEXT_FONT_SIZES = [14, 16, 18, 20, 24, 28];
+var RICH_TEXT_COLORS = [
+  { id: "umber", label: "Deep Umber \u6DF1\u68D5" },
+  { id: "taupe", label: "Rose Taupe \u73AB\u7470\u68D5" },
+  { id: "blush", label: "Rosy Blush \u73AB\u7470\u7C89" },
+  { id: "greige", label: "\u7070\u68D5\u8272" }
+];
+var RICH_TEXT_ALIGNMENTS = ["left", "center", "right"];
+var RICH_TEXT_IMAGE_SIZES = [
+  { id: "sm", label: "\u5C0F" },
+  { id: "md", label: "\u4E2D" },
+  { id: "lg", label: "\u5927" },
+  { id: "full", label: "100%" }
+];
+var alignClasses = RICH_TEXT_ALIGNMENTS.map((align) => `rt-align-${align}`);
+var RICH_TEXT_ALLOWED_CLASSES = {
+  p: alignClasses,
+  h2: alignClasses,
+  h3: alignClasses,
+  span: [
+    ...RICH_TEXT_FONT_SIZES.map((size) => `rt-size-${size}`),
+    ...RICH_TEXT_COLORS.map((color) => `rt-color-${color.id}`)
+  ],
+  img: [
+    ...RICH_TEXT_ALIGNMENTS.map((align) => `rt-img-${align}`),
+    ...RICH_TEXT_IMAGE_SIZES.map((size) => `rt-img-${size.id}`)
+  ]
+};
+function isRichTextHtml(value) {
+  return /^\s*<(p|h2|h3|ul|ol|img)[\s>/]/i.test(value);
+}
+var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
+function richTextToPlainText(value) {
+  if (!isRichTextHtml(value)) return value.trim();
+  return value.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|h2|h3|li)>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name]).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// server/chatbotAnswerPolicy.ts
+var STOCK_STATUS_NOTICE = "\u5BE6\u969B\u4F9B\u61C9\u72C0\u614B\u8ACB\u4EE5\u5546\u54C1\u9801\u986F\u793A\u70BA\u6E96\u3002";
+var CHATBOT_STOCK_POLICY = `
+\u3010\u4F9B\u61C9\u72C0\u614B\u9650\u5236\uFF1A\u512A\u5148\u65BC\u53C3\u8003\u554F\u7B54\u8207\u6B77\u53F2\u5C0D\u8A71\u3011
+\u4F60\u6C92\u6709\u53D6\u5F97\u5373\u6642\u5EAB\u5B58\u3002\u4E0A\u67B6\u3001\u6BCF\u6708\u9650\u91CF\u3001\u63A8\u85A6\u6E05\u55AE\u8207\u6AA2\u7D22\u7D50\u679C\uFF0C\u90FD\u4E0D\u80FD\u8B49\u660E\u6709\u73FE\u8CA8\u6216\u7F3A\u8CA8\u3002
+\u7981\u6B62\u81EA\u884C\u65B7\u8A00\u4EFB\u4F55\u5546\u54C1\u6709\u73FE\u8CA8\u3001\u7121\u73FE\u8CA8\u3001\u7F3A\u8CA8\u3001\u552E\u5B8C\u3001\u5EAB\u5B58\u5145\u8DB3\u6216\u5269\u9918\u6578\u91CF\uFF1B\u4E5F\u4E0D\u8981\u628A\u63A8\u85A6\u5546\u54C1\u7A31\u70BA\u73FE\u8CA8\u3002
+\u5373\u4F7F\u53C3\u8003\u554F\u7B54\u6216\u4E0A\u4E00\u8F2A\u5C0D\u8A71\u5BEB\u4E86\u7F3A\u8CA8\u6216\u6709\u73FE\u8CA8\uFF0C\u4E5F\u4E0D\u53EF\u6CBF\u7528\u70BA\u73FE\u5728\u7684\u4F9B\u61C9\u72C0\u614B\u3002
+\u9867\u5BA2\u672A\u554F\u5EAB\u5B58\u6642\uFF0C\u4E0D\u4E3B\u52D5\u8A55\u8AD6\u4F9B\u61C9\u72C0\u614B\uFF1B\u82E5\u9867\u5BA2\u554F\u5EAB\u5B58\uFF0C\u8ACB\u8AAA\u300C${STOCK_STATUS_NOTICE}\u300D\u3002
+\u627E\u4E0D\u5230\u6307\u5B9A\u5546\u54C1\u6642\uFF0C\u53EA\u80FD\u5F15\u5C0E\u67E5\u770B\u5546\u54C1\u9801\u6216\u806F\u7E6B\u5E97\u5BB6\uFF0C\u4E0D\u80FD\u628A\u6C92\u6AA2\u7D22\u5230\u7576\u6210\u7F3A\u8CA8\u3002`;
+
+// server/crystalKnowledge.ts
+var PUBLIC_SITE = "https://goodaytarot.com";
+function asStringArray(value) {
+  return Array.isArray(value) ? value.filter((item) => item.trim().length > 0) : [];
+}
+function splitTerms(text2) {
+  if (!text2) return [];
+  return text2.split(/[・、，,／/｜|;；\n\r\t]+/g).map((part) => part.trim()).filter(Boolean);
+}
+function uniqueTerms(values, max = 36) {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const value of values) {
+    const term = value?.trim();
+    if (!term) continue;
+    const key = term.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(term);
+    if (result.length >= max) break;
+  }
+  return result;
+}
+function productPriceText(product) {
+  return product.priceRange?.trim() || `NT$${product.price.toLocaleString("zh-TW")}`;
+}
+function buildProductKnowledgeChunk(product) {
+  const crystalTerms = splitTerms(product.crystalType);
+  const benefits = asStringArray(product.benefits).map(richTextToPlainText).filter(Boolean);
+  const tags = asStringArray(product.tags);
+  const suitableFor = asStringArray(product.suitableFor);
+  const categoryLabels = asStringArray(product.categoryLabels);
+  const categoryTerms = categoryLabels.length > 0 ? categoryLabels : [product.categoryLabel, product.category];
+  const limitedTerms = product.isMonthlyLimited ? ["\u9650\u5B9A\u6B3E", "\u6BCF\u6708\u9650\u91CF", "\u9650\u91CF\u624B\u934A"] : [];
+  const keywords = uniqueTerms([
+    product.name,
+    product.id,
+    ...limitedTerms,
+    ...crystalTerms,
+    ...benefits,
+    ...suitableFor,
+    ...tags,
+    ...categoryTerms
+  ]);
+  const crystalText = crystalTerms.length > 0 ? `\u6C34\u6676\u5305\u542B${crystalTerms.join("\u3001")}\u3002` : "";
+  const benefitText = benefits.length > 0 ? `\u9069\u5408${benefits.join("\u3001")}\u7684\u4EBA\u3002` : product.description?.trim() || product.subtitle?.trim() || "\u9069\u5408\u60F3\u4F9D\u7167\u5546\u54C1\u80FD\u91CF\u65B9\u5411\u6311\u9078\u6C34\u6676\u98FE\u54C1\u7684\u4EBA\u3002";
+  const answer = `\u300C${product.name}\u300D${product.isMonthlyLimited ? "\u662F\u6BCF\u6708\u9650\u91CF\u5546\u54C1\uFF0C" : ""}${crystalText}${benefitText}\u50F9\u683C ${productPriceText(product)}\uFF0C\u5546\u54C1\u9023\u7D50\uFF1A${PUBLIC_SITE}/products/${product.id}`;
+  const embedText = uniqueTerms([
+    product.name,
+    product.id,
+    product.subtitle,
+    product.description,
+    product.story,
+    ...limitedTerms,
+    ...crystalTerms,
+    ...benefits,
+    ...suitableFor,
+    ...tags,
+    ...categoryTerms
+  ], 80).join(" ");
+  return {
+    id: `product-${product.id}`,
+    question: `${product.name}\u9069\u5408\u4EC0\u9EBC\u9700\u6C42\uFF1F`,
+    answer,
+    embedText,
+    keywords,
+    category: "\u5546\u54C1\u63A8\u85A6",
+    relatedProductIds: [product.id]
+  };
+}
+async function embedKnowledgeText(text2) {
+  if (!ENV.geminiApiKey) return null;
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${ENV.geminiApiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "models/gemini-embedding-001",
+          content: { parts: [{ text: text2 }] }
+        })
+      }
+    );
+    if (!res.ok) {
+      console.warn("[chatbotKnowledge] embedding failed:", res.status, await res.text());
+      return null;
+    }
+    const data = await res.json();
+    return data.embedding?.values ?? null;
+  } catch (error) {
+    console.warn("[chatbotKnowledge] embedding request failed:", error);
+    return null;
+  }
+}
+async function syncProductKnowledge(product) {
+  const db = await getDb();
+  if (!db) return;
+  if (product.category === "test") {
+    await removeProductKnowledge(product.id);
+    return;
+  }
+  const chunk = buildProductKnowledgeChunk(product);
+  const vector = await embedKnowledgeText(chunk.embedText);
+  const existing = vector ? [] : await db.select({ embedText: chatbotKnowledge.embedText, vector: chatbotKnowledge.vector }).from(chatbotKnowledge).where(eq7(chatbotKnowledge.id, chunk.id)).limit(1);
+  const vectorToStore = vector ?? (existing[0]?.embedText === chunk.embedText ? existing[0]?.vector : null);
+  await db.insert(chatbotKnowledge).values({
+    id: chunk.id,
+    sourceType: "product",
+    sourceId: product.id,
+    question: chunk.question,
+    answer: chunk.answer,
+    embedText: chunk.embedText,
+    keywords: chunk.keywords,
+    category: chunk.category,
+    relatedProductIds: chunk.relatedProductIds,
+    vector: vectorToStore,
+    active: product.active
+  }).onDuplicateKeyUpdate({
+    set: {
+      question: chunk.question,
+      answer: chunk.answer,
+      embedText: chunk.embedText,
+      keywords: chunk.keywords,
+      category: chunk.category,
+      relatedProductIds: chunk.relatedProductIds,
+      vector: vectorToStore,
+      active: product.active
+    }
+  });
+}
+async function syncProductKnowledgeById(productId) {
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select().from(dbProducts).where(eq7(dbProducts.id, productId)).limit(1);
+  if (rows[0]) await syncProductKnowledge(rows[0]);
+}
+async function removeProductKnowledge(productId) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(chatbotKnowledge).where(eq7(chatbotKnowledge.id, `product-${productId}`));
+}
+
+// server/productPublishing.ts
+async function trySyncChatbotKnowledge(action, productIds = []) {
+  try {
+    await action();
+  } catch (error) {
+    console.warn("[products] failed to sync chatbot product knowledge:", error);
+    await recordAuditEventSafely({
+      source: "system",
+      category: "chatbot",
+      action: "chatbot.knowledge.sync",
+      outcome: "failed",
+      severity: "warning",
+      summary: "\u5546\u54C1\u7684 AI \u5BA2\u670D\u77E5\u8B58\u540C\u6B65\u5931\u6557\uFF0CAI \u53EF\u80FD\u67E5\u4E0D\u5230\u6700\u65B0\u7684\u5546\u54C1\u8CC7\u8A0A",
+      details: { productIds, error: error instanceof Error ? error.message : String(error) }
+    });
+  }
+}
+var unpublishDue = sql7`${dbProducts.scheduledUnpublishAt} <= NOW()`;
+var productHasNotReachedUnpublishTime = sql7`(${dbProducts.scheduledUnpublishAt} IS NULL OR ${dbProducts.scheduledUnpublishAt} > NOW())`;
+var publishDue = sql7`${dbProducts.active} = FALSE AND ${dbProducts.scheduledPublishAt} <= NOW() AND ${productHasNotReachedUnpublishTime}`;
+async function applyDueSchedule(dueWhere, changes) {
+  const db = await getDb();
+  if (!db) return;
+  const due = await db.select({ id: dbProducts.id }).from(dbProducts).where(dueWhere);
+  if (due.length === 0) return;
+  const ids = due.map((product) => product.id);
+  const [result] = await db.update(dbProducts).set(changes).where(and5(inArray3(dbProducts.id, ids), dueWhere));
+  if (result.affectedRows === 0) return;
+  for (const id of ids) {
+    await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
+  }
+}
+function publishDueProducts() {
+  return applyDueSchedule(publishDue, { active: true, scheduledPublishAt: null });
+}
+function unpublishDueProducts() {
+  return applyDueSchedule(unpublishDue, {
+    active: false,
+    scheduledPublishAt: null,
+    scheduledUnpublishAt: null
+  });
+}
+async function applyDueProductSchedules() {
+  await Promise.all([unpublishDueProducts(), publishDueProducts()]);
+}
+
 // server/_entry/customFormRemindersCronHandler.ts
 function writeJson(res, status, body) {
   res.statusCode = status;
@@ -1069,9 +1363,12 @@ async function handler(req, res) {
     return;
   }
   try {
-    await releaseExpiredLocks().catch((error) => console.error("[inventory] expired holds cleanup failed", error));
-    const result = await runCustomFormReminderJob();
-    writeJson(res, 200, { ok: true, result });
+    const [reminders] = await Promise.allSettled([
+      releaseExpiredLocks().catch((error) => console.error("[inventory] expired holds cleanup failed", error)).then(() => runCustomFormReminderJob()),
+      applyDueProductSchedules().catch((error) => console.error("[products] schedule update failed", error))
+    ]);
+    if (reminders.status === "rejected") throw reminders.reason;
+    writeJson(res, 200, { ok: true, result: reminders.value });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[custom-form-reminders cron] failed", error);

@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { adminProcedure, rateLimitedPublicProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
+import { productHasNotReachedUnpublishTime } from "../productPublishing";
 import { searchKnowledge, type ScoredChunk } from "../crystalKnowledge";
 import { ENV } from "../_core/env";
 import { products } from "../../client/src/lib/data";
@@ -420,6 +421,7 @@ export async function loadRelatedProducts(productIds: string[]): Promise<Related
         .where(and(
           inArray(dbProducts.id, productIds),
           eq(dbProducts.active, true),
+          productHasNotReachedUnpublishTime,
           sql`${dbProducts.category} != 'test'`
         ));
 
