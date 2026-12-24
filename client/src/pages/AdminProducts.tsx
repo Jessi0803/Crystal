@@ -11,6 +11,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { normalizeImageUrl } from "@/lib/purchaseOptions";
 import { compressImage } from "@/lib/imageCompression";
+import { isLimitedEventProduct, LIMITED_EVENT_CATEGORY } from "@shared/limitedEventCategory";
 import { PRODUCT_COLOR_SCHEMES, isProductColorScheme, type ProductColorScheme } from "@shared/productColors";
 
 // 富文字編輯器較大，開啟商品表單時才載入
@@ -58,6 +59,7 @@ type FormState = {
   featured: boolean;
   active: boolean;
   isMonthlyLimited: boolean;
+  isLimitedEvent: boolean;
   twoItemFreeShippingEligible: boolean;
   claspOptions: ("elastic" | "lobster" | "magnetic")[];
   showWristSize: boolean;
@@ -105,6 +107,7 @@ const DEFAULT_FORM: FormState = {
   featured: false,
   active: true,
   isMonthlyLimited: false,
+  isLimitedEvent: false,
   twoItemFreeShippingEligible: true,
   claspOptions: [...DEFAULT_CLASP_OPTIONS],
   showWristSize: true,
@@ -526,7 +529,8 @@ function ProductModal({
       ? {
           name: editing.name,
           subtitle: editing.subtitle ?? "",
-          categories: editing.categories?.length ? editing.categories : [editing.category],
+          categories: (editing.categories?.length ? editing.categories : [editing.category])
+            .filter(category => category !== LIMITED_EVENT_CATEGORY.id),
           originalPrice: editing.originalPrice ? String(editing.originalPrice) : "",
           price: String(editing.price),
           priceRange: editing.priceRange ?? "",
@@ -542,6 +546,7 @@ function ProductModal({
           featured: editing.featured,
           active: editing.active,
           isMonthlyLimited: editing.isMonthlyLimited,
+          isLimitedEvent: isLimitedEventProduct(editing),
           twoItemFreeShippingEligible: editing.twoItemFreeShippingEligible ?? true,
           claspOptions: editing.claspOptions ?? [...DEFAULT_CLASP_OPTIONS],
           showWristSize: editing.showWristSize ?? true,
@@ -1095,13 +1100,14 @@ function ProductModal({
 
     const formattedPriceRange = formatPriceRange(form.priceRange);
     const originalPrice = form.originalPrice ? parseInt(form.originalPrice, 10) : null;
+    const savedBenefits = editing?.benefits ?? [];
     const data = {
       name: form.name.trim(),
       subtitle: form.subtitle.trim(),
       category: primaryCategory,
       categoryLabel: categoryLabels[0] ?? primaryCategory,
-      categories: selectedCategories,
-      categoryLabels,
+      categories: form.isLimitedEvent ? [...selectedCategories, LIMITED_EVENT_CATEGORY.id] : selectedCategories,
+      categoryLabels: form.isLimitedEvent ? [...categoryLabels, LIMITED_EVENT_CATEGORY.label] : categoryLabels,
       price: parseInt(form.price, 10),
       originalPrice,
       priceRange: formattedPriceRange || null,
@@ -1110,7 +1116,7 @@ function ProductModal({
       tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
       description: editing?.description ?? "",
       story: editing?.story ?? "",
-      benefits: form.benefits.trim() ? [form.benefits] : [],
+      benefits: form.benefits === savedBenefits.join("\n") ? savedBenefits : form.benefits.trim() ? [form.benefits] : [],
       suitableFor: [],
       howToUse: form.howToUse.split("\n").map((s) => s.trim()).filter(Boolean),
       disclaimer: form.disclaimer.trim(),
@@ -1918,6 +1924,15 @@ function ProductModal({
                 className="w-4 h-4"
               />
               <span className="text-xs font-body text-[oklch(0.35_0_0)]">每月限量</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isLimitedEvent}
+                onChange={(e) => setForm((p) => ({ ...p, isLimitedEvent: e.target.checked }))}
+                className="w-4 h-4"
+              />
+              <span className="text-xs font-body text-[oklch(0.35_0_0)]">{LIMITED_EVENT_CATEGORY.label}</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input

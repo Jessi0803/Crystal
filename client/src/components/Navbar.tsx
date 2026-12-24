@@ -5,8 +5,11 @@ import { Link, useLocation, useSearch } from "wouter";
 import { LayoutDashboard, ShoppingBag, User, Menu, X, ChevronDown, Heart, Coins, Shield, Leaf, Gem, Ribbon, Droplet, Sparkles, type LucideIcon } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { trpc } from "@/lib/trpc";
+import { isLimitedEventProduct, LIMITED_EVENT_CATEGORY } from "@shared/limitedEventCategory";
 import { toast } from "sonner";
 import { BrandImageMark } from "./BrandMark";
+
+const monthlyCategory = { id: "monthly", label: "每月限量" };
 
 // 功效分類圖示：Lucide 細線圖示（ISC 授權，可免費商用），風格與導覽列其他圖示一致
 const effectSeriesLinks: { label: string; href: string; desc: string; icon: LucideIcon }[] = [
@@ -215,6 +218,11 @@ export default function Navbar() {
   const [location] = useLocation();
   const search = useSearch();
   const prefetchProducts = useProductListPrefetch();
+  const { data: hasLimitedEventProducts } = trpc.product.list.useQuery(undefined, {
+    enabled: false,
+    select: products => products.some(isLimitedEventProduct),
+  });
+  const featuredCategories = hasLimitedEventProducts ? [monthlyCategory, LIMITED_EVENT_CATEGORY] : [monthlyCategory];
   const { data: siteSettings } = trpc.siteSettings.public.useQuery(undefined, {
     refetchInterval: 15_000,
     refetchOnMount: "always",
@@ -295,11 +303,13 @@ export default function Navbar() {
 
               {/* Left nav: 每月限量、商品分類、購物說明 */}
               <nav className="hidden lg:flex items-center gap-6">
-                <Link href="/products?category=monthly" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
-                  <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
-                    每月限量
-                  </span>
-                </Link>
+                {featuredCategories.map(category => (
+                  <Link key={category.id} href={`/products?category=${category.id}`} onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
+                    <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
+                      {category.label}
+                    </span>
+                  </Link>
+                ))}
                 <CategoryDropdown onProductsIntent={prefetchProducts} />
                 <Link href="/crystal-workshop">
                   <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
@@ -351,11 +361,13 @@ export default function Navbar() {
         {mobileOpen && (
           <div className="fixed inset-x-0 bottom-0 top-14 z-50 overflow-y-auto overscroll-contain border-t border-sf-line bg-white lg:hidden">
             <nav className="mx-auto flex min-h-full max-w-[1440px] flex-col gap-0 px-4 py-4">
-              <Link href="/products?category=monthly" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
-                <span onClick={closeMobileMenu} className="block py-3 text-sm tracking-[0.1em] font-body text-sf-text border-b border-sf-line hover:text-sf-accent transition-colors">
-                  每月限量
-                </span>
-              </Link>
+              {featuredCategories.map(category => (
+                <Link key={category.id} href={`/products?category=${category.id}`} onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
+                  <span onClick={closeMobileMenu} className="block py-3 text-sm tracking-[0.1em] font-body text-sf-text border-b border-sf-line hover:text-sf-accent transition-colors">
+                    {category.label}
+                  </span>
+                </Link>
+              ))}
 
               {/* 商品分類展開 */}
               <div>

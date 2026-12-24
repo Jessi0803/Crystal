@@ -9257,6 +9257,9 @@ function normalizeImageUrl(url) {
   return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1600` : trimmed;
 }
 
+// shared/limitedEventCategory.ts
+var LIMITED_EVENT_CATEGORY = { id: "limited-event", label: "\u9650\u6642\u6D3B\u52D5" };
+
 // server/productCatalog.ts
 function findLegacyProduct(id) {
   return products.find((item) => item.id === id) ?? null;
@@ -9271,6 +9274,7 @@ var CATEGORY_LABELS = {
   "energy-perfume": "\u80FD\u91CF\u9999\u6C34",
   men: "\u7537\u6B3E",
   other: "\u5176\u4ED6",
+  [LIMITED_EVENT_CATEGORY.id]: LIMITED_EVENT_CATEGORY.label,
   custom: "\u8A02\u88FD",
   test: "\u6E2C\u8A66"
 };

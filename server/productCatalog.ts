@@ -1,6 +1,7 @@
 import type { DbProduct } from "../drizzle/schema";
 import { products } from "../client/src/lib/data";
 import { normalizeImageUrl } from "../client/src/lib/purchaseOptions";
+import { LIMITED_EVENT_CATEGORY } from "../shared/limitedEventCategory";
 import { richTextToPlainText } from "../shared/richText";
 
 export function findLegacyProduct(id: string) {
@@ -17,6 +18,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   "energy-perfume": "能量香水",
   men: "男款",
   other: "其他",
+  [LIMITED_EVENT_CATEGORY.id]: LIMITED_EVENT_CATEGORY.label,
   custom: "訂製",
   test: "測試",
 };

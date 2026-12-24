@@ -11,12 +11,14 @@ import { useCart } from "@/contexts/CartContext";
 import { getDiscountLabel } from "@/lib/pricing";
 import { getQuickCartActionLabel, requiresCustomFormBeforeCart, requiresDetailSelectionBeforeCart } from "@/lib/productOptions";
 import { GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
+import { isLimitedEventProduct, LIMITED_EVENT_CATEGORY } from "@shared/limitedEventCategory";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
 const categories = [
   { id: "all", label: "全部商品" },
   { id: "monthly", label: "每月限量" },
+  LIMITED_EVENT_CATEGORY,
   { id: "custom", label: "訂製方案" },
   { id: "love", label: "愛情桃花" },
   { id: "wealth", label: "財運事業" },
@@ -88,6 +90,13 @@ export default function Products() {
   const salesSort = sortBy === "sales" || sortBy === "default";
   const { data: salesRanking = [] } = trpc.product.salesRanking.useQuery(undefined, { enabled: salesSort });
   const { data: products = [], isLoading: productsLoading, isError, refetch } = trpc.product.list.useQuery();
+  const hasLimitedEventProducts = products.some(isLimitedEventProduct);
+  const visibleCategories = hasLimitedEventProducts
+    ? categories
+    : categories.filter(category => category.id !== LIMITED_EVENT_CATEGORY.id);
+  const selectedCategory = activeCategory === LIMITED_EVENT_CATEGORY.id && !hasLimitedEventProducts
+    ? "all"
+    : activeCategory;
   const rankById = new Map(salesRanking.map((id, index) => [id, index]));
   const { data: batchAvailability } = useBatchAvailability(
     products.map(product => product.id)
@@ -105,7 +114,7 @@ export default function Products() {
 
   useEffect(() => {
     const container = categoryTabsRef.current;
-    const target = categoryButtonRefs.current[activeCategory];
+    const target = categoryButtonRefs.current[selectedCategory];
     if (!container || !target) return;
 
     const frame = window.requestAnimationFrame(() => {
@@ -120,13 +129,13 @@ export default function Products() {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [activeCategory]);
+  }, [selectedCategory]);
 
   const filtered = products
     .filter((p) => {
-      if (activeCategory === "all") return true;
-      if (activeCategory === "monthly") return "isMonthlyLimited" in p && p.isMonthlyLimited === true;
-      return getProductCategories(p).includes(activeCategory);
+      if (selectedCategory === "all") return true;
+      if (selectedCategory === "monthly") return "isMonthlyLimited" in p && p.isMonthlyLimited === true;
+      return getProductCategories(p).includes(selectedCategory);
     })
     .sort((a, b) => {
       if (sortBy === "newest") return (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0);
@@ -182,16 +191,16 @@ export default function Products() {
             ref={categoryTabsRef}
             className="flex min-w-0 flex-1 items-center gap-0 overflow-x-auto scrollbar-hide"
           >
-            {categories.map((cat) => (
+            {visibleCategories.map((cat) => (
               <button
                 key={cat.id}
                 ref={(element) => {
                   categoryButtonRefs.current[cat.id] = element;
                 }}
                 onClick={() => setActiveCategory(cat.id)}
-                aria-current={activeCategory === cat.id ? "page" : undefined}
+                aria-current={selectedCategory === cat.id ? "page" : undefined}
                 className={`shrink-0 px-4 py-2 text-[0.7rem] tracking-[0.1em] font-body transition-colors border-b-2 ${
-                  activeCategory === cat.id
+                  selectedCategory === cat.id
                     ? "border-sf-accent text-sf-ink"
                     : "border-transparent text-sf-muted hover:text-sf-ink"
                 }`}
@@ -243,9 +252,9 @@ export default function Products() {
         ) : filtered.length === 0 ? (
           <div className="py-20 text-center">
             <p className="text-2xl font-light text-sf-muted mb-3" style={{fontFamily: "'Noto Sans TC', 'Helvetica Neue', Helvetica, Arial, sans-serif"}}>
-              {activeCategory === "energy-perfume" ? "商品即將推出" : "暫無商品"}
+              {selectedCategory === "energy-perfume" ? "商品即將推出" : "暫無商品"}
             </p>
-            {activeCategory === "energy-perfume" && (
+            {selectedCategory === "energy-perfume" && (
               <p className="text-sm font-body text-sf-muted tracking-[0.08em] mb-6">
                 敬請期待
               </p>
