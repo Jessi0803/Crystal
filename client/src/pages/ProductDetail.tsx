@@ -43,6 +43,7 @@ import {
   tarotTopicOptionId,
 } from "@shared/tarotPricing";
 import { TAROT_GROUP_REQUIREMENTS, getTarotGroupByLabel } from "@shared/tarotRequirements";
+import { getGiftBundle2027Plan, GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 import {
   Dialog,
   DialogContent,
@@ -208,7 +209,7 @@ function ProductDetailPage({ id }: { id?: string }) {
     window.scrollTo(0, 0);
   }, [id]);
   useEffect(() => {
-    setActiveTab((product?.benefits?.length ?? 0) > 0 ? "benefits" : "content");
+    setActiveTab(product?.id !== GIFT_BUNDLE_2027_PRODUCT_ID && (product?.benefits?.length ?? 0) > 0 ? "benefits" : "content");
     setHasSelectedClasp(false);
     setShowWristMeasureGuide(false);
     setShowClaspGuide(false);
@@ -271,16 +272,19 @@ function ProductDetailPage({ id }: { id?: string }) {
     );
   }
 
+  const isGiftBundle = product.id === GIFT_BUNDLE_2027_PRODUCT_ID;
   const productClaspOptions = product.claspOptions ?? [...DEFAULT_CLASP_OPTIONS];
   const claspChoices = ALL_CLASP_CHOICES.filter((choice) => productClaspOptions.includes(choice.id));
-  const hasWristSizeOption = hasProductWristSize(product);
-  const hasClaspOption = product.category !== "custom" && claspChoices.length > 0;
-  const hasFitPreferenceOption = product.category !== "custom" && product.showFitPreference !== false;
+  const hasWristSizeOption = !isGiftBundle && hasProductWristSize(product);
+  const hasClaspOption = !isGiftBundle && product.category !== "custom" && claspChoices.length > 0;
+  const hasFitPreferenceOption = !isGiftBundle && product.category !== "custom" && product.showFitPreference !== false;
   const effectiveSelectedClaspType = claspChoices.some((choice) => choice.id === selectedClaspType)
     ? selectedClaspType
     : claspChoices[0]?.id ?? "elastic";
   const visibleTags = product.tags;
-  const purchaseOptions = product.purchaseOptions?.filter((option) => option.active !== false) ?? [];
+  const purchaseOptions = product.purchaseOptions?.filter(option =>
+    option.active !== false && (!isGiftBundle || (getGiftBundle2027Plan(option.id) && option.type !== "combo"))
+  ) ?? [];
   const selectedPurchaseOption =
     purchaseOptions.find((option) => option.id === selectedPurchaseOptionId) ?? purchaseOptions[0];
   const selectedWristSizeGroups = selectedPurchaseOption?.type === "combo"
@@ -302,7 +306,9 @@ function ProductDetailPage({ id }: { id?: string }) {
   const selectedComboWristSizeNumbers = selectedWristSizeGroups.map((group) =>
     Number(selectedWristSizeSelections[group.id] ?? defaultWristSize)
   );
-  const discountLabel = getDiscountLabel(product);
+  const discountLabel = getDiscountLabel(isGiftBundle && selectedPurchaseOption
+    ? { id: product.id, price: selectedPurchaseOption.price, originalPrice: selectedPurchaseOption.originalPrice }
+    : product);
   const hasProductDiscount = Boolean(
     selectedPurchaseOption
       ? selectedPurchaseOption.originalPrice && selectedPurchaseOption.originalPrice > selectedPurchaseOption.price
@@ -349,6 +355,7 @@ function ProductDetailPage({ id }: { id?: string }) {
   const purchaseOptionSoldOut = (option?: { id: string; stock?: number | null }) =>
     option?.stock != null && option.stock !== -1 && option.stock <= (heldOptionQuantities.get(option.id) ?? 0);
   const isPreorderItem =
+    !isGiftBundle &&
     product.category !== "custom" &&
     availability?.available !== false &&
     (availability?.isPreorder === true || (availability?.stock ?? 1) <= 0);
@@ -357,9 +364,10 @@ function ProductDetailPage({ id }: { id?: string }) {
     (selectedPurchaseOption?.stock != null
       ? purchaseOptionSoldOut(selectedPurchaseOption)
       : availability?.isMonthlyLimited === true && availability.available === false);
+  const isGiftBundleUnavailable = isGiftBundle && !selectedPurchaseOption;
   const fulfillmentNote = isSoldOutItem
       ? "本月限量商品已售完"
-      : IN_STOCK_FULFILLMENT_NOTE;
+    : isGiftBundle ? "完成訂製需求及設計確認後，將依訂單配送方式準備出貨。" : IN_STOCK_FULFILLMENT_NOTE;
 
   // 有購買按鈕的商品才顯示手機底部固定購買列
   const hasStickyBuyBar = product.category !== "custom" || isCustomDepositProduct(product.id);
@@ -381,6 +389,7 @@ function ProductDetailPage({ id }: { id?: string }) {
     .join("・");
 
   const handleAddToCart = () => {
+    if (isGiftBundleUnavailable) return;
     if (isSoldOutItem) {
       toast.error("此每月限量商品已售完，無法預購");
       return;
@@ -446,15 +455,13 @@ function ProductDetailPage({ id }: { id?: string }) {
   const showHowToTab = product.category === "custom";
   const benefitText = product.benefits.join("\n");
   const tabs = [
-    ...(product.benefits.length > 0 ? [{ id: "benefits" as const, label: "功效說明" }] : []),
-    { id: "content" as const, label: "商品內容" },
+    ...(!isGiftBundle && product.benefits.length > 0 ? [{ id: "benefits" as const, label: "功效說明" }] : []),
+    { id: "content" as const, label: isGiftBundle ? "禮包內容" : "商品內容" },
     ...(showHowToTab ? [{ id: "howto" as const, label: "下單流程" }] : []),
     ...(product.category !== "custom" ? [{ id: "warranty" as const, label: "保固與維修" }] : []),
     ...(hasWristSizeOption ? [{ id: "wrist" as const, label: "手圍測量" }] : []),
   ];
-  const contentItems = product.crystalType.includes("｜")
-    ? product.crystalType.split("｜")
-    : product.crystalType.split("、");
+  const contentItems = isGiftBundle ? product.benefits : product.crystalType.split(product.crystalType.includes("｜") ? "｜" : "、");
 
   return (
     <div className={`product-detail-page min-h-screen paper-surface page-enter ${hasStickyBuyBar ? "pb-20 lg:pb-0" : ""}`}>
@@ -849,6 +856,14 @@ function ProductDetailPage({ id }: { id?: string }) {
                             }`}
                           >
                             <span className="block font-medium">{option.label}</span>
+                            {isGiftBundle && (
+                              <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
+                                <span className="font-medium text-sf-ink">NT$ {option.price.toLocaleString()}</span>
+                                {option.originalPrice != null && option.originalPrice > option.price && (
+                                  <s className="text-sf-muted">NT$ {option.originalPrice.toLocaleString()}</s>
+                                )}
+                              </span>
+                            )}
                             {option.description && (
                               <span className="block text-[0.6rem] mt-1 leading-relaxed opacity-70">
                                 {option.description}
@@ -995,7 +1010,7 @@ function ProductDetailPage({ id }: { id?: string }) {
             )}
 
             {/* 客製商品的注意事項：直接顯示在下單按鈕上方，不收進分欄 */}
-            {product.category === "custom" && product.disclaimer && (
+            {(product.category === "custom" || isGiftBundle) && product.disclaimer && (
               <div className="mb-4 rounded-md border border-sf-line bg-sf-cream px-4 py-4">
                 <p className="mb-2 flex items-center gap-2 text-[0.7rem] font-body font-medium tracking-[0.12em] text-sf-text">
                   <CircleAlert className="h-3.5 w-3.5 text-brand-blush" strokeWidth={1.6} aria-hidden="true" />
@@ -1027,6 +1042,11 @@ function ProductDetailPage({ id }: { id?: string }) {
             )}
 
             {/* Qty + Add to Cart */}
+            {isGiftBundle && (
+              <p className="mb-3 text-sm font-body text-sf-muted">
+                結帳時一次付清。線上付款成功後，或轉帳後送出末五碼與截圖，訂單頁會自動跳出填表提醒。
+              </p>
+            )}
             {product.category !== "custom" && <div ref={ctaRef} className="flex items-center gap-4 mb-6">
               <div className="flex items-center rounded-full border border-sf-line-strong">
                 <button
@@ -1047,11 +1067,11 @@ function ProductDetailPage({ id }: { id?: string }) {
               </div>
               <button
                 onClick={handleAddToCart}
-                disabled={isSoldOutItem}
+                disabled={isSoldOutItem || isGiftBundleUnavailable}
                 className="btn-primary flex-1 justify-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <ShoppingBag className="w-4 h-4" />
-                {isSoldOutItem ? "售完" : "加入購物袋"}
+                {isGiftBundleUnavailable ? "暫無可購買方案" : isSoldOutItem ? "售完" : "加入購物袋"}
               </button>
             </div>}
 
@@ -1196,8 +1216,8 @@ function ProductDetailPage({ id }: { id?: string }) {
           priceLabel={isTarotDepositProduct && !selectedTarotTopic ? "請先選擇占卜主題" : `NT$ ${currentPrice.toLocaleString()}`}
           detail={stickySelectionSummary}
           onEditDetail={() => document.getElementById("product-options")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          buttonLabel={isSoldOutItem ? "售完" : "加入購物袋"}
-          disabled={isSoldOutItem}
+          buttonLabel={isGiftBundleUnavailable ? "暫無可購買方案" : isSoldOutItem ? "售完" : "加入購物袋"}
+          disabled={isSoldOutItem || isGiftBundleUnavailable}
           onBuy={() => {
             if (isTarotDepositProduct && !selectedTarotTopic) {
               document.getElementById("product-options")?.scrollIntoView({ behavior: "smooth", block: "start" });

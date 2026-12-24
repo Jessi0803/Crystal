@@ -20,7 +20,8 @@ import {
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import OrderTransferProof from "@/components/OrderTransferProof";
-import { canFillCustomForm, getCustomFormEntries } from "@/lib/customFormEntries";
+import { getCustomFormEntries } from "@/lib/customFormEntries";
+import { GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 import {
   Dialog,
   DialogContent,
@@ -209,7 +210,9 @@ export default function OrderResult() {
       return {
         icon: <CheckCircle className="w-12 h-12 text-green-500" />,
         title: "付款完成",
-        desc: "感謝您的購買，我們將盡快為您處理出貨事宜。",
+        desc: pendingCustomFormEntries.some(entry => entry.item.productId === GIFT_BUNDLE_2027_PRODUCT_ID)
+          ? "請填寫下方的大禮包訂製需求，設計師收到後會開始安排設計。"
+          : "感謝您的購買，我們將盡快為您處理出貨事宜。",
         color: "text-green-600",
         bg: "bg-green-50",
       };
@@ -236,8 +239,7 @@ export default function OrderResult() {
   // 與會員中心共用同一份判斷（client/src/lib/customFormEntries.ts）
   const customFormEntries = getCustomFormEntries(order);
   const pendingCustomFormEntries = customFormEntries.filter(entry => !entry.isSubmitted);
-  const showCustomFormSection =
-    customFormEntries.length > 0 && canFillCustomForm(order?.paymentStatus);
+  const showCustomFormSection = customFormEntries.length > 0;
   const shouldPromptForCustomForm =
     showCustomFormSection && pendingCustomFormEntries.length > 0;
 

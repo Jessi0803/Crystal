@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { TRPCError } from "@trpc/server";
 import { orderECPayPayments } from "../drizzle/schema";
+import { GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 
 vi.mock("./ecpayOrderPayments", () => ({
   listECPayOrderReplacements: vi.fn().mockResolvedValue([]),
@@ -61,6 +62,7 @@ vi.mock("./orderDb", () => ({
   updateBalancePaymentTransferCode: vi.fn(),
   confirmBalanceTransfer: vi.fn(),
   settleZeroBalancePayment: vi.fn(),
+  saveCustomConsultationNote: vi.fn(),
 }));
 
 vi.mock("./db", () => ({
@@ -135,6 +137,7 @@ import {
   createBalancePaymentAttempt,
   confirmBalanceTransfer,
   settleZeroBalancePayment,
+  saveCustomConsultationNote,
   createOrReplaceBalancePayment,
 } from "./orderDb";
 import { getDb } from "./db";
@@ -304,6 +307,95 @@ function mockAvailableProducts() {
     isMonthlyLimited: false,
   });
 }
+
+describe("2027 gift bundle checkout and consultation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(saveCustomConsultationNote).mockResolvedValue(true);
+    createOrderMock.mockResolvedValue(101);
+    isCustomDepositProductMock.mockReturnValue(false);
+    mockAvailableProducts();
+    getDbMock.mockResolvedValue(createMutationMockDb([
+      [{
+        id: GIFT_BUNDLE_2027_PRODUCT_ID,
+        name: "2027 大禮包",
+        price: 2999,
+        image: "",
+        active: true,
+        category: "other",
+        purchaseOptions: [
+          { id: "gift-2027-standard", label: "組合 1", price: 2999 },
+          { id: "gift-2027-ritual", label: "組合 2", price: 3599 },
+        ],
+      }],
+      [{ id: GIFT_BUNDLE_2027_PRODUCT_ID, twoItemFreeShippingEligible: true }],
+    ]) as any);
+  });
+
+  it.each([["gift-2027-standard", 2999], ["gift-2027-ritual", 3599]])(
+    "charges the configured plan price and records delivery for %s",
+    async (purchaseOptionId, unitPrice) => {
+      const checkout = checkoutInput("credit");
+      await createPublicCaller().order.createAndPay({
+        ...checkout,
+        items: [{ ...checkout.items[0], id: GIFT_BUNDLE_2027_PRODUCT_ID, price: 1, purchaseOptionId }],
+      });
+
+      expect(createOrderMock).toHaveBeenCalledWith(
+        expect.objectContaining({ isCustomOrder: false, shippingAddress: checkout.shippingAddress }),
+        expect.arrayContaining([expect.objectContaining({ productId: GIFT_BUNDLE_2027_PRODUCT_ID, purchaseOptionId, unitPrice })])
+      );
+    }
+  );
+
+  it("requires a bundle plan and rejects combining it with an existing deposit item", async () => {
+    const caller = createPublicCaller();
+    const checkout = checkoutInput("credit");
+    const gift = { ...checkout.items[0], id: GIFT_BUNDLE_2027_PRODUCT_ID };
+    await expect(caller.order.createAndPay({ ...checkout, items: [gift] })).rejects.toThrow("請選擇 2027 大禮包的購買組合");
+    await expect(caller.order.createAndPay({
+      ...checkout,
+      items: [{ ...gift, purchaseOptionId: "gift-2027-standard" }, { ...gift, id: "custom-deposit-product" }],
+    })).rejects.toThrow("請與訂製訂金商品分開結帳");
+    expect(createOrderMock).not.toHaveBeenCalled();
+  });
+
+  it("opens both plans after transfer proof is submitted and enforces the wish for plan 2", async () => {
+    const order = {
+      merchantTradeNo: "GIFT2027",
+      buyerEmail: "gift@example.com",
+      paymentStatus: "pending",
+      orderStatus: "pending_payment",
+      isCustomOrder: false,
+      customerNote: null,
+      items: [
+        { id: 11, productId: GIFT_BUNDLE_2027_PRODUCT_ID, purchaseOptionId: "gift-2027-standard", quantity: 1 },
+        { id: 12, productId: GIFT_BUNDLE_2027_PRODUCT_ID, purchaseOptionId: "gift-2027-ritual", quantity: 2 },
+      ],
+    } as NonNullable<Awaited<ReturnType<typeof getOrderWithItems>>>;
+    const submit = createPublicCaller().order.submitCustomConsultation;
+    const request = {
+      merchantTradeNo: order.merchantTradeNo,
+      buyerEmail: order.buyerEmail,
+      productId: GIFT_BUNDLE_2027_PRODUCT_ID,
+      orderItemId: 12,
+      itemIndex: 2,
+      customerNote: "姓名：林小姐",
+    };
+
+    getOrderWithItemsMock.mockResolvedValue(order);
+    await expect(submit({ ...request, wish: "一切順利" })).rejects.toThrow("請先完成付款");
+
+    getOrderWithItemsMock.mockResolvedValue({ ...order, paymentStatus: "transfer_pending" });
+    await expect(submit({ ...request, wish: "   " })).rejects.toThrow("請填寫一個魔法儀式願望");
+    await expect(submit({ ...request, itemIndex: 3, wish: "一切順利" })).rejects.toThrow("件數與訂單商品不符");
+    await expect(submit({ ...request, orderItemId: 11, itemIndex: 1 })).resolves.toEqual({ success: true });
+    await expect(submit({ ...request, wish: "  一切順利  " })).resolves.toEqual({ success: true });
+    expect(saveCustomConsultationNote).toHaveBeenCalledTimes(2);
+    expect(saveCustomConsultationNote).toHaveBeenNthCalledWith(1, expect.objectContaining({ orderItemId: 11, customerNote: request.customerNote }));
+    expect(saveCustomConsultationNote).toHaveBeenNthCalledWith(2, expect.objectContaining({ orderItemId: 12, itemIndex: 2, customerNote: `${request.customerNote}\n\n魔法儀式願望：一切順利` }));
+  });
+});
 
 describe("order.listOrders (admin procedure)", () => {
   beforeEach(() => {

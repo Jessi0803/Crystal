@@ -3,10 +3,12 @@ import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, CheckCircle, LockKeyhole, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { CUSTOM_LINE_URL, type CustomDepositProductId } from "@/lib/customOrderingContent";
+import { CUSTOM_LINE_URL, type CustomFormProductId } from "@/lib/customOrderingContent";
 import { getSavedOrderAccess } from "@/lib/orderAccess";
 import { extractCustomConsultationNote } from "@shared/customFormNote";
 import { resolveCustomSpec } from "@shared/customSpecs";
+import { canFillCustomForm } from "@shared/customFormAccess";
+import { getGiftBundle2027Plan, GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 
 export const RECENT_CUSTOM_FORM_SUBMISSION_TTL_MS = 2 * 60 * 1000;
 
@@ -29,7 +31,8 @@ export function getRecentCustomFormSubmissionKey({
   ].join(":");
 }
 
-export function useCustomFormSubmission(productId: CustomDepositProductId) {
+export function useCustomFormSubmission(productId: CustomFormProductId) {
+  const isGiftBundle = productId === GIFT_BUNDLE_2027_PRODUCT_ID;
   const search = useSearch();
   const [, setLocation] = useLocation();
   const params = new URLSearchParams(search);
@@ -50,29 +53,30 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
   const submitMutation = trpc.order.submitCustomConsultation.useMutation();
 
   const order = orderQuery.data;
-  const matchingOrderItem = order?.items?.find((item: any) =>
+  const matchingOrderItem = order?.items?.find(item =>
       item.productId === productId &&
       (!hasItemInstance || (item.id === orderItemId && itemIndex <= item.quantity))
   );
-  const hasMatchingProduct = Boolean(matchingOrderItem);
-  const isPaymentReady =
-    order?.paymentStatus === "paid" ||
-    order?.paymentStatus === "confirmed" ||
-    order?.paymentStatus === "transfer_pending";
-  const canFillForm = designPreview || Boolean(order?.isCustomOrder && hasMatchingProduct && isPaymentReady);
+  const giftPlan = getGiftBundle2027Plan(
+    isGiftBundle && designPreview ? params.get("plan") : matchingOrderItem?.purchaseOptionId
+  );
+  const hasEligibleItem = isGiftBundle
+    ? hasItemInstance && Boolean(giftPlan) && order?.orderStatus !== "cancelled"
+    : Boolean(order?.isCustomOrder && matchingOrderItem);
+  const canFillForm = designPreview || (hasEligibleItem && canFillCustomForm(order?.paymentStatus));
 
   const existingNote = extractCustomConsultationNote(order?.customerNote, {
     productId,
     ...(hasItemInstance ? { orderItemId, itemIndex } : {}),
   });
 
-  const submitCustomNote = async (customerNote: string) => {
+  const submitCustomNote = async (customerNote: string, wish?: string) => {
     if (designPreview) {
       toast.info("此為本機設計預覽，不會送出資料");
       return;
     }
     if (!merchantTradeNo) {
-      toast.error("請先完成訂金付款後再填寫訂製需求");
+      toast.error(isGiftBundle ? "請先完成付款後再填寫訂製需求" : "請先完成訂金付款後再填寫訂製需求");
       return;
     }
     await submitMutation.mutateAsync({
@@ -81,6 +85,7 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
       productId,
       ...(hasItemInstance ? { orderItemId, itemIndex } : {}),
       customerNote,
+      wish,
     });
     try {
       sessionStorage.setItem(
@@ -109,6 +114,8 @@ export function useCustomFormSubmission(productId: CustomDepositProductId) {
     merchantTradeNo,
     order,
     matchingOrderItem,
+    giftPlan,
+    designPreview,
     spec,
     isLoading: !designPreview && orderQuery.isLoading,
     isError: orderQuery.isError,
@@ -130,6 +137,7 @@ export function CustomFormAccessGate({
   hasExistingNote,
   existingNote,
   allowRewrite = false,
+  fullPayment = false,
   children,
 }: {
   merchantTradeNo: string;
@@ -141,13 +149,14 @@ export function CustomFormAccessGate({
   existingNote?: string | null;
   /** 店家放行時才為 true（網址帶 ?edit=1），允許重新填寫覆蓋 */
   allowRewrite?: boolean;
+  fullPayment?: boolean;
   children: ReactNode;
 }) {
   if (!merchantTradeNo) {
     return (
       <CustomFormGateMessage
         icon={<LockKeyhole className="h-10 w-10 text-brand-blush" strokeWidth={1.5} />}
-        title="請先完成訂金付款"
+        title={fullPayment ? "請先完成付款" : "請先完成訂金付款"}
         description="付款成功後，訂單頁會出現填寫訂製需求的按鈕。"
       />
     );
@@ -168,7 +177,7 @@ export function CustomFormAccessGate({
       <CustomFormGateMessage
         icon={<XCircle className="h-10 w-10 text-red-400" />}
         title="目前無法填寫這份表單"
-        description="請確認訂單已付款，且購買的方案與此表單相符。"
+        description="請確認訂單已完成線上付款或已送出轉帳資料，並從訂單頁開啟對應的表單。"
       />
     );
   }

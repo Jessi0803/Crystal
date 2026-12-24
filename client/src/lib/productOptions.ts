@@ -1,4 +1,5 @@
 import type { Product } from "@/lib/data";
+import { GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 
 const WRIST_SIZE_CATEGORIES = new Set(["love", "wealth", "protect", "healing"]);
 
@@ -32,6 +33,7 @@ export function requiresDetailSelectionBeforeCart(
   return (
     requiresCustomFormBeforeCart(product) ||
     product.id === "tarot-crystal-deposit-product" ||
+    product.id === GIFT_BUNDLE_2027_PRODUCT_ID ||
     (hasWristSizeOption(product) && hasFitPreferenceOption(product) && hasClaspOption(product))
   );
 }
@@ -40,6 +42,7 @@ export function getQuickCartActionLabel(
   product: Pick<Product, "id" | "category" | "categories" | "showWristSize" | "showFitPreference" | "claspOptions">
 ) {
   if (requiresCustomFormBeforeCart(product)) return "填寫表單";
+  if (product.id === GIFT_BUNDLE_2027_PRODUCT_ID) return "選擇組合";
   if (requiresDetailSelectionBeforeCart(product)) return "選擇規格";
   return null;
 }

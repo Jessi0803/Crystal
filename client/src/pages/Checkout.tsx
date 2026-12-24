@@ -42,6 +42,7 @@ import {
 } from "@shared/overseasShipping";
 import { calcCheckoutFees, OVERSEAS_SHIPPING_FEES } from "@shared/checkoutFees";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
+import { GIFT_BUNDLE_2027_PRODUCT_ID, GIFT_BUNDLE_SEPARATE_CHECKOUT_MESSAGE } from "@shared/giftBundle2027";
 import { CUSTOM_SPECS } from "@shared/customSpecs";
 import { getPurchaseOptionImage } from "@/lib/purchaseOptions";
 
@@ -55,7 +56,7 @@ const CHECKOUT_FORM_KEY = "checkout_form_state";
 
 export default function Checkout() {
   const [, setLocation] = useLocation();
-  const { items, totalPrice, clearCart } = useCart();
+  const { items, totalPrice, clearCart, setIsOpen } = useCart();
   const hasCustomDepositItem =
     items.length > 0 &&
     items.some(item => CUSTOM_PRODUCT_IDS.includes(item.product.id));
@@ -274,6 +275,17 @@ export default function Checkout() {
           onClick={() => setLocation("/products")}
         >
           前往選購
+        </button>
+      </div>
+    );
+  }
+
+  if (hasCustomDepositItem && items.some(item => item.product.id === GIFT_BUNDLE_2027_PRODUCT_ID)) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
+        <p className="mb-5 text-sm text-sf-text">{GIFT_BUNDLE_SEPARATE_CHECKOUT_MESSAGE}</p>
+        <button type="button" className="btn-primary" onClick={() => setIsOpen(true)}>
+          返回購物袋
         </button>
       </div>
     );

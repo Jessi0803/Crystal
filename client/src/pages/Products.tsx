@@ -10,6 +10,7 @@ import { useBatchAvailability } from "@/hooks/useBatchAvailability";
 import { useCart } from "@/contexts/CartContext";
 import { getDiscountLabel } from "@/lib/pricing";
 import { getQuickCartActionLabel, requiresCustomFormBeforeCart, requiresDetailSelectionBeforeCart } from "@/lib/productOptions";
+import { GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
@@ -141,6 +142,11 @@ export default function Products() {
     const availability = availabilityByProductId.get(product.id);
     if (availability?.isMonthlyLimited === true && availability.available === false) {
       toast.error("此每月限量商品已售完，無法預購");
+      return;
+    }
+    if (product.id === GIFT_BUNDLE_2027_PRODUCT_ID) {
+      toast.message("請先選擇大禮包組合");
+      setLocation(`/products/${product.id}`);
       return;
     }
     if (requiresDetailSelectionBeforeCart(product)) {

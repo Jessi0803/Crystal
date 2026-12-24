@@ -9,7 +9,7 @@ import { trpc } from "@/lib/trpc";
 import OrderItemReviews from "@/components/OrderItemReviews";
 import { toast } from "sonner";
 import { lineLinkUrl, MemberCouponList } from "@/components/MemberCoupons";
-import { canFillCustomForm, getCustomFormEntries } from "@/lib/customFormEntries";
+import { getCustomFormEntries } from "@/lib/customFormEntries";
 import { rememberOrderAccess } from "@/lib/orderAccess";
 import BirthdayFields, { EMPTY_BIRTHDAY_DRAFT, parseBirthdayDraft, type BirthdayDraft } from "@/components/BirthdayFields";
 import { CUSTOM_LINE_URL } from "@/lib/customOrderingContent";
@@ -101,8 +101,6 @@ function StatusBadge({ status }: { status: string }) {
  */
 function CustomFormEntries({ order }: { order: any }) {
   const [, navigate] = useLocation();
-  if (!canFillCustomForm(order.paymentStatus)) return null;
-
   const entries = getCustomFormEntries(order);
   if (entries.length === 0) return null;
 

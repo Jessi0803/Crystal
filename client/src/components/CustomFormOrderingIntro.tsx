@@ -14,6 +14,7 @@ interface CustomFormOrderingIntroProps {
   /** 訂購流程第 2 步要客人提供什麼 */
   formStepDescription?: string;
   showClaspRules?: boolean;
+  fullPayment?: boolean;
 }
 
 export default function CustomFormOrderingIntro({
@@ -21,6 +22,7 @@ export default function CustomFormOrderingIntro({
   fixedNotes = [],
   formStepDescription = "提供手圍、喜歡金飾或銀飾，並確認設計需求",
   showClaspRules = true,
+  fullPayment = false,
 }: CustomFormOrderingIntroProps) {
   return (
     <>
@@ -54,7 +56,7 @@ export default function CustomFormOrderingIntro({
           訂購流程
         </p>
         <ol className="ml-0.5 list-outside list-decimal space-y-2.5 pl-5 text-sm font-body font-light text-sf-text leading-[1.75] marker:font-medium marker:text-brand-blush">
-          <li>支付訂金。</li>
+          <li>{fullPayment ? "結帳時支付禮包全額。" : "支付訂金。"}</li>
           <li>填寫報名表單，{formStepDescription}。</li>
           <li>
             加入
@@ -68,8 +70,14 @@ export default function CustomFormOrderingIntro({
             </a>
             ，等待設計師傳送水晶搭配圖。
           </li>
-          <li>{itemLabel}與設計確認完成後，將提供尾款報價。</li>
-          <li>尾款支付完畢，準備出貨。</li>
+          {fullPayment ? (
+            <li>{itemLabel}與設計確認完成後，將依訂單配送方式準備出貨。</li>
+          ) : (
+            <>
+              <li>{itemLabel}與設計確認完成後，將提供尾款報價。</li>
+              <li>尾款支付完畢，準備出貨。</li>
+            </>
+          )}
         </ol>
         <p className="mt-4 border-l-2 border-brand-peach pl-3 text-xs font-body leading-relaxed text-sf-text">
           客製商品將於資料填寫完成後開始計算製作工作天；若尚未完成資料填寫，訂單會先保留，暫不進入設計階段。

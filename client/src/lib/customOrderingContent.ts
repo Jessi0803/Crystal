@@ -1,3 +1,5 @@
+import { GIFT_BUNDLE_2027_FORM_PATH, GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
+
 /** 客製訂金商品／Custom 頁共用：官方 LINE */
 export const CUSTOM_LINE_URL = "https://line.me/R/ti/p/@011tymeh";
 
@@ -13,25 +15,29 @@ export const CUSTOM_DEPOSIT_PRODUCT_IDS = [
 ] as const;
 
 export type CustomDepositProductId = (typeof CUSTOM_DEPOSIT_PRODUCT_IDS)[number];
+export type CustomFormProductId = CustomDepositProductId | typeof GIFT_BUNDLE_2027_PRODUCT_ID;
 
 export function isCustomDepositProduct(id: string): id is CustomDepositProductId {
   return (CUSTOM_DEPOSIT_PRODUCT_IDS as readonly string[]).includes(id);
 }
 
-export const CUSTOM_FORM_PATH_BY_PRODUCT_ID: Record<CustomDepositProductId, string> = {
+export const CUSTOM_FORM_PATH_BY_PRODUCT_ID: Record<CustomFormProductId, string> = {
   "custom-deposit-product": "/custom/form",
   "tarot-crystal-deposit-product": "/custom/form-b",
   "chakra-crystal-deposit-product": "/custom/form-c",
   "numerology-crystal-deposit-product": "/custom/form-d",
+  [GIFT_BUNDLE_2027_PRODUCT_ID]: GIFT_BUNDLE_2027_FORM_PATH,
 };
 
-export const CUSTOM_PRODUCT_ID_BY_FORM_PATH: Record<string, CustomDepositProductId> =
+export const CUSTOM_PRODUCT_ID_BY_FORM_PATH: Record<string, CustomFormProductId> =
   Object.fromEntries(
     Object.entries(CUSTOM_FORM_PATH_BY_PRODUCT_ID).map(([productId, formPath]) => [formPath, productId])
-  ) as Record<string, CustomDepositProductId>;
+  ) as Record<string, CustomFormProductId>;
 
 export function getCustomFormPath(productId: string) {
-  return isCustomDepositProduct(productId) ? CUSTOM_FORM_PATH_BY_PRODUCT_ID[productId] : null;
+  return isCustomDepositProduct(productId) || productId === GIFT_BUNDLE_2027_PRODUCT_ID
+    ? CUSTOM_FORM_PATH_BY_PRODUCT_ID[productId]
+    : null;
 }
 
 export const CUSTOM_BRACELET_PRICE_DISPLAY = "NT$2,500 ± NT$500";

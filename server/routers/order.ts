@@ -96,6 +96,13 @@ import {
 import { calcCheckoutFees } from "@shared/checkoutFees";
 import { CLEAR_QUARTZ_CHIPS_PRODUCT_ID, CUSTOM_PRODUCT_IDS } from "@shared/const";
 import { CUSTOM_SPEC_CODES, resolveCustomSpec } from "@shared/customSpecs";
+import { canFillCustomForm } from "@shared/customFormAccess";
+import {
+  getGiftBundle2027Plan,
+  GIFT_BUNDLE_2027_PRODUCT_ID,
+  GIFT_BUNDLE_SEPARATE_CHECKOUT_MESSAGE,
+  GIFT_WISH_MAX_LENGTH,
+} from "@shared/giftBundle2027";
 import { paymentBankAccount } from "../bankAccountSettings";
 import {
   getTarotDepositPrice,
@@ -618,6 +625,15 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
     if (!product || product.active === false) {
       throw new TRPCError({ code: "BAD_REQUEST", message: `「${item.name}」已不存在或不可購買。` });
     }
+    const isGiftBundle = productId === GIFT_BUNDLE_2027_PRODUCT_ID;
+    if (isGiftBundle) {
+      if (!getGiftBundle2027Plan(item.purchaseOptionId)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "請選擇 2027 大禮包的購買組合。" });
+      }
+      if (item.wristSize != null || item.wristSizeSelections?.length || item.claspType || item.fitPreference) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "請在付款後填寫 2027 大禮包的手鍊訂製需求。" });
+      }
+    }
     const claspSurcharge = getClaspSurcharge(item, product);
     const fitPreference = product.category !== "custom" && product.showFitPreference !== false
       ? item.fitPreference
@@ -660,7 +676,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
       };
     }
     const option = product?.purchaseOptions?.find((candidate) => candidate.id === item.purchaseOptionId);
-    if (!product || !option || option.active === false) {
+    if (!option || option.active === false || (isGiftBundle && option.type === "combo")) {
       throw new TRPCError({ code: "BAD_REQUEST", message: `「${item.name}」的購買方案已不可購買。` });
     }
     const requestedQuantity = requestedOptionQuantity.get(`${productId}:${item.purchaseOptionId}`) ?? item.quantity;
@@ -1258,6 +1274,9 @@ export const orderRouter = router({
             .some(isCustomCheckoutItem);
 
           if (isCustomDepositCheckout) {
+            if (data.items.some(item => (item.baseProductId ?? item.id) === GIFT_BUNDLE_2027_PRODUCT_ID)) {
+              ctx.addIssue({ code: "custom", message: GIFT_BUNDLE_SEPARATE_CHECKOUT_MESSAGE, path: ["items"] });
+            }
             if (!/^09\d{8}$/.test(data.buyerPhone.replace(/\s/g, ""))) {
               ctx.addIssue({
                 code: "custom",
@@ -1816,10 +1835,12 @@ export const orderRouter = router({
           "tarot-crystal-deposit-product",
           "chakra-crystal-deposit-product",
           "numerology-crystal-deposit-product",
+          GIFT_BUNDLE_2027_PRODUCT_ID,
         ]),
         orderItemId: z.number().int().positive().optional(),
         itemIndex: z.number().int().positive().optional(),
         customerNote: z.string().min(1).max(10000),
+        wish: z.string().trim().max(GIFT_WISH_MAX_LENGTH).optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -1831,8 +1852,12 @@ export const orderRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到訂單" });
       }
       assertOrderAccess(order, ctx, input);
-      if (!order.isCustomOrder) {
+      const isGiftBundle = input.productId === GIFT_BUNDLE_2027_PRODUCT_ID;
+      if (!isGiftBundle && !order.isCustomOrder) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單不是訂製訂金訂單" });
+      }
+      if (isGiftBundle && (!input.orderItemId || !input.itemIndex)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "請從訂單頁開啟這份大禮包的訂製表單" });
       }
       const hasMatchingProduct = order.items.some((item) => item.productId === input.productId);
       if (!hasMatchingProduct) {
@@ -1848,22 +1873,34 @@ export const orderRouter = router({
       if (itemIndex < 1 || itemIndex > targetItem.quantity) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "客製表單件數與訂單商品不符" });
       }
-      const canSubmit =
-        order.paymentStatus === "paid" ||
-        order.paymentStatus === "confirmed" ||
-        order.paymentStatus === "transfer_pending";
-      if (!canSubmit) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "請先完成付款後再填寫訂製需求" });
+      if (!canFillCustomForm(order.paymentStatus)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "請先完成付款或送出轉帳資料，再填寫訂製需求" });
       }
-      if (order.orderStatus === "cancelled" || order.paymentStatus === "failed" || order.paymentStatus === "cancelled") {
+      if (order.orderStatus === "cancelled") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "此訂單狀態無法填寫訂製需求" });
+      }
+
+      let customerNote = input.customerNote;
+      if (isGiftBundle) {
+        const plan = getGiftBundle2027Plan(targetItem.purchaseOptionId);
+        if (!plan) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "找不到這份大禮包的購買組合" });
+        }
+        if (plan.requiresWish) {
+          if (!input.wish) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "請填寫一個魔法儀式願望" });
+          }
+          customerNote += `\n\n魔法儀式願望：${input.wish}`;
+        }
+        // 訂單備註以標記分隔件次，避免自由填寫的內容被當成另一份表單。
+        customerNote = customerNote.replace(/【客製需求(開始|結束)：/g, "〔客製需求$1：");
       }
 
       // 多件客製商品可能同時送出，交由條件式 UPDATE 保證不會互相覆蓋
       const saved = await saveCustomConsultationNote({
         merchantTradeNo: input.merchantTradeNo,
         productId: input.productId,
-        customerNote: input.customerNote,
+        customerNote,
         orderItemId: input.orderItemId,
         itemIndex: input.itemIndex,
         expectedNote: order.customerNote,

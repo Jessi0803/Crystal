@@ -22,7 +22,8 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { formatCustomConsultationNoteForDisplay } from "@shared/customConsultationNote";
-import { CUSTOM_DEPOSIT_PRODUCT_IDS, getCustomFormPath } from "@/lib/customOrderingContent";
+import { getCustomFormPath } from "@/lib/customOrderingContent";
+import { expandCustomFormItemInstances } from "@/lib/customFormEntries";
 
 type StatusFilter =
   | "all"
@@ -193,33 +194,25 @@ function getOrderItemConfigurationDisplay(snapshot: unknown) {
 function getAdminCustomFormLinks(detail: any): CustomFormLink[] {
   if (!detail?.merchantTradeNo) return [];
   const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const customItems = (detail.items ?? []).filter((item: any) =>
-    CUSTOM_DEPOSIT_PRODUCT_IDS.includes(item.productId)
-  );
-
-  return customItems.flatMap((item: any) => {
+  return expandCustomFormItemInstances(detail.items).flatMap(item => {
     const formPath = getCustomFormPath(item.productId);
     if (!formPath) return [];
 
-    const quantity = Math.max(1, Number(item.quantity) || 1);
-    return Array.from({ length: quantity }, (_, index) => {
-      const itemIndex = index + 1;
-      const params = new URLSearchParams({
-        order: detail.merchantTradeNo,
-        orderItemId: String(item.id),
-        itemIndex: String(itemIndex),
-      });
-      const url = `${origin}${formPath}?${params.toString()}`;
-      return {
-        key: `${item.id}-${itemIndex}`,
-        productName: item.productName,
-        itemIndex,
-        quantity,
-        url,
-        // 帶 edit=1 才能覆蓋已送出的內容（見 customFormSubmission 的 allowRewrite）
-        editUrl: `${url}&edit=1`,
-      };
+    const params = new URLSearchParams({
+      order: detail.merchantTradeNo,
+      orderItemId: String(item.id),
+      itemIndex: String(item.itemIndex),
     });
+    const url = `${origin}${formPath}?${params.toString()}`;
+    return [{
+      key: `${item.id}-${item.itemIndex}`,
+      productName: item.productName,
+      itemIndex: item.itemIndex,
+      quantity: item.quantity,
+      url,
+      // 帶 edit=1 才能覆蓋已送出的內容（見 customFormSubmission 的 allowRewrite）
+      editUrl: `${url}&edit=1`,
+    }];
   });
 }
 

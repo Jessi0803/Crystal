@@ -29,7 +29,8 @@ import {
   CustomFormAccessGate,
   useCustomFormSubmission,
 } from "@/lib/customFormSubmission";
-import { PENDANT_CENTERPIECE_COPY, type CustomSpec } from "@shared/customSpecs";
+import { CUSTOM_SPECS, PENDANT_CENTERPIECE_COPY, type CustomSpec } from "@shared/customSpecs";
+import { GIFT_BUNDLE_2027_NAME, GIFT_BUNDLE_2027_PRODUCT_ID, GIFT_WISH_MAX_LENGTH } from "@shared/giftBundle2027";
 import { getTarotTopicByOptionId } from "@shared/tarotPricing";
 import {
   TAROT_TOPIC_GROUPS,
@@ -225,6 +226,14 @@ const TOPIC_CONTENT: Record<string, { desc?: string; items: string[] }> = {
 };
 
 const tarotTopics = TAROT_TOPIC_GROUPS;
+const giftTarotTopic = tarotTopics.find(topic => topic.label === "流年運勢1");
+const giftWishExamples = [
+  ["A · 關係與溝通", "希望我和 XXX 在溝通某件事時能更順利。"],
+  ["B · 感情與正緣", "希望我能遇到適合自己的正緣，和對方的關係越來越好。"],
+  ["C · 工作與事業", "希望我在推進這個專案時一切順利。"],
+  ["D · 心情與能量", "希望我能用更正向、樂觀的心態看待未來的每一件事。"],
+  ["E · 幸福與感受", "希望我能主動發現身邊讓我感到幸福的小事。"],
+];
 
 // ── Form State ──────────────────────────────────────────────────────────────
 
@@ -296,9 +305,9 @@ const EMPTY_BRACELET: BraceletData = {
   igHandle: "",
 };
 
-function buildNote(tarot: TarotData, bracelet: BraceletData, spec: CustomSpec): string {
+function buildNote(tarot: TarotData, bracelet: BraceletData, spec: CustomSpec, giftBundle: boolean): string {
   const tarotLines = [
-    "【塔羅 × 水晶訂製諮詢表單】",
+    giftBundle ? `【${GIFT_BUNDLE_2027_NAME}訂製需求】` : "【塔羅 × 水晶訂製諮詢表單】",
     `規格：${spec.label}`,
     "",
     "── 塔羅占卜資料 ──",
@@ -332,17 +341,27 @@ function buildNote(tarot: TarotData, bracelet: BraceletData, spec: CustomSpec): 
 // ── Main Component ───────────────────────────────────────────────────────────
 
 export default function CustomFormB() {
+  return <TarotCustomForm />;
+}
+
+export function GiftBundle2027Form() {
+  return <TarotCustomForm giftBundle />;
+}
+
+function TarotCustomForm({ giftBundle = false }: { giftBundle?: boolean }) {
   const [tarot, setTarot] = useState<TarotData>(EMPTY_TAROT);
   const [bracelet, setBracelet] = useState<BraceletData>(EMPTY_BRACELET);
+  const [wish, setWish] = useState("");
   const formSubmission = useCustomFormSubmission(
-    "tarot-crystal-deposit-product"
+    giftBundle ? GIFT_BUNDLE_2027_PRODUCT_ID : "tarot-crystal-deposit-product"
   );
-  const spec = formSubmission.spec;
+  const spec = giftBundle ? CUSTOM_SPECS.bracelet : formSubmission.spec;
+  const requiresWish = giftBundle && formSubmission.giftPlan?.requiresWish === true;
   const asksClasp = spec.preferenceFields.includes("claspType");
   const paidTopic = getTarotTopicByOptionId(
     formSubmission.matchingOrderItem?.purchaseOptionId
   );
-  const paidTopicFormOption = paidTopic
+  const paidTopicFormOption = giftBundle ? giftTarotTopic : paidTopic
     ? tarotTopics.find(
         t => t.label.replace(/\s+/g, "") === paidTopic.label.replace(/\s+/g, "")
       )
@@ -507,7 +526,7 @@ export default function CustomFormB() {
       ),
     },
     {
-      title: "完成！付完訂金後記得加入 LINE",
+      title: giftBundle ? "聯絡方式" : "完成！付完訂金後記得加入 LINE",
       subtitle: "",
       required: true,
       field: (
@@ -520,7 +539,7 @@ export default function CustomFormB() {
             }}
           >
             <p className="text-sm font-body text-sf-ink leading-relaxed mb-4">
-              付完訂金後，請加入官方 LINE 並傳送
+              {giftBundle ? "請加入官方 LINE 並傳送" : "付完訂金後，請加入官方 LINE 並傳送"}
               <br />
               <strong>「訂單編號 ＋ 姓名」</strong>，<br />
               設計師才能將訂製水晶的<strong>初版及成品圖</strong>傳送給您！
@@ -622,10 +641,16 @@ export default function CustomFormB() {
     }
     if (tarot.group === "single_q") return;
     if (!validateTarotData()) return;
+    const ritualWish = wish.trim();
+    if (requiresWish && !ritualWish) {
+      toast.error("請填寫一個魔法儀式願望");
+      document.getElementById("gift-ritual-wish")?.focus();
+      return;
+    }
     if (!validateBraceletData()) return;
-    const customConsultationNote = buildNote(tarot, bracelet, spec);
+    const customConsultationNote = buildNote(tarot, bracelet, spec, giftBundle);
     try {
-      await formSubmission.submitCustomNote(customConsultationNote);
+      await formSubmission.submitCustomNote(customConsultationNote, requiresWish ? ritualWish : undefined);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "訂製需求送出失敗，請稍後再試"
@@ -634,12 +659,16 @@ export default function CustomFormB() {
   }
 
   const canShowDetails = Boolean(tarot.topic) && tarot.group !== "single_q";
+  const giftPreview = giftBundle && formSubmission.designPreview;
+  const orderHref = giftBundle && !giftPreview && formSubmission.merchantTradeNo
+    ? `/order/${encodeURIComponent(formSubmission.merchantTradeNo)}`
+    : undefined;
 
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div className="custom-form-page min-h-screen bg-sf-cream page-enter">
-      <CustomFormHeader planLabel={`塔羅 × 水晶${spec.label}`} />
+      <CustomFormHeader planLabel={giftBundle ? GIFT_BUNDLE_2027_NAME : `塔羅 × 水晶${spec.label}`} orderHref={orderHref} />
 
       <CustomFormAccessGate
         merchantTradeNo={formSubmission.merchantTradeNo}
@@ -649,14 +678,21 @@ export default function CustomFormB() {
         hasExistingNote={formSubmission.hasExistingNote}
         existingNote={formSubmission.existingNote}
         allowRewrite={formSubmission.allowRewrite}
+        fullPayment={giftBundle}
       >
         <div className="custom-form-content max-w-2xl mx-auto px-4 py-8">
+          {giftPreview && (
+            <p className="mb-5 rounded-md border border-sf-line bg-white px-4 py-3 text-sm font-body text-sf-text">
+              {requiresWish ? "組合 2｜大禮包＋魔法儀式" : "組合 1｜2027 大禮包"}表單預覽，填寫內容僅供試用。
+            </p>
+          )}
           <div className="space-y-5 mb-8">
             <CustomFormOrderingIntro
               itemLabel={spec.label}
             fixedNotes={spec.fixedNotes}
               formStepDescription={spec.formStepDescription}
               showClaspRules={asksClasp}
+              fullPayment={giftBundle}
             />
             <section className="custom-form-question bg-white border border-sf-line rounded-md p-6 sm:p-8">
               <h2
@@ -668,7 +704,7 @@ export default function CustomFormB() {
               {isTopicLocked ? (
                 <div className="mb-5 border border-sf-line bg-sf-cream px-4 py-4">
                   <p className="text-xs font-body text-sf-muted mb-1">
-                    付款前已選擇
+                    {giftBundle ? formSubmission.matchingOrderItem?.configurationSnapshot?.purchaseOption?.label ?? "禮包內含" : "付款前已選擇"}
                   </p>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="text-xl font-medium text-sf-ink">
@@ -676,7 +712,7 @@ export default function CustomFormB() {
                     </p>
                     {formSubmission.matchingOrderItem?.unitPrice != null && (
                       <p className="text-sm font-body text-sf-text">
-                        已付訂金 NT${" "}
+                        {giftBundle ? "禮包單價" : "已付訂金"} NT${" "}
                         {Number(
                           formSubmission.matchingOrderItem.unitPrice
                         ).toLocaleString()}
@@ -684,7 +720,7 @@ export default function CustomFormB() {
                     )}
                   </div>
                   <p className="mt-2 text-xs font-body text-sf-muted">
-                    此主題已隨訂單確認，表單內不可更換。
+                    {giftBundle ? "本禮包的占卜主題為 2027 流年運勢 1。" : "此主題已隨訂單確認，表單內不可更換。"}
                   </p>
                 </div>
               ) : (
@@ -798,6 +834,33 @@ export default function CustomFormB() {
               </section>
             )}
 
+            {canShowDetails && requiresWish && (
+              <section className="custom-form-question bg-white border border-sf-line rounded-md p-6 sm:p-8">
+                <h2 className="text-lg font-medium text-sf-ink mb-2">
+                  <label htmlFor="gift-ritual-wish">3. 魔法儀式願望</label>
+                </h2>
+                <p id="gift-ritual-wish-help" className="text-sm text-sf-muted mb-4 font-body leading-relaxed">
+                  請用自己的話寫下一個願望。下方每則範例都是一個願望，內容可自由設定，請勿詛咒他人。
+                </p>
+                <textarea
+                  id="gift-ritual-wish"
+                  aria-describedby="gift-ritual-wish-help"
+                  required
+                  rows={4}
+                  maxLength={GIFT_WISH_MAX_LENGTH}
+                  value={wish}
+                  onChange={event => setWish(event.target.value)}
+                  placeholder="我希望……"
+                  className="w-full border border-sf-line-strong px-4 py-3 text-sm font-body focus:outline-none focus:border-sf-accent/50"
+                />
+                <ul className="mt-4 space-y-2 text-sm font-body text-sf-text leading-relaxed">
+                  {giftWishExamples.map(([label, example]) => (
+                    <li key={label}><span className="font-medium">{label}</span>　「{example}」</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             {canShowDetails &&
               braceletSteps.map((item, index) => (
                 <section
@@ -812,7 +875,7 @@ export default function CustomFormB() {
                       className="text-lg font-medium text-sf-ink"
                       style={{ fontFamily: "'Noto Sans TC', sans-serif" }}
                     >
-                      {index + 3}. {item.title}
+                      {index + (requiresWish ? 4 : 3)}. {item.title}
                     </h2>
                     {!item.required &&
                       item.title !== "完成！付完訂金後記得加入 LINE" && (
@@ -832,13 +895,13 @@ export default function CustomFormB() {
           </div>
 
           <div className="flex items-center justify-between">
-            <Link href="/custom">
+            <Link href={giftPreview ? `/products/${GIFT_BUNDLE_2027_PRODUCT_ID}` : orderHref ?? "/custom"}>
               <button
                 type="button"
                 className="flex items-center gap-1.5 px-4 py-2.5 text-sm font-body text-sf-muted hover:text-sf-ink border border-sf-line-strong hover:border-sf-accent/50 transition-colors rounded-full"
               >
                 <ArrowLeft className="w-4 h-4" />
-                返回方案頁
+                {giftPreview ? "返回商品頁" : orderHref ? "返回訂單" : "返回方案頁"}
               </button>
             </Link>
 

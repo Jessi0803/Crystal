@@ -175,7 +175,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/custom/:form(form|form-b|form-c|form-d)",
+      "source": "/custom/:form(form|form-b|form-c|form-d|form-2027-gift)",
       "destination": "/index.html"
     },
     {

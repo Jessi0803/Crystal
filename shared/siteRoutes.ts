@@ -1,10 +1,11 @@
 import { getJournalArticle } from "./journal";
+import { GIFT_BUNDLE_2027_FORM_PATH } from "./giftBundle2027";
 
 const standalone = new Set([
   "/", "/products", "/quiz", "/custom", "/knowledge", "/journal", "/shopping-guide",
   "/crystal-workshop", "/contact", "/about", "/checkout", "/checkout/start", "/login",
   "/register", "/forgot-password", "/member", "/reset-password", "/verify-email", "/terms",
-  "/privacy",
+  "/privacy", GIFT_BUNDLE_2027_FORM_PATH,
 ]);
 
 export function isSiteRoute(path: string) {

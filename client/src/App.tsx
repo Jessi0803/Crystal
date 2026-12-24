@@ -15,6 +15,7 @@ import Footer from "./components/Footer";
 import CartDrawer from "./components/CartDrawer";
 import { useLocation, useSearch } from "wouter";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { GIFT_BUNDLE_2027_FORM_PATH } from "@shared/giftBundle2027";
 
 const Journal = lazy(() => import("./pages/Journal"));
 const JournalArticle = lazy(() => import("./pages/JournalArticle"));
@@ -24,6 +25,7 @@ const Quiz = lazy(() => import("./pages/Quiz"));
 const Custom = lazy(() => import("./pages/Custom"));
 const CustomForm = lazy(() => import("./pages/CustomForm"));
 const CustomFormB = lazy(() => import("./pages/CustomFormB"));
+const GiftBundle2027Form = lazy(() => import("./pages/CustomFormB").then(module => ({ default: module.GiftBundle2027Form })));
 const CustomFormC = lazy(() => import("./pages/CustomFormC"));
 const CustomFormD = lazy(() => import("./pages/CustomFormD"));
 const ShoppingGuide = lazy(() => import("./pages/ShoppingGuide"));
@@ -154,6 +156,7 @@ function Router() {
       <Route path="/custom" component={Custom} />
       <Route path="/custom/form" component={CustomForm} />
       <Route path="/custom/form-b" component={CustomFormB} />
+      <Route path={GIFT_BUNDLE_2027_FORM_PATH} component={GiftBundle2027Form} />
       <Route path="/custom/form-c" component={CustomFormC} />
       <Route path="/custom/form-d" component={CustomFormD} />
       <Route path="/knowledge" component={KnowledgeRedirect} />

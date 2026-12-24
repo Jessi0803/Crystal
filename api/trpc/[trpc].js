@@ -4931,6 +4931,23 @@ function resolveCustomSpec(value) {
   return CUSTOM_SPECS[isCustomSpecCode(value) ? value : DEFAULT_CUSTOM_SPEC_CODE];
 }
 
+// shared/customFormAccess.ts
+function canFillCustomForm(paymentStatus) {
+  return paymentStatus === "paid" || paymentStatus === "confirmed" || paymentStatus === "transfer_pending";
+}
+
+// shared/giftBundle2027.ts
+var GIFT_BUNDLE_2027_PRODUCT_ID = "2027-gift-bundle";
+var GIFT_WISH_MAX_LENGTH = 1e3;
+var GIFT_BUNDLE_SEPARATE_CHECKOUT_MESSAGE = "2027 \u5927\u79AE\u5305\u9700\u5168\u984D\u4ED8\u6B3E\uFF0C\u8ACB\u8207\u8A02\u88FD\u8A02\u91D1\u5546\u54C1\u5206\u958B\u7D50\u5E33\u3002";
+var GIFT_PLANS = [
+  { id: "gift-2027-standard", requiresWish: false },
+  { id: "gift-2027-ritual", requiresWish: true }
+];
+function getGiftBundle2027Plan(optionId) {
+  return GIFT_PLANS.find((plan) => plan.id === optionId);
+}
+
 // server/bankAccountSettings.ts
 import { eq as eq12 } from "drizzle-orm";
 import { TRPCError as TRPCError8 } from "@trpc/server";
@@ -5410,6 +5427,15 @@ async function normalizePurchaseOptionItems(items) {
     if (!product || product.active === false) {
       throw new TRPCError9({ code: "BAD_REQUEST", message: `\u300C${item.name}\u300D\u5DF2\u4E0D\u5B58\u5728\u6216\u4E0D\u53EF\u8CFC\u8CB7\u3002` });
     }
+    const isGiftBundle = productId === GIFT_BUNDLE_2027_PRODUCT_ID;
+    if (isGiftBundle) {
+      if (!getGiftBundle2027Plan(item.purchaseOptionId)) {
+        throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u9078\u64C7 2027 \u5927\u79AE\u5305\u7684\u8CFC\u8CB7\u7D44\u5408\u3002" });
+      }
+      if (item.wristSize != null || item.wristSizeSelections?.length || item.claspType || item.fitPreference) {
+        throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u5728\u4ED8\u6B3E\u5F8C\u586B\u5BEB 2027 \u5927\u79AE\u5305\u7684\u624B\u934A\u8A02\u88FD\u9700\u6C42\u3002" });
+      }
+    }
     const claspSurcharge = getClaspSurcharge(item, product);
     const fitPreference = product.category !== "custom" && product.showFitPreference !== false ? item.fitPreference : void 0;
     if (!item.purchaseOptionId) {
@@ -5448,7 +5474,7 @@ async function normalizePurchaseOptionItems(items) {
       };
     }
     const option = product?.purchaseOptions?.find((candidate) => candidate.id === item.purchaseOptionId);
-    if (!product || !option || option.active === false) {
+    if (!option || option.active === false || isGiftBundle && option.type === "combo") {
       throw new TRPCError9({ code: "BAD_REQUEST", message: `\u300C${item.name}\u300D\u7684\u8CFC\u8CB7\u65B9\u6848\u5DF2\u4E0D\u53EF\u8CFC\u8CB7\u3002` });
     }
     const requestedQuantity = requestedOptionQuantity.get(`${productId}:${item.purchaseOptionId}`) ?? item.quantity;
@@ -5940,6 +5966,9 @@ var orderRouter = router({
         return !NON_PRODUCT_ORDER_ITEM_IDS.includes(productId);
       }).some(isCustomCheckoutItem);
       if (isCustomDepositCheckout) {
+        if (data.items.some((item) => (item.baseProductId ?? item.id) === GIFT_BUNDLE_2027_PRODUCT_ID)) {
+          ctx.addIssue({ code: "custom", message: GIFT_BUNDLE_SEPARATE_CHECKOUT_MESSAGE, path: ["items"] });
+        }
         if (!/^09\d{8}$/.test(data.buyerPhone.replace(/\s/g, ""))) {
           ctx.addIssue({
             code: "custom",
@@ -6449,11 +6478,13 @@ var orderRouter = router({
         "custom-deposit-product",
         "tarot-crystal-deposit-product",
         "chakra-crystal-deposit-product",
-        "numerology-crystal-deposit-product"
+        "numerology-crystal-deposit-product",
+        GIFT_BUNDLE_2027_PRODUCT_ID
       ]),
       orderItemId: z4.number().int().positive().optional(),
       itemIndex: z4.number().int().positive().optional(),
-      customerNote: z4.string().min(1).max(1e4)
+      customerNote: z4.string().min(1).max(1e4),
+      wish: z4.string().trim().max(GIFT_WISH_MAX_LENGTH).optional()
     })
   ).mutation(async ({ input, ctx }) => {
     const db = await getDb();
@@ -6463,8 +6494,12 @@ var orderRouter = router({
       throw new TRPCError9({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u8A02\u55AE" });
     }
     assertOrderAccess(order, ctx, input);
-    if (!order.isCustomOrder) {
+    const isGiftBundle = input.productId === GIFT_BUNDLE_2027_PRODUCT_ID;
+    if (!isGiftBundle && !order.isCustomOrder) {
       throw new TRPCError9({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u4E0D\u662F\u8A02\u88FD\u8A02\u91D1\u8A02\u55AE" });
+    }
+    if (isGiftBundle && (!input.orderItemId || !input.itemIndex)) {
+      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u5F9E\u8A02\u55AE\u9801\u958B\u555F\u9019\u4EFD\u5927\u79AE\u5305\u7684\u8A02\u88FD\u8868\u55AE" });
     }
     const hasMatchingProduct = order.items.some((item) => item.productId === input.productId);
     if (!hasMatchingProduct) {
@@ -6478,17 +6513,32 @@ var orderRouter = router({
     if (itemIndex < 1 || itemIndex > targetItem.quantity) {
       throw new TRPCError9({ code: "BAD_REQUEST", message: "\u5BA2\u88FD\u8868\u55AE\u4EF6\u6578\u8207\u8A02\u55AE\u5546\u54C1\u4E0D\u7B26" });
     }
-    const canSubmit = order.paymentStatus === "paid" || order.paymentStatus === "confirmed" || order.paymentStatus === "transfer_pending";
-    if (!canSubmit) {
-      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u5B8C\u6210\u4ED8\u6B3E\u5F8C\u518D\u586B\u5BEB\u8A02\u88FD\u9700\u6C42" });
+    if (!canFillCustomForm(order.paymentStatus)) {
+      throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u5B8C\u6210\u4ED8\u6B3E\u6216\u9001\u51FA\u8F49\u5E33\u8CC7\u6599\uFF0C\u518D\u586B\u5BEB\u8A02\u88FD\u9700\u6C42" });
     }
-    if (order.orderStatus === "cancelled" || order.paymentStatus === "failed" || order.paymentStatus === "cancelled") {
+    if (order.orderStatus === "cancelled") {
       throw new TRPCError9({ code: "BAD_REQUEST", message: "\u6B64\u8A02\u55AE\u72C0\u614B\u7121\u6CD5\u586B\u5BEB\u8A02\u88FD\u9700\u6C42" });
+    }
+    let customerNote = input.customerNote;
+    if (isGiftBundle) {
+      const plan = getGiftBundle2027Plan(targetItem.purchaseOptionId);
+      if (!plan) {
+        throw new TRPCError9({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u9019\u4EFD\u5927\u79AE\u5305\u7684\u8CFC\u8CB7\u7D44\u5408" });
+      }
+      if (plan.requiresWish) {
+        if (!input.wish) {
+          throw new TRPCError9({ code: "BAD_REQUEST", message: "\u8ACB\u586B\u5BEB\u4E00\u500B\u9B54\u6CD5\u5100\u5F0F\u9858\u671B" });
+        }
+        customerNote += `
+
+\u9B54\u6CD5\u5100\u5F0F\u9858\u671B\uFF1A${input.wish}`;
+      }
+      customerNote = customerNote.replace(/【客製需求(開始|結束)：/g, "\u3014\u5BA2\u88FD\u9700\u6C42$1\uFF1A");
     }
     const saved = await saveCustomConsultationNote({
       merchantTradeNo: input.merchantTradeNo,
       productId: input.productId,
-      customerNote: input.customerNote,
+      customerNote,
       orderItemId: input.orderItemId,
       itemIndex: input.itemIndex,
       expectedNote: order.customerNote
@@ -9219,6 +9269,7 @@ var CATEGORY_LABELS = {
   necklace: "\u9805\u934A",
   pendant: "\u540A\u98FE",
   "energy-perfume": "\u80FD\u91CF\u9999\u6C34",
+  men: "\u7537\u6B3E",
   other: "\u5176\u4ED6",
   custom: "\u8A02\u88FD",
   test: "\u6E2C\u8A66"
@@ -11914,6 +11965,11 @@ function productSeo(product, availability) {
   }
   const option = product.purchaseOptions?.find((item) => item.active !== false);
   const sizes = buildWristSizes(product.wristSizeMin, product.wristSizeMax);
+  const materials = Array.from(new Set(
+    richTextToPlainText(product.crystalType ?? "").split(/(?:^|[｜|\r\n])\s*功效[：:]/)[0].split(/[、，,｜|\r\n]+/).map((item) => item.trim().replace(/^(?:水晶(?:材質)?|材質)[：:]\s*/, "")).filter(Boolean)
+  ));
+  const titleMaterials = materials.filter((material) => material.length <= 12 && !/[：:。；;]/.test(material) && !name.includes(material)).slice(0, 2);
+  const wristSize = hasProductWristSize(product) ? `${sizes.length > 1 ? `${sizes[0]}\u2013${sizes.at(-1)}` : sizes[0]} cm` : void 0;
   const size = Number(
     sizes.includes(DEFAULT_WRIST_SIZE) ? DEFAULT_WRIST_SIZE : sizes[0]
   );
@@ -11947,14 +12003,15 @@ function productSeo(product, availability) {
     }
   ];
   return {
-    title: `${name}\uFF5C${SITE_NAME}`,
+    title: [name, titleMaterials.join("\u30FB"), SITE_NAME].filter(Boolean).join("\uFF5C"),
     description,
     path: path3,
     image,
     name,
     noindex,
     jsonLd,
-    price
+    price,
+    specifications: { materials, wristSize }
   };
 }
 
@@ -12007,11 +12064,20 @@ function renderProductPage(template, seo, snapshot) {
     ] : []
   ].join("\n    ");
   const serializedPage = superjson2.stringify(snapshot).replace(/</g, "\\u003c");
+  const { materials = [], wristSize } = seo.specifications ?? {};
+  const specifications = materials.length || wristSize ? `<section>
+      <h2>\u5546\u54C1\u898F\u683C</h2>
+      <dl>
+        ${materials.length ? `<dt>\u6750\u8CEA</dt><dd>${escapeHtml2(materials.join("\u3001"))}</dd>` : ""}
+        ${wristSize ? `<dt>\u53EF\u9078\u624B\u570D</dt><dd>${escapeHtml2(wristSize)}</dd>` : ""}
+      </dl>
+    </section>` : "";
   const content = `<main class="mx-auto max-w-5xl px-6 py-8">
     <p><a href="/products">\u6240\u6709\u5546\u54C1</a></p>
     <h1>${escapeHtml2(seo.name)}</h1>
     <p>${escapeHtml2(seo.description)}</p>
     ${seo.price ? `<p>NT$ ${seo.price.toLocaleString("zh-TW")}</p>` : ""}
+    ${specifications}
   </main>`;
   return template.replace(/<title>[^]*?<\/title>/, "").replace(/<meta (?:name="description"|property="og:[^"]+")[^>]*>/g, "").replace(
     "</head>",
