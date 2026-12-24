@@ -1042,11 +1042,6 @@ function ProductDetailPage({ id }: { id?: string }) {
             )}
 
             {/* Qty + Add to Cart */}
-            {isGiftBundle && (
-              <p className="mb-3 text-sm font-body text-sf-muted">
-                結帳時一次付清。線上付款成功後，或轉帳後送出末五碼與截圖，訂單頁會自動跳出填表提醒。
-              </p>
-            )}
             {product.category !== "custom" && <div ref={ctaRef} className="flex items-center gap-4 mb-6">
               <div className="flex items-center rounded-full border border-sf-line-strong">
                 <button
