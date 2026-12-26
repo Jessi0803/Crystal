@@ -9,7 +9,11 @@ import { isLimitedEventProduct, LIMITED_EVENT_CATEGORY } from "@shared/limitedEv
 import { toast } from "sonner";
 import { BrandImageMark } from "./BrandMark";
 
-const monthlyCategory = { id: "monthly", label: "每月限量" };
+const allProductsLink = { href: "/products", label: "查看全部商品" };
+const limitedEventLink = {
+  href: `/products?category=${LIMITED_EVENT_CATEGORY.id}`,
+  label: LIMITED_EVENT_CATEGORY.label,
+};
 
 // 功效分類圖示：Lucide 細線圖示（ISC 授權，可免費商用），風格與導覽列其他圖示一致
 const effectSeriesLinks: { label: string; href: string; desc: string; icon: LucideIcon }[] = [
@@ -93,7 +97,13 @@ function useProductListPrefetch() {
 }
 
 // 商品分類下拉選單
-function CategoryDropdown({ onProductsIntent }: { onProductsIntent?: () => void }) {
+function CategoryDropdown({
+  categoryLinks,
+  onProductsIntent,
+}: {
+  categoryLinks: readonly { href: string; label: string }[];
+  onProductsIntent?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [effectOpen, setEffectOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -137,24 +147,23 @@ function CategoryDropdown({ onProductsIntent }: { onProductsIntent?: () => void 
       {open && (
         <div className="absolute top-full left-1/2 -translate-x-1/2 mt-4 w-64 z-50">
           <div aria-hidden="true" className="pointer-events-none absolute -top-[4px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-white border-l border-t border-sf-line rotate-45" />
-          <div className="storefront-category-dropdown rounded-md bg-white border border-sf-line shadow-[0_12px_32px_rgb(75_52_44/0.1)]">
+          <div className="storefront-category-dropdown scrollbar-hide rounded-md bg-white border border-sf-line shadow-[0_12px_32px_rgb(75_52_44/0.1)]">
             <div className="px-5 pt-4 pb-3 border-b border-sf-line">
               <p className="text-[0.6rem] tracking-[0.2em] text-sf-muted uppercase">SHOP BY CATEGORY</p>
             </div>
-            <div className="border-b border-sf-line px-5 py-3">
-              <Link href="/products">
-                <div
-                  onMouseEnter={onProductsIntent}
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-between cursor-pointer group"
-                >
-                  <span className="text-[0.65rem] tracking-[0.15em] text-sf-text group-hover:text-sf-ink transition-colors">
-                    查看全部商品
-                  </span>
-                  <span className="text-[0.65rem] text-sf-muted group-hover:text-sf-ink transition-colors">→</span>
-                </div>
+            {categoryLinks.map(({ href, label }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setOpen(false)}
+                className="group flex items-center justify-between border-b border-sf-line px-5 py-3"
+              >
+                <span className="text-[0.65rem] tracking-[0.15em] text-sf-text group-hover:text-sf-ink transition-colors">
+                  {label}
+                </span>
+                <span aria-hidden="true" className="text-[0.65rem] text-sf-muted group-hover:text-sf-ink transition-colors">→</span>
               </Link>
-            </div>
+            ))}
             <div className="border-b border-sf-line bg-sf-selected px-5 py-3">
               <Link href="/products?category=custom" onMouseEnter={onProductsIntent} onFocus={onProductsIntent}>
                 <div
@@ -227,7 +236,7 @@ export default function Navbar() {
     enabled: false,
     select: products => products.some(isLimitedEventProduct),
   });
-  const featuredCategories = hasLimitedEventProducts ? [monthlyCategory, LIMITED_EVENT_CATEGORY] : [monthlyCategory];
+  const categoryLinks = hasLimitedEventProducts ? [limitedEventLink, allProductsLink] : [allProductsLink];
   const { data: siteSettings } = trpc.siteSettings.public.useQuery(undefined, {
     refetchInterval: 15_000,
     refetchOnMount: "always",
@@ -308,14 +317,12 @@ export default function Navbar() {
 
               {/* Left nav: 每月限量、商品分類、購物說明 */}
               <nav className="hidden lg:flex items-center gap-6">
-                {featuredCategories.map(category => (
-                  <Link key={category.id} href={`/products?category=${category.id}`} onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
-                    <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
-                      {category.label}
-                    </span>
-                  </Link>
-                ))}
-                <CategoryDropdown onProductsIntent={prefetchProducts} />
+                <Link href="/products?category=monthly" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
+                  <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
+                    每月限量
+                  </span>
+                </Link>
+                <CategoryDropdown categoryLinks={categoryLinks} onProductsIntent={prefetchProducts} />
                 <Link href="/crystal-workshop">
                   <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
                     水晶創業班
@@ -366,17 +373,16 @@ export default function Navbar() {
         {mobileOpen && (
           <div className="fixed inset-x-0 bottom-0 top-14 z-50 overflow-y-auto overscroll-contain border-t border-sf-line bg-white lg:hidden">
             <nav className="mx-auto flex min-h-full max-w-[1440px] flex-col gap-0 px-4 py-4">
-              {featuredCategories.map(category => (
-                <Link key={category.id} href={`/products?category=${category.id}`} onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
-                  <span onClick={closeMobileMenu} className="block py-3 text-sm tracking-[0.1em] font-body text-sf-text border-b border-sf-line hover:text-sf-accent transition-colors">
-                    {category.label}
-                  </span>
-                </Link>
-              ))}
+              <Link href="/products?category=monthly" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
+                <span onClick={closeMobileMenu} className="block py-3 text-sm tracking-[0.1em] font-body text-sf-text border-b border-sf-line hover:text-sf-accent transition-colors">
+                  每月限量
+                </span>
+              </Link>
 
               {/* 商品分類展開 */}
               <div>
                 <button
+                  aria-expanded={mobileCatOpen}
                   onClick={() => {
                     prefetchProducts();
                     setMobileCatOpen((v) => !v);
@@ -388,12 +394,17 @@ export default function Navbar() {
                 </button>
                 {mobileCatOpen && (
                   <div className="bg-sf-cream border-b border-sf-line">
-                    <Link href="/products" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
-                      <div onClick={closeMobileMenu} className="flex items-center justify-between px-5 py-3 hover:bg-sf-selected transition-colors cursor-pointer">
-                        <span className="text-xs tracking-[0.1em] text-sf-text">查看全部商品</span>
-                        <span className="text-xs text-sf-muted">→</span>
-                      </div>
-                    </Link>
+                    {categoryLinks.map(({ href, label }) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        onClick={closeMobileMenu}
+                        className="flex items-center justify-between px-5 py-3 hover:bg-sf-selected transition-colors"
+                      >
+                        <span className="text-xs tracking-[0.1em] text-sf-text">{label}</span>
+                        <span aria-hidden="true" className="text-xs text-sf-muted">→</span>
+                      </Link>
+                    ))}
                     <Link href="/products?category=custom" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
                       <div onClick={closeMobileMenu} className="flex items-center justify-between bg-sf-selected px-5 py-3 transition-colors cursor-pointer">
                         <span className="text-xs tracking-[0.1em] text-sf-accent font-medium">訂製方案</span>
