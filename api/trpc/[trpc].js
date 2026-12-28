@@ -3617,6 +3617,19 @@ function validateProductUnpublishTime(scheduledUnpublishAt, scheduledPublishAt, 
   return null;
 }
 
+// shared/imageSources.ts
+function isGoogleDriveImageUrl(src) {
+  const value = src?.trim();
+  if (!value) return false;
+  try {
+    const url = new URL(value.replace(/^(?:\/\/)?(?=[\w-]+\.)/, "https://"));
+    const host = url.hostname.replace(/\.$/, "");
+    return /(^|\.)(drive\.google\.com|docs\.google\.com|drive\.usercontent\.google\.com|googledrive\.com|drive\.googleusercontent\.com)$/.test(host) || host.endsWith(".googleusercontent.com") && url.pathname.startsWith("/d/") || (host === "googleapis.com" || host.endsWith(".googleapis.com")) && url.pathname.startsWith("/drive/");
+  } catch {
+    return false;
+  }
+}
+
 // server/ecpay.ts
 import crypto2 from "crypto";
 var usePaymentSandbox = process.env.ECPAY_SANDBOX === "true";
@@ -5407,6 +5420,8 @@ async function normalizePurchaseOptionItems(items) {
   return items.map((item) => {
     const productId = item.baseProductId ?? item.id;
     const product = productById.get(productId);
+    const staleDriveImage = isGoogleDriveImageUrl(item.image);
+    const cartImage = staleDriveImage ? void 0 : item.image;
     if (product && isProductUnpublishDue(product.scheduledUnpublishAt)) {
       throw new TRPCError9({ code: "BAD_REQUEST", message: `\u300C${product.name}\u300D\u5DF2\u4E0B\u67B6\uFF0C\u8ACB\u5F9E\u8CFC\u7269\u888B\u79FB\u9664\u3002` });
     }
@@ -5428,7 +5443,7 @@ async function normalizePurchaseOptionItems(items) {
           purchaseOptionLabel: topic.label
         }),
         price: getTarotDepositPrice(product.price, topic),
-        image: item.image || product.image,
+        image: cartImage || product.image,
         purchaseOptionLabel: topic.label,
         purchaseOptionUsesOwnStock: false,
         // 規格放 snapshot，塔羅主題仍佔著 purchaseOptionId，兩者不衝突
@@ -5478,7 +5493,7 @@ async function normalizePurchaseOptionItems(items) {
           fitPreference
         }),
         price: basePrice2 + claspSurcharge,
-        image: product.image || item.image,
+        image: product.image || cartImage,
         configurationSnapshot: buildOrderItemConfigurationSnapshot({
           productName: product.name,
           spec: specDetail,
@@ -5500,6 +5515,7 @@ async function normalizePurchaseOptionItems(items) {
       throw new TRPCError9({ code: "BAD_REQUEST", message: `\u300C${product.name}\uFF08${option.label}\uFF09\u300D\u5EAB\u5B58\u4E0D\u8DB3\u3002` });
     }
     const optionProductName = `${product.name}\uFF08${option.label}\uFF09`;
+    const optionImage = (staleDriveImage ? option.image : cartImage) || product.image;
     if (option.type === "combo") {
       const groups = option.wristSizeGroups ?? [];
       if (groups.length === 0) {
@@ -5529,7 +5545,7 @@ async function normalizePurchaseOptionItems(items) {
           fitPreference
         }),
         price: price + claspSurcharge,
-        image: item.image || product.image,
+        image: optionImage,
         purchaseOptionLabel: option.label,
         purchaseOptionUsesOwnStock: option.stock != null,
         configurationSnapshot: buildOrderItemConfigurationSnapshot({
@@ -5563,7 +5579,7 @@ async function normalizePurchaseOptionItems(items) {
         fitPreference
       }),
       price: basePrice + claspSurcharge,
-      image: item.image || product.image,
+      image: optionImage,
       purchaseOptionLabel: option.label,
       purchaseOptionUsesOwnStock: option.stock != null,
       configurationSnapshot: buildOrderItemConfigurationSnapshot({
@@ -9457,6 +9473,17 @@ function sanitizeRichText(value) {
 function sanitizeBenefits(values) {
   return values.map(sanitizeRichText).filter((value) => !isRichTextEmpty(value));
 }
+function hasDriveRichTextImage(value) {
+  if (!isRichTextHtml(value)) return false;
+  let found = false;
+  sanitizeHtml(value, {
+    ...SANITIZE_OPTIONS,
+    onOpenTag: (tag, attributes) => {
+      if (tag === "img" && isGoogleDriveImageUrl(attributes.src)) found = true;
+    }
+  });
+  return found;
+}
 
 // server/blobStorage.ts
 import crypto7 from "node:crypto";
@@ -9479,7 +9506,7 @@ function isBlobConfigured() {
 }
 async function putPublicImage(folder, data, contentType) {
   if (!isBlobConfigured()) {
-    throw new BlobUploadError("NOT_CONFIGURED", "\u6B64\u74B0\u5883\u672A\u8A2D\u5B9A\u5716\u7247\u4E0A\u50B3\uFF0C\u8ACB\u6539\u7528\u5716\u7247\u7DB2\u5740");
+    throw new BlobUploadError("NOT_CONFIGURED", "\u6B64\u74B0\u5883\u5C1A\u672A\u8A2D\u5B9A\u5716\u7247\u4E0A\u50B3");
   }
   if (data.byteLength > MAX_UPLOAD_IMAGE_BYTES) {
     throw new BlobUploadError("TOO_LARGE", "\u5716\u7247\u592A\u5927\uFF0C\u8ACB\u5C0F\u65BC 3MB");
@@ -9517,6 +9544,9 @@ var WristSizePriceRuleSchema = z9.object({
   maxWristSize: wristSizeSchema,
   price: z9.number().int().min(0)
 });
+var DRIVE_IMAGE_MESSAGE = "\u8ACB\u9078\u64C7\u5716\u7247\u6A94\u4E0A\u50B3\uFF0C\u5546\u54C1\u5716\u7247\u4E0D\u80FD\u4F7F\u7528 Google Drive \u9023\u7D50";
+var isSupportedProductImage = (src) => !isGoogleDriveImageUrl(src);
+var productImageSchema = z9.string().min(1).refine(isSupportedProductImage, DRIVE_IMAGE_MESSAGE);
 var PurchaseOptionSchema = z9.object({
   id: z9.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
   label: z9.string().trim().min(1).max(40),
@@ -9526,7 +9556,7 @@ var PurchaseOptionSchema = z9.object({
   description: z9.string().trim().max(120).optional(),
   stock: z9.number().int().min(-1).nullable().optional(),
   active: z9.boolean().default(true),
-  image: z9.string().trim().nullable().optional(),
+  image: z9.string().trim().refine(isSupportedProductImage, DRIVE_IMAGE_MESSAGE).nullable().optional(),
   wristSizePriceRules: z9.array(WristSizePriceRuleSchema).default([]),
   wristSizeGroups: z9.array(z9.object({
     id: z9.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
@@ -9545,13 +9575,15 @@ var ProductInputSchema = z9.object({
   originalPrice: z9.number().int().min(0).nullable().optional(),
   priceRange: z9.string().nullable().optional(),
   depositRange: z9.string().optional(),
-  image: z9.string().min(1),
-  images: z9.array(z9.string().min(1)).default([]),
+  image: productImageSchema,
+  images: z9.array(productImageSchema).default([]),
   tags: z9.array(z9.string()).default([]),
   description: z9.string().default(""),
   story: z9.string().default(""),
   // 功效說明可為富文字 HTML，存檔前一律清理
-  benefits: z9.array(z9.string().max(RICH_TEXT_MAX_LENGTH, "\u529F\u6548\u8AAA\u660E\u5167\u5BB9\u904E\u9577")).default([]).transform(sanitizeBenefits),
+  benefits: z9.array(
+    z9.string().max(RICH_TEXT_MAX_LENGTH, "\u529F\u6548\u8AAA\u660E\u5167\u5BB9\u904E\u9577").refine((value) => !hasDriveRichTextImage(value), DRIVE_IMAGE_MESSAGE)
+  ).default([]).transform(sanitizeBenefits),
   suitableFor: z9.array(z9.string()).default([]),
   howToUse: z9.array(z9.string()).default([]),
   disclaimer: z9.string().default(""),
@@ -10114,14 +10146,13 @@ async function getProductReviewSummary(productId) {
 }
 
 // server/routers/reviews.ts
+var reviewImageSchema = z10.string().trim().max(1024, "\u5716\u7247\u7DB2\u5740\u904E\u9577").refine(isSafeImageSrc, "\u5716\u7247\u7DB2\u5740\u9700\u70BA https:// \u6216\u7AD9\u5167\u8DEF\u5F91").refine((src) => !isGoogleDriveImageUrl(src), "\u8ACB\u9078\u64C7\u5716\u7247\u6A94\u4E0A\u50B3\uFF0C\u56DE\u994B\u5716\u7247\u4E0D\u80FD\u4F7F\u7528 Google Drive \u9023\u7D50");
 var reviewInputSchema = z10.object({
   productId: z10.string().trim().min(1, "\u8ACB\u9078\u64C7\u5546\u54C1").max(64, "\u5546\u54C1\u4EE3\u865F\u904E\u9577"),
   displayName: z10.string().trim().min(1, "\u8ACB\u8F38\u5165\u986F\u793A\u540D\u7A31").max(REVIEW_DISPLAY_NAME_MAX_LENGTH, `\u986F\u793A\u540D\u7A31\u6700\u591A ${REVIEW_DISPLAY_NAME_MAX_LENGTH} \u5B57`),
   rating: z10.number().int("\u8A55\u5206\u9700\u70BA\u6574\u6578").min(1, "\u8A55\u5206\u81F3\u5C11 1 \u661F").max(5, "\u8A55\u5206\u6700\u591A 5 \u661F"),
   content: z10.string().trim().min(1, "\u8ACB\u8F38\u5165\u56DE\u994B\u5167\u5BB9").max(REVIEW_CONTENT_MAX_LENGTH, `\u56DE\u994B\u5167\u5BB9\u6700\u591A ${REVIEW_CONTENT_MAX_LENGTH} \u5B57`),
-  images: z10.array(
-    z10.string().trim().max(1024, "\u5716\u7247\u7DB2\u5740\u904E\u9577").refine(isSafeImageSrc, "\u5716\u7247\u7DB2\u5740\u9700\u70BA https:// \u6216\u7AD9\u5167\u8DEF\u5F91")
-  ).max(REVIEW_MAX_IMAGES, `\u6700\u591A ${REVIEW_MAX_IMAGES} \u5F35\u5716\u7247`).default([]),
+  images: z10.array(reviewImageSchema).max(REVIEW_MAX_IMAGES, `\u6700\u591A ${REVIEW_MAX_IMAGES} \u5F35\u5716\u7247`).default([]),
   status: z10.enum(REVIEW_STATUSES),
   isFeatured: z10.boolean().default(false),
   sortOrder: z10.number().int("\u6392\u5E8F\u9700\u70BA\u6574\u6578").min(-9999).max(9999)
@@ -10157,9 +10188,7 @@ var customerReviewInputSchema = z10.object({
   orderItemId: z10.number().int("\u8A02\u55AE\u54C1\u9805\u4E0D\u6B63\u78BA").positive("\u8A02\u55AE\u54C1\u9805\u4E0D\u6B63\u78BA"),
   rating: z10.number().int("\u8A55\u5206\u9700\u70BA\u6574\u6578").min(1, "\u8ACB\u7D66 1 \u5230 5 \u661F").max(5, "\u8ACB\u7D66 1 \u5230 5 \u661F"),
   content: z10.string().trim().min(1, "\u8ACB\u8F38\u5165\u5546\u54C1\u5FC3\u5F97").max(REVIEW_CONTENT_MAX_LENGTH, `\u5546\u54C1\u5FC3\u5F97\u6700\u591A ${REVIEW_CONTENT_MAX_LENGTH} \u5B57`),
-  images: z10.array(
-    z10.string().trim().max(1024, "\u5716\u7247\u7DB2\u5740\u904E\u9577").refine(isSafeImageSrc, "\u5716\u7247\u7DB2\u5740\u9700\u70BA https:// \u6216\u7AD9\u5167\u8DEF\u5F91")
-  ).max(REVIEW_MAX_IMAGES, `\u6700\u591A ${REVIEW_MAX_IMAGES} \u5F35\u5716\u7247`).default([]),
+  images: z10.array(reviewImageSchema).max(REVIEW_MAX_IMAGES, `\u6700\u591A ${REVIEW_MAX_IMAGES} \u5F35\u5716\u7247`).default([]),
   anonymous: z10.boolean().default(false)
 });
 async function uploadReviewImage(input) {

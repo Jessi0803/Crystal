@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { resolve } from "node:path";
 const E2E_BASE_URL = `http://127.0.0.1:${process.env.E2E_PORT || 3100}`;
 
 async function selectCustomFormChoice(button: Locator) {
@@ -50,6 +51,27 @@ export async function loginAsAdminByCookie(page: Page) {
   await setSessionCookie(page, "e2e-admin@example.com");
   await page.goto("/admin/orders");
   await expect(page).toHaveURL(/\/admin\/orders/);
+}
+
+export async function selectProductImage(page: Page, imageUrl: string, option?: number) {
+  await page.route(/\/api\/trpc\/product\.uploadProductImage\?batch=1$/, async (route) => {
+    const upload = route.request().postDataJSON()["0"].json;
+    expect(upload.contentType).toBe("image/jpeg");
+    expect(upload.dataBase64).toBeTruthy();
+    await route.fulfill({ json: [{ result: { data: { json: { url: imageUrl } } } }] });
+  }, { times: 1 });
+  const file = resolve("client/public", "." + imageUrl);
+  const dialog = page.getByRole("dialog");
+  if (option == null) {
+    await expect(dialog.getByRole("button", { name: "選擇圖片（可多選）", exact: true })).toBeEnabled();
+    await dialog.locator('input[type="file"][multiple]').setInputFiles(file);
+  } else {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser", { timeout: 10_000 }),
+      dialog.getByRole("button", { name: `選擇方案 ${option} 的圖片`, exact: true }).click(),
+    ]);
+    await chooser.setFiles(file);
+  }
 }
 
 /** 一般會員身分；不導頁，呼叫端自行決定要去哪一頁 */

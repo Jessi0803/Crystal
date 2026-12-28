@@ -29,7 +29,7 @@ export function isBlobConfigured() {
 /** 上傳公開圖片到 Vercel Blob，路徑為 <folder>/<時間戳>-<亂數>.<副檔名>，不會覆蓋既有檔案 */
 export async function putPublicImage(folder: string, data: Buffer, contentType: UploadableImageType) {
   if (!isBlobConfigured()) {
-    throw new BlobUploadError("NOT_CONFIGURED", "此環境未設定圖片上傳，請改用圖片網址");
+    throw new BlobUploadError("NOT_CONFIGURED", "此環境尚未設定圖片上傳");
   }
   if (data.byteLength > MAX_UPLOAD_IMAGE_BYTES) {
     throw new BlobUploadError("TOO_LARGE", "圖片太大，請小於 3MB");

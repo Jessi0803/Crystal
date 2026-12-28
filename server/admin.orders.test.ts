@@ -320,7 +320,7 @@ describe("2027 gift bundle checkout and consultation", () => {
         id: GIFT_BUNDLE_2027_PRODUCT_ID,
         name: "2027 大禮包",
         price: 2999,
-        image: "",
+        image: "/images/gift-bundle.jpg",
         active: true,
         category: "other",
         purchaseOptions: [
@@ -347,6 +347,24 @@ describe("2027 gift bundle checkout and consultation", () => {
       );
     }
   );
+
+  it("stores the current product image when the shopping bag still contains an old Drive link", async () => {
+    const checkout = checkoutInput("credit");
+    await createPublicCaller().order.createAndPay({
+      ...checkout,
+      items: [{
+        ...checkout.items[0],
+        id: GIFT_BUNDLE_2027_PRODUCT_ID,
+        purchaseOptionId: "gift-2027-standard",
+        image: "https://drive.google.com/thumbnail?id=old-image&sz=w1600",
+      }],
+    });
+
+    expect(createOrderMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.arrayContaining([expect.objectContaining({ productImage: "/images/gift-bundle.jpg" })])
+    );
+  });
 
   it("requires a bundle plan and rejects combining it with an existing deposit item", async () => {
     const caller = createPublicCaller();

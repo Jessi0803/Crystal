@@ -15,6 +15,7 @@ import { adminProcedure, publicProcedure, rateLimitedProtectedProcedure, rateLim
 import type { TrpcContext } from "../_core/context";
 import { enforceRateLimit } from "../_core/rateLimit";
 import { isProductUnpublishDue } from "@shared/productSchedule";
+import { isGoogleDriveImageUrl } from "@shared/imageSources";
 import {
   generateMerchantTradeNo,
   buildCreditPaymentParams,
@@ -591,6 +592,9 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
   return items.map((item) => {
     const productId = item.baseProductId ?? item.id;
     const product = productById.get(productId);
+    // 既有購物袋可能仍保留搬遷前的 Drive 縮圖。
+    const staleDriveImage = isGoogleDriveImageUrl(item.image);
+    const cartImage = staleDriveImage ? undefined : item.image;
     if (product && isProductUnpublishDue(product.scheduledUnpublishAt)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: `「${product.name}」已下架，請從購物袋移除。` });
     }
@@ -614,7 +618,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
           purchaseOptionLabel: topic.label,
         }),
         price: getTarotDepositPrice(product.price, topic),
-        image: item.image || product.image,
+        image: cartImage || product.image,
         purchaseOptionLabel: topic.label,
         purchaseOptionUsesOwnStock: false,
         // 規格放 snapshot，塔羅主題仍佔著 purchaseOptionId，兩者不衝突
@@ -668,7 +672,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
           fitPreference,
         }),
         price: basePrice + claspSurcharge,
-        image: product.image || item.image,
+        image: product.image || cartImage,
         configurationSnapshot: buildOrderItemConfigurationSnapshot({
           productName: product.name,
           spec: specDetail,
@@ -690,6 +694,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
       throw new TRPCError({ code: "BAD_REQUEST", message: `「${product.name}（${option.label}）」庫存不足。` });
     }
     const optionProductName = `${product.name}（${option.label}）`;
+    const optionImage = (staleDriveImage ? option.image : cartImage) || product.image;
     if (option.type === "combo") {
       const groups = option.wristSizeGroups ?? [];
       if (groups.length === 0) {
@@ -719,7 +724,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
           fitPreference,
         }),
         price: price + claspSurcharge,
-        image: item.image || product.image,
+        image: optionImage,
         purchaseOptionLabel: option.label,
         purchaseOptionUsesOwnStock: option.stock != null,
         configurationSnapshot: buildOrderItemConfigurationSnapshot({
@@ -757,7 +762,7 @@ async function normalizePurchaseOptionItems(items: CheckoutItem[]): Promise<Norm
         fitPreference,
       }),
       price: basePrice + claspSurcharge,
-      image: item.image || product.image,
+      image: optionImage,
       purchaseOptionLabel: option.label,
       purchaseOptionUsesOwnStock: option.stock != null,
       configurationSnapshot: buildOrderItemConfigurationSnapshot({

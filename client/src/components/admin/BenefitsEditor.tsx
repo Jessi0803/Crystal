@@ -21,13 +21,11 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { compressImage } from "@/lib/imageCompression";
-import { normalizeImageUrl } from "@/lib/purchaseOptions";
 import { benefitsEditorExtensions } from "@/lib/richTextExtensions";
 import {
   RICH_TEXT_COLORS,
   RICH_TEXT_FONT_SIZES,
   RICH_TEXT_IMAGE_SIZES,
-  isSafeImageSrc,
   isSafeLinkHref,
   toRichTextHtml,
   type RichTextAlignment,
@@ -85,8 +83,6 @@ function normalizeLinkInput(value: string) {
   return `https://${trimmed}`;
 }
 
-type Panel = "link" | "image" | null;
-
 function useToolbarState(editor: Editor) {
   return useEditorState({
     editor,
@@ -113,21 +109,19 @@ function useToolbarState(editor: Editor) {
 
 function Toolbar({ editor, onPickImage, uploading }: { editor: Editor; onPickImage: () => void; uploading: boolean }) {
   const state = useToolbarState(editor);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
 
-  const togglePanel = (next: Panel) => {
-    setPanel((current) => (current === next ? null : next));
-    if (next === "link") setLinkValue(state.linkHref);
-    if (next === "image") setImageUrl("");
+  const toggleLink = () => {
+    setLinkOpen(!linkOpen);
+    if (!linkOpen) setLinkValue(state.linkHref);
   };
 
   const applyLink = () => {
     const href = normalizeLinkInput(linkValue);
     if (!href) {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
-      setPanel(null);
+      setLinkOpen(false);
       return;
     }
     if (!isSafeLinkHref(href)) {
@@ -141,17 +135,7 @@ function Toolbar({ editor, onPickImage, uploading }: { editor: Editor; onPickIma
     } else {
       editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
     }
-    setPanel(null);
-  };
-
-  const insertImageUrl = () => {
-    const src = normalizeImageUrl(imageUrl);
-    if (!isSafeImageSrc(src)) {
-      toast.error("請輸入 https 開頭的圖片網址");
-      return;
-    }
-    editor.chain().focus().setImage({ src }).run();
-    setPanel(null);
+    setLinkOpen(false);
   };
 
   const setAlign = (align: RichTextAlignment) => {
@@ -245,10 +229,10 @@ function Toolbar({ editor, onPickImage, uploading }: { editor: Editor; onPickIma
           <ListOrdered className="h-4 w-4" />
         </ToolButton>
         <Divider />
-        <ToolButton label="超連結" active={state.link || panel === "link"} onClick={() => togglePanel("link")}>
+        <ToolButton label="超連結" active={state.link || linkOpen} onClick={toggleLink}>
           <Link2 className="h-4 w-4" />
         </ToolButton>
-        <ToolButton label="插入圖片" active={panel === "image"} disabled={uploading} onClick={() => togglePanel("image")}>
+        <ToolButton label={uploading ? "圖片上傳中" : "選擇圖片"} disabled={uploading} onClick={onPickImage}>
           <ImagePlus className="h-4 w-4" />
         </ToolButton>
         <Divider />
@@ -266,7 +250,7 @@ function Toolbar({ editor, onPickImage, uploading }: { editor: Editor; onPickIma
         </ToolButton>
       </div>
 
-      {panel === "link" && (
+      {linkOpen && (
         <div className="flex items-center gap-1.5 border-t border-[oklch(0.9_0_0)] px-2 py-2">
           <input
             autoFocus
@@ -290,45 +274,13 @@ function Toolbar({ editor, onPickImage, uploading }: { editor: Editor; onPickIma
               title="移除連結"
               onClick={() => {
                 editor.chain().focus().extendMarkRange("link").unsetLink().run();
-                setPanel(null);
+                setLinkOpen(false);
               }}
               className={smallButtonClass}
             >
               <Unlink className="h-3.5 w-3.5" />
             </button>
           )}
-        </div>
-      )}
-
-      {panel === "image" && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-[oklch(0.9_0_0)] px-2 py-2">
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => {
-              setPanel(null);
-              onPickImage();
-            }}
-            className={smallButtonClass}
-          >
-            {uploading ? "上傳中…" : "從電腦選擇圖片"}
-          </button>
-          <span className="text-[11px] font-body text-[oklch(0.55_0_0)]">或</span>
-          <input
-            value={imageUrl}
-            onChange={(event) => setImageUrl(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                insertImageUrl();
-              }
-            }}
-            placeholder="貼上圖片網址（可用 Google Drive 連結）"
-            className={inputClass}
-          />
-          <button type="button" onClick={insertImageUrl} className={smallButtonClass}>
-            插入
-          </button>
         </div>
       )}
 
@@ -386,6 +338,12 @@ export default function BenefitsEditor({ value, onChange }: BenefitsEditorProps)
     extensions: benefitsEditorExtensions,
     content: toRichTextHtml(value),
     editorProps: {
+      transformPastedHTML: (html) => {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        template.content.querySelectorAll("img").forEach((image) => image.remove());
+        return template.innerHTML;
+      },
       attributes: {
         class: "rich-content rich-content-editor",
         "aria-label": "功效說明",

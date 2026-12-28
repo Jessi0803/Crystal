@@ -1,4 +1,5 @@
 import sanitizeHtml from "sanitize-html";
+import { isGoogleDriveImageUrl } from "@shared/imageSources";
 import {
   RICH_TEXT_ALLOWED_CLASSES,
   RICH_TEXT_ALLOWED_TAGS,
@@ -43,4 +44,16 @@ export function sanitizeRichText(value: string) {
 /** 功效說明：清理並去掉空白內容 */
 export function sanitizeBenefits(values: string[]) {
   return values.map(sanitizeRichText).filter((value) => !isRichTextEmpty(value));
+}
+
+export function hasDriveRichTextImage(value: string) {
+  if (!isRichTextHtml(value)) return false;
+  let found = false;
+  sanitizeHtml(value, {
+    ...SANITIZE_OPTIONS,
+    onOpenTag: (tag, attributes) => {
+      if (tag === "img" && isGoogleDriveImageUrl(attributes.src)) found = true;
+    },
+  });
+  return found;
 }

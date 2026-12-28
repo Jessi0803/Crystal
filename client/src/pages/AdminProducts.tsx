@@ -568,7 +568,6 @@ function ProductModal({
         }
       : DEFAULT_FORM
   );
-  const [imageUrlInput, setImageUrlInput] = useState("");
   const [compressing, setCompressing] = useState(false);
   // 所有方案共用一個檔案選擇器，用索引記住上傳目標
   const optionImageInputRef = useRef<HTMLInputElement>(null);
@@ -857,7 +856,7 @@ function ProductModal({
       const url = await uploadCompressedImage(file);
       updatePurchaseOption(targetIndex, "image", url);
     } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : "圖片上傳失敗，請改用圖片網址");
+      toast.error(error instanceof Error && error.message ? error.message : "圖片上傳失敗，請重試");
     }
     setCompressing(false);
   };
@@ -919,20 +918,10 @@ function ProductModal({
         });
       }
     } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : "圖片上傳失敗，請改用圖片網址");
+      toast.error(error instanceof Error && error.message ? error.message : "圖片上傳失敗，請重試");
     }
     setCompressing(false);
     e.target.value = "";
-  };
-
-  const handleAddImageUrl = () => {
-    const url = normalizeImageUrl(imageUrlInput);
-    if (!url) return;
-    setForm((p) => {
-      const images = [...p.images, url];
-      return { ...p, images, image: images[0] ?? "" };
-    });
-    setImageUrlInput("");
   };
 
   const handleRemoveImage = (index: number) => {
@@ -955,7 +944,7 @@ function ProductModal({
 
     const galleryImages = form.images.map(normalizeImageUrl).filter(Boolean);
     const imageUrl = galleryImages[0];
-    if (!imageUrl) { toast.error("請至少上傳或加入一張圖片"); return; }
+    if (!imageUrl) { toast.error("請至少上傳一張圖片"); return; }
     const scheduledPublishAt = parseScheduledTime(form.scheduledPublishAt);
     if (form.scheduledPublishAt && !scheduledPublishAt) { toast.error("請填寫正確的預約上架時間"); return; }
     if (scheduledPublishAt && scheduledPublishAt.getTime() <= Date.now()) {
@@ -1168,10 +1157,10 @@ function ProductModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 overflow-y-auto py-8 px-4">
-      <div className="bg-white w-full max-w-lg shadow-xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="product-modal-heading" className="bg-white w-full max-w-lg shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[oklch(0.93_0_0)]">
-          <h2 className="text-base font-medium text-[oklch(0.1_0_0)]" style={{ fontFamily: "'Noto Serif TC', serif", fontWeight: 300 }}>
+          <h2 id="product-modal-heading" className="text-base font-medium text-[oklch(0.1_0_0)]" style={{ fontFamily: "'Noto Serif TC', serif", fontWeight: 300 }}>
             {editing ? "編輯商品" : "新增商品"}
           </h2>
           <button onClick={onClose} className="text-[oklch(0.5_0_0)] hover:text-[oklch(0.1_0_0)]">
@@ -1218,43 +1207,22 @@ function ProductModal({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  disabled={compressing}
                   className="aspect-square border border-dashed border-[oklch(0.78_0_0)] bg-[oklch(0.98_0_0)] flex flex-col items-center justify-center gap-1.5 text-xs font-body text-[oklch(0.45_0_0)] hover:border-[oklch(0.25_0_0)]"
                 >
                   <ImageIcon className="w-5 h-5" />
                   加圖片
                 </button>
               </div>
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-2 px-3 py-2 text-xs font-body border border-[oklch(0.86_0_0)] text-[oklch(0.35_0_0)] hover:border-[oklch(0.2_0_0)] w-full"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  {compressing ? "上傳中…" : "選擇圖片（可多選）"}
-                </button>
-                <div className="flex gap-2">
-                  <input
-                    value={imageUrlInput}
-                    onChange={(e) => setImageUrlInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleAddImageUrl();
-                      }
-                    }}
-                    placeholder="或貼上圖片網址"
-                    className="min-w-0 flex-1 border border-[oklch(0.86_0_0)] px-3 py-2 text-xs font-body outline-none focus:border-[oklch(0.2_0_0)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddImageUrl}
-                    className="shrink-0 border border-[oklch(0.86_0_0)] px-3 py-2 text-xs font-body text-[oklch(0.35_0_0)] hover:border-[oklch(0.2_0_0)]"
-                  >
-                    加入
-                  </button>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={compressing}
+                className="flex w-full items-center gap-2 border border-[oklch(0.86_0_0)] px-3 py-2 font-body text-xs text-[oklch(0.35_0_0)] hover:border-[oklch(0.2_0_0)] disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {compressing ? "上傳中…" : "選擇圖片（可多選）"}
+              </button>
             </div>
             <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFileChange} />
           </div>
@@ -1614,27 +1582,17 @@ function ProductModal({
                             </div>
                           )}
                         </div>
-                        <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex-1 min-w-0">
                           <button
                             type="button"
                             onClick={() => pickPurchaseOptionImage(index)}
-                            className="flex items-center justify-center gap-1.5 w-full border border-[oklch(0.86_0_0)] px-3 py-2 text-xs font-body text-[oklch(0.35_0_0)] hover:border-[oklch(0.2_0_0)]"
+                            aria-label={`選擇方案 ${index + 1} 的圖片`}
+                            disabled={compressing}
+                            className="flex items-center justify-center gap-1.5 w-full border border-[oklch(0.86_0_0)] px-3 py-2 text-xs font-body text-[oklch(0.35_0_0)] hover:border-[oklch(0.2_0_0)] disabled:opacity-50"
                           >
                             <Upload className="w-3.5 h-3.5" />
-                            上傳圖片
+                            選擇圖片
                           </button>
-                          {option.image.startsWith("data:") ? (
-                            <p className="px-3 py-2 text-xs font-body text-[oklch(0.45_0_0)] border border-dashed border-[oklch(0.88_0_0)]">
-                              已上傳圖片
-                            </p>
-                          ) : (
-                            <input
-                              value={option.image}
-                              onChange={(e) => updatePurchaseOption(index, "image", e.target.value)}
-                              placeholder="或貼上方案圖片網址"
-                              className="w-full border border-[oklch(0.86_0_0)] px-3 py-2 text-xs font-body outline-none focus:border-[oklch(0.2_0_0)]"
-                            />
-                          )}
                         </div>
                       </div>
                       <p className="mt-1 text-[11px] font-body text-[oklch(0.55_0_0)]">

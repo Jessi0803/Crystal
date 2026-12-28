@@ -82,3 +82,29 @@ describe("商品主要與次要色系", () => {
     expect(stored.secondaryColor).toBe("藍色系");
   });
 });
+
+describe("商品圖片來源", () => {
+  const driveUrl = "https://drive.google.com/thumbnail?id=image-id&sz=w1600";
+
+  it.each([
+    { image: driveUrl },
+    { images: ["//drive.usercontent.google.com/download?id=image-id"] },
+    { purchaseOptions: [{ id: "standard", label: "標準", price: 1500, image: driveUrl }] },
+    { benefits: ['<p>功效</p><img src="https://drive&#46;google.com/file/d/image-id/view">'] },
+  ])("拒絕儲存 Drive 圖片 %#", async (fields) => {
+    await expect(caller().update({ ...input, ...fields })).rejects.toThrow("商品圖片不能使用 Google Drive 連結");
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
+  it("接受站內圖片和 Blob 圖片，功效說明仍可附一般 Drive 超連結", async () => {
+    const image = "https://store.public.blob.vercel-storage.com/products/bracelet.jpg";
+    await caller().update({
+      ...input,
+      image,
+      images: [image, input.image],
+      benefits: [`<p><a href="${driveUrl}">檔案</a></p><img src="${image}">`],
+    });
+    expect(stored).toMatchObject({ image, images: [image, input.image] });
+    expect((stored.benefits as string[])[0]).toContain("drive.google.com");
+  });
+});

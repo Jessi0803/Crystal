@@ -36,6 +36,11 @@ import { resolveMemberIdentity } from "../memberOrderAccess";
 import { getUserByOpenId } from "../db";
 import { ANONYMOUS_DISPLAY_NAME, resolveReviewDisplayName } from "../reviewDisplayName";
 import { isSafeImageSrc } from "@shared/richText";
+import { isGoogleDriveImageUrl } from "@shared/imageSources";
+
+const reviewImageSchema = z.string().trim().max(1024, "圖片網址過長")
+  .refine(isSafeImageSrc, "圖片網址需為 https:// 或站內路徑")
+  .refine((src) => !isGoogleDriveImageUrl(src), "請選擇圖片檔上傳，回饋圖片不能使用 Google Drive 連結");
 
 export const reviewInputSchema = z.object({
   productId: z.string().trim().min(1, "請選擇商品").max(64, "商品代號過長"),
@@ -51,13 +56,7 @@ export const reviewInputSchema = z.object({
     .min(1, "請輸入回饋內容")
     .max(REVIEW_CONTENT_MAX_LENGTH, `回饋內容最多 ${REVIEW_CONTENT_MAX_LENGTH} 字`),
   images: z
-    .array(
-      z
-        .string()
-        .trim()
-        .max(1024, "圖片網址過長")
-        .refine(isSafeImageSrc, "圖片網址需為 https:// 或站內路徑")
-    )
+    .array(reviewImageSchema)
     .max(REVIEW_MAX_IMAGES, `最多 ${REVIEW_MAX_IMAGES} 張圖片`)
     .default([]),
   status: z.enum(REVIEW_STATUSES),
@@ -107,13 +106,7 @@ export const customerReviewInputSchema = z.object({
     .min(1, "請輸入商品心得")
     .max(REVIEW_CONTENT_MAX_LENGTH, `商品心得最多 ${REVIEW_CONTENT_MAX_LENGTH} 字`),
   images: z
-    .array(
-      z
-        .string()
-        .trim()
-        .max(1024, "圖片網址過長")
-        .refine(isSafeImageSrc, "圖片網址需為 https:// 或站內路徑")
-    )
+    .array(reviewImageSchema)
     .max(REVIEW_MAX_IMAGES, `最多 ${REVIEW_MAX_IMAGES} 張圖片`)
     .default([]),
   anonymous: z.boolean().default(false),

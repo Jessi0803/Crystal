@@ -92,9 +92,12 @@ const ClassTextAlign = TextAlign.extend({
 
 /** 圖片：只保留 src、alt，位置與大小以 class 表示 */
 export const RichTextImage = Image.extend({
-  // 貼上的圖片只接受 https 或站內路徑
+  // 載入已儲存的圖片時保留 https 或站內路徑
   parseHTML() {
     return [{ tag: "img[src]", getAttrs: (element) => (isSafeImageSrc(element.getAttribute("src") ?? "") ? null : false) }];
+  },
+  addInputRules() {
+    return [];
   },
   addAttributes() {
     return {

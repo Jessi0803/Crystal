@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loginAsAdminByCookie } from "./helpers";
+import { loginAsAdminByCookie, selectProductImage } from "./helpers";
 
 // 手機版有固定購買列（StickyBuyBar），頁面上會有兩顆「加入購物袋」，
 // 所以一律從商品選項區 #product-options 內點。
@@ -17,18 +17,17 @@ test("admin can create a product and edit its inline stock", async ({ page }, te
 
   await page.goto("/admin/products");
   await expect(page.locator("body")).toContainText("商品管理");
-  await page.getByRole("button", { name: "新增商品" }).click();
+  await page.getByRole("button", { name: "新增商品", exact: true }).click();
 
-  await page.locator('input[placeholder="或貼上圖片網址"]').fill("/images/d-design/d001.jpg");
-  await page.getByRole("button", { name: "加入" }).click();
-  await expect(page.locator('img[src="/images/d-design/d001.jpg"]')).toBeVisible();
+  await selectProductImage(page, "/images/d-design/d001.jpg");
+  await expect(page.getByRole("dialog").locator('img[src="/images/d-design/d001.jpg"]')).toBeVisible();
   await page.locator('input[placeholder="例：紫水晶手鍊"]').fill(productName);
   await page.locator('input[placeholder="1200"]').fill("777");
   await page.locator('input[placeholder="紫水晶, 愛情"]').fill("E2E, 後台");
-  await page.locator('input[type="number"]').last().fill("3");
-  await page.locator("textarea").first().fill("E2E 後台新增商品測試功效");
+  await page.getByLabel(/初始庫存/).fill("3");
+  await page.getByLabel("功效說明", { exact: true }).fill("E2E 後台新增商品測試功效");
   await page.locator("textarea").last().fill("白水晶");
-  await page.getByRole("button", { name: "新增商品" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "新增商品", exact: true }).click();
 
   await expect(page.locator("body")).toContainText(productName);
 
@@ -50,20 +49,19 @@ test("admin can choose which clasp options a product shows", async ({ page }, te
 
   await page.goto("/admin/products");
   await expect(page.locator("body")).toContainText("商品管理");
-  await page.getByRole("button", { name: "新增商品" }).click();
+  await page.getByRole("button", { name: "新增商品", exact: true }).click();
 
-  await page.locator('input[placeholder="或貼上圖片網址"]').fill("/images/d-design/d003.jpg");
-  await page.getByRole("button", { name: "加入" }).click();
-  await expect(page.locator('img[src="/images/d-design/d003.jpg"]')).toBeVisible();
+  await selectProductImage(page, "/images/d-design/d003.jpg");
+  await expect(page.getByRole("dialog").locator('img[src="/images/d-design/d003.jpg"]')).toBeVisible();
   await page.locator('input[placeholder="例：紫水晶手鍊"]').fill(productName);
   await page.locator('input[placeholder="1200"]').fill("888");
   await page.locator('input[placeholder="紫水晶, 愛情"]').fill("E2E, 扣具");
-  await page.locator('input[type="number"]').last().fill("2");
-  await page.locator("textarea").first().fill("後台扣具選項測試");
+  await page.getByLabel(/初始庫存/).fill("2");
+  await page.getByLabel("功效說明", { exact: true }).fill("後台扣具選項測試");
   await page.locator("textarea").last().fill("白水晶");
   await page.getByLabel(/彈力繩/).uncheck();
   await page.getByLabel(/龍蝦扣/).uncheck();
-  await page.getByRole("button", { name: "新增商品" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "新增商品", exact: true }).click();
   await expect(page.locator("body")).toContainText(productName);
 
   await page.goto("/products");
@@ -89,20 +87,19 @@ test("admin can set a product wrist size range shown on storefront", async ({ pa
 
   await page.goto("/admin/products");
   await expect(page.locator("body")).toContainText("商品管理");
-  await page.getByRole("button", { name: "新增商品" }).click();
+  await page.getByRole("button", { name: "新增商品", exact: true }).click();
 
-  await page.locator('input[placeholder="或貼上圖片網址"]').fill("/images/d-design/d001.jpg");
-  await page.getByRole("button", { name: "加入" }).click();
-  await expect(page.locator('img[src="/images/d-design/d001.jpg"]')).toBeVisible();
+  await selectProductImage(page, "/images/d-design/d001.jpg");
+  await expect(page.getByRole("dialog").locator('img[src="/images/d-design/d001.jpg"]')).toBeVisible();
   await page.locator('input[placeholder="例：紫水晶手鍊"]').fill(productName);
   await page.locator('input[placeholder="1200"]').fill("888");
   await page.locator('input[placeholder="紫水晶, 愛情"]').fill("E2E, 手圍");
-  await page.locator('input[type="number"]').last().fill("2");
-  await page.locator("textarea").first().fill("後台手圍範圍測試");
+  await page.getByLabel(/初始庫存/).fill("2");
+  await page.getByLabel("功效說明", { exact: true }).fill("後台手圍範圍測試");
   await page.locator("textarea").last().fill("白水晶");
   await page.getByLabel("最小手圍（cm）").fill("14");
   await page.getByLabel("最大手圍（cm）").fill("16");
-  await page.getByRole("button", { name: "新增商品" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "新增商品", exact: true }).click();
   await expect(page.locator("body")).toContainText(productName);
 
   await page.goto("/products");
@@ -125,16 +122,15 @@ test("admin can set wrist size price rules used on storefront", async ({ page },
 
   await page.goto("/admin/products");
   await expect(page.locator("body")).toContainText("商品管理");
-  await page.getByRole("button", { name: "新增商品" }).click();
+  await page.getByRole("button", { name: "新增商品", exact: true }).click();
 
-  await page.locator('input[placeholder="或貼上圖片網址"]').fill("/images/d-design/d005.jpg");
-  await page.getByRole("button", { name: "加入" }).click();
-  await expect(page.locator('img[src="/images/d-design/d005.jpg"]')).toBeVisible();
+  await selectProductImage(page, "/images/d-design/d005.jpg");
+  await expect(page.getByRole("dialog").locator('img[src="/images/d-design/d005.jpg"]')).toBeVisible();
   await page.locator('input[placeholder="例：紫水晶手鍊"]').fill(productName);
   await page.locator('input[placeholder="1200"]').fill("1580");
   await page.locator('input[placeholder="紫水晶, 愛情"]').fill("E2E, 手圍價格");
-  await page.locator('input[type="number"]').last().fill("2");
-  await page.locator("textarea").first().fill("後台手圍價格測試");
+  await page.getByLabel(/初始庫存/).fill("2");
+  await page.getByLabel("功效說明", { exact: true }).fill("後台手圍價格測試");
   await page.locator("textarea").last().fill("白水晶");
 
   const addRule = page.getByRole("button", { name: "新增手圍價格" });
@@ -148,7 +144,7 @@ test("admin can set wrist size price rules used on storefront", async ({ page },
   await page.getByLabel("手圍價格 3 最大手圍").fill("19");
   await page.getByLabel("手圍價格 3 價格").fill("1680");
 
-  await page.getByRole("button", { name: "新增商品" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "新增商品", exact: true }).click();
   await expect(page.locator("body")).toContainText(productName);
 
   await page.goto("/products");
@@ -174,16 +170,15 @@ test("admin can set a purchase option image shown on storefront and in cart", as
 
   await page.goto("/admin/products");
   await expect(page.locator("body")).toContainText("商品管理");
-  await page.getByRole("button", { name: "新增商品" }).click();
+  await page.getByRole("button", { name: "新增商品", exact: true }).click();
 
-  await page.locator('input[placeholder="或貼上圖片網址"]').fill(galleryImage);
-  await page.getByRole("button", { name: "加入" }).click();
-  await expect(page.locator(`img[src="${galleryImage}"]`)).toBeVisible();
+  await selectProductImage(page, galleryImage);
+  await expect(page.getByRole("dialog").locator(`img[src="${galleryImage}"]`)).toBeVisible();
   await page.locator('input[placeholder="例：紫水晶手鍊"]').fill(productName);
   await page.locator('input[placeholder="1200"]').fill("990");
   await page.locator('input[placeholder="紫水晶, 愛情"]').fill("E2E, 方案圖片");
-  await page.locator('input[type="number"]').last().fill("5");
-  await page.locator("textarea").first().fill("後台方案圖片測試");
+  await page.getByLabel(/初始庫存/).fill("5");
+  await page.getByLabel("功效說明", { exact: true }).fill("後台方案圖片測試");
   await page.locator("textarea").last().fill("白水晶");
 
   // 方案一沒有圖片，方案二帶自己的圖片
@@ -192,15 +187,17 @@ test("admin can set a purchase option image shown on storefront and in cart", as
   await page.locator('input[placeholder="男款"]').nth(0).fill("女款");
   await addOption.click();
   await page.locator('input[placeholder="男款"]').nth(1).fill("男款");
-  await page.locator('input[placeholder="或貼上方案圖片網址"]').nth(1).fill(optionImage);
+  await selectProductImage(page, optionImage, 2);
+  await expect(page.getByRole("dialog").locator(`img[src="${optionImage}"]`)).toBeVisible();
 
-  await page.getByRole("button", { name: "新增商品" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "新增商品", exact: true }).click();
   await expect(page.locator("body")).toContainText(productName);
 
   // 重開編輯視窗，確認方案圖片有存下來
   await page.locator('input[placeholder="搜尋商品名稱或分類"]').fill(productName);
   await page.getByRole("button", { name: "編輯", exact: true }).click();
-  await expect(page.locator('input[placeholder="或貼上方案圖片網址"]').nth(1)).toHaveValue(optionImage);
+  await expect(page.getByRole("dialog").locator(`img[src="${optionImage}"]`)).toBeVisible();
+  await expect(page.getByPlaceholder(/貼上.*圖片網址/)).toHaveCount(0);
   await page.getByRole("button", { name: "取消" }).click();
 
   await page.goto("/products");

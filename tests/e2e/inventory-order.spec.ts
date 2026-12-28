@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import dotenv from "dotenv";
 import { readFileSync } from "node:fs";
 import mysql, { type RowDataPacket } from "mysql2/promise";
-import { fillDomesticHomeCheckout, loginAsAdminByCookie, proceedThroughCheckoutGate } from "./helpers";
+import { fillDomesticHomeCheckout, loginAsAdminByCookie, proceedThroughCheckoutGate, selectProductImage } from "./helpers";
 
 // 手機版有固定購買列（StickyBuyBar），頁面上會有兩顆「加入購物袋」，
 // 所以一律從商品選項區 #product-options 內點。
@@ -41,18 +41,17 @@ async function createUniqueStockProduct(page: Page, productName: string, stock: 
   await loginAsAdminByCookie(page);
   await page.goto("/admin/products");
   await expect(page.locator("body")).toContainText("商品管理");
-  await page.getByRole("button", { name: "新增商品" }).click();
-  await page.locator('input[placeholder="或貼上圖片網址"]').fill("/images/d-design/d001.jpg");
-  await page.getByRole("button", { name: "加入" }).click();
+  await page.getByRole("button", { name: "新增商品", exact: true }).click();
+  await selectProductImage(page, "/images/d-design/d001.jpg");
   const newProductForm = page.getByRole("heading", { name: "新增商品" }).locator("../..");
   await expect(newProductForm.locator('img[src="/images/d-design/d001.jpg"]')).toBeVisible();
   await page.locator('input[placeholder="例：紫水晶手鍊"]').fill(productName);
   await page.locator('input[placeholder="1200"]').fill("777");
   await page.locator('input[placeholder="紫水晶, 愛情"]').fill("E2E, 庫存");
-  await page.locator('input[type="number"]').last().fill(String(stock));
-  await page.locator("textarea").first().fill("E2E 庫存訂單測試");
+  await page.getByLabel(/初始庫存/).fill(String(stock));
+  await page.getByLabel("功效說明", { exact: true }).fill("E2E 庫存訂單測試");
   await page.locator("textarea").last().fill("白水晶");
-  await page.getByRole("button", { name: "新增商品" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "新增商品", exact: true }).click();
   await page.locator('input[placeholder="搜尋商品名稱或分類"]').fill(productName);
   await expect(page.getByRole("button", { name: `編輯 ${productName} 庫存` })).toHaveText(String(stock));
 }

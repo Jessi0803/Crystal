@@ -13,10 +13,11 @@ import { getProductSalesTotals } from "../orderDb";
 import { CUSTOM_PRODUCT_IDS } from "@shared/const";
 import { getGiftBundle2027Plan, GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 import { isEligibleForTopSellers } from "@shared/topSellers";
+import { isGoogleDriveImageUrl } from "@shared/imageSources";
 import { products as legacyProducts } from "../../client/src/lib/data";
 import { RICH_TEXT_MAX_LENGTH } from "@shared/richText";
 import { findLegacyProduct, normalizeProductCategories, toFrontendProduct } from "../productCatalog";
-import { sanitizeBenefits } from "../richTextSanitize";
+import { hasDriveRichTextImage, sanitizeBenefits } from "../richTextSanitize";
 import { BlobUploadError, UPLOADABLE_IMAGE_TYPES, putPublicImage } from "../blobStorage";
 
 const ImageUploadInputSchema = z.object({
@@ -51,6 +52,10 @@ const WristSizePriceRuleSchema = z.object({
   price: z.number().int().min(0),
 });
 
+const DRIVE_IMAGE_MESSAGE = "請選擇圖片檔上傳，商品圖片不能使用 Google Drive 連結";
+const isSupportedProductImage = (src: string) => !isGoogleDriveImageUrl(src);
+const productImageSchema = z.string().min(1).refine(isSupportedProductImage, DRIVE_IMAGE_MESSAGE);
+
 const PurchaseOptionSchema = z.object({
   id: z.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
   label: z.string().trim().min(1).max(40),
@@ -60,7 +65,7 @@ const PurchaseOptionSchema = z.object({
   description: z.string().trim().max(120).optional(),
   stock: z.number().int().min(-1).nullable().optional(),
   active: z.boolean().default(true),
-  image: z.string().trim().nullable().optional(),
+  image: z.string().trim().refine(isSupportedProductImage, DRIVE_IMAGE_MESSAGE).nullable().optional(),
   wristSizePriceRules: z.array(WristSizePriceRuleSchema).default([]),
   wristSizeGroups: z.array(z.object({
     id: z.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/),
@@ -80,13 +85,16 @@ const ProductInputSchema = z.object({
   originalPrice: z.number().int().min(0).nullable().optional(),
   priceRange: z.string().nullable().optional(),
   depositRange: z.string().optional(),
-  image: z.string().min(1),
-  images: z.array(z.string().min(1)).default([]),
+  image: productImageSchema,
+  images: z.array(productImageSchema).default([]),
   tags: z.array(z.string()).default([]),
   description: z.string().default(""),
   story: z.string().default(""),
   // 功效說明可為富文字 HTML，存檔前一律清理
-  benefits: z.array(z.string().max(RICH_TEXT_MAX_LENGTH, "功效說明內容過長")).default([]).transform(sanitizeBenefits),
+  benefits: z.array(
+    z.string().max(RICH_TEXT_MAX_LENGTH, "功效說明內容過長")
+      .refine((value) => !hasDriveRichTextImage(value), DRIVE_IMAGE_MESSAGE)
+  ).default([]).transform(sanitizeBenefits),
   suitableFor: z.array(z.string()).default([]),
   howToUse: z.array(z.string()).default([]),
   disclaimer: z.string().default(""),
