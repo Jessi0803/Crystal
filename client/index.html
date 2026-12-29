@@ -23,7 +23,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Noto+Serif+TC:wght@300;400;500&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Allura&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- initial-page-content -->
+      <nav aria-label="商品導覽" class="mx-auto max-w-5xl px-6 py-8">
+        <a href="/products" class="underline underline-offset-4">探索水晶飾品</a>
+      </nav>
+      <!-- /initial-page-content -->
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <!--
       原本這裡有 umami 分析的 script，但它的環境變數從未設定，建置後會留下未替換的

@@ -5,6 +5,7 @@ import { productPath, productSeo } from "../client/src/lib/productSeo";
 import { dbProducts, productInventory } from "../drizzle/schema";
 import { SITE_ORIGIN } from "../shared/journal";
 import { SITE_NAME } from "../shared/branding";
+import { replaceInitialPageContent } from "../shared/initialPageContent";
 import { isProductUnpublishDue } from "../shared/productSchedule";
 import {
   PRODUCT_PAGE_DATA_ID,
@@ -84,15 +85,15 @@ function renderProductPage(
     ${specifications}
   </main>`;
 
-  return template
+  const html = template
     .replace(/<title>[^]*?<\/title>/, "")
     .replace(/<meta (?:name="description"|property="og:[^"]+")[^>]*>/g, "")
     .replace(
       "</head>",
       () =>
         `    ${head}\n    <script id="${PRODUCT_PAGE_DATA_ID}" type="application/json">${serializedPage}</script>\n  </head>`
-    )
-    .replace('<div id="root"></div>', () => `<div id="root">${content}</div>`);
+    );
+  return replaceInitialPageContent(html, content);
 }
 
 async function findProductPage(id: string): Promise<ProductPageSnapshot> {

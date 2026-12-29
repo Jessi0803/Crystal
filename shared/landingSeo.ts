@@ -24,6 +24,27 @@ export const landingPages = [
     file: "shopping-guide/index.html",
   },
   {
+    path: "/contact",
+    heading: "聯絡我們",
+    title: `聯絡我們｜官方 LINE 與客服｜${SITE_NAME}`,
+    description: "透過 LaFleur Crystal 官方 LINE 或 Instagram 聯繫我們，詢問水晶飾品挑選、客製設計與訂單問題，或查看付款、配送及退換貨說明。",
+    file: "contact/index.html",
+  },
+  {
+    path: "/terms",
+    heading: "服務條款",
+    title: `服務條款｜訂單、付款與客製商品｜${SITE_NAME}`,
+    description: "查閱 LaFleur Crystal 官網服務條款，了解會員帳號、訂單成立、付款方式、客製商品訂金與尾款，以及配送與退換貨規則。",
+    file: "terms/index.html",
+  },
+  {
+    path: "/privacy",
+    heading: "隱私政策",
+    title: `隱私權政策｜個人資料與 Cookie｜${SITE_NAME}`,
+    description: "了解 LaFleur Crystal 如何蒐集、使用、保存與保護會員、訂單及客製資料，並查閱 Cookie 的用途與行使個人資料權利的方式。",
+    file: "privacy/index.html",
+  },
+  {
     path: "/about",
     heading: "品牌故事",
     title: `品牌故事｜天然水晶選材與手鍊設計｜${SITE_NAME}`,

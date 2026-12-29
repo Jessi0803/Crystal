@@ -6,6 +6,9 @@ import { renderJournalArticleHtml } from "../shared/journalHtml";
 import { journalNotes } from "../shared/journalNotes";
 import { SITE_NAME } from "../shared/branding";
 import { landingPages } from "../shared/landingSeo";
+import { replaceInitialPageContent } from "../shared/initialPageContent";
+import { products } from "../client/src/lib/data";
+import { productPath } from "../client/src/lib/productSeo";
 const output = path.resolve("dist/public");
 const template = await fs.readFile(path.join(output, "index.html"), "utf8");
 const escape = (value: string) =>
@@ -16,6 +19,22 @@ const escape = (value: string) =>
         c
       ]!
   );
+
+// GSC 已找到但尚未檢索的常態商品，讓目錄的初始 HTML 也有直接入口。
+const featuredProductIds = new Set([
+  "d001-moon-secret",
+  "d002-honey-realm",
+  "d003-venus",
+  "d005-moon-clear-heart",
+]);
+const featuredProducts = products.filter(product => featuredProductIds.has(product.id));
+const featuredProductLinks = featuredProducts.map(product =>
+  `<li><a class="underline underline-offset-4" href="${escape(productPath(product.id))}">${escape(product.name)}</a></li>`
+).join("\n");
+const featuredProductsSection = `<section aria-labelledby="featured-products-heading" class="mt-6">
+  <h2 id="featured-products-heading">精選水晶飾品</h2>
+  <ul class="mt-3 grid gap-3 sm:grid-cols-2">${featuredProductLinks}</ul>
+</section>`;
 
 for (const page of landingPages) {
   const target = path.join(output, page.file);
@@ -35,13 +54,12 @@ for (const page of landingPages) {
     .replace(/<title>[^]*?<\/title>/, "")
     .replace(/<meta (?:name="(?:description|keywords)"|property="og:(?:title|description|url)")[^>]*>/g, "")
     .replace(/<script type="application\/ld\+json" data-home-seo>[^]*?<\/script>/, "")
-    .replace("</head>", () => `${meta}\n</head>`)
-    .replace('<div id="root"></div>', () => {
-      const intro = page.intro ? `<p>${escape(page.intro)}</p>` : "";
-      return `<div id="root"><main><h1>${escape(page.heading)}</h1><p>${escape(page.description)}</p>${intro}</main></div>`;
-    });
+    .replace("</head>", () => `${meta}\n</head>`);
+  const intro = page.intro ? `<p>${escape(page.intro)}</p>` : "";
+  const productLinks = page.path === "/products" ? featuredProductsSection : "";
+  const content = `<main class="mx-auto max-w-5xl px-6 py-8"><h1>${escape(page.heading)}</h1><p>${escape(page.description)}</p>${intro}${productLinks}</main>`;
   await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(target, html);
+  await fs.writeFile(target, replaceInitialPageContent(html, content));
 }
 for (const article of [undefined, ...journalArticles]) {
   const seo = journalSeo(article);
@@ -86,14 +104,11 @@ for (const article of [undefined, ...journalArticles]) {
       /<meta (?:name="(?:description|keywords)"|property="og:[^"]+")[^>]*>/g,
       ""
     )
-    .replace("</head>", `${head}\n</head>`)
-    .replace(
-      '<div id="root"></div>',
-      `<div id="root"><main style="max-width:900px;margin:40px auto;padding:24px;font-family:sans-serif;line-height:2">${body}</main></div>`
-    );
+    .replace("</head>", () => `${head}\n</head>`);
+  const content = `<main style="max-width:900px;margin:40px auto;padding:24px;font-family:sans-serif;line-height:2">${body}</main>`;
   const directory = path.join(output, seo.path);
   await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(path.join(directory, "index.html"), html);
+  await fs.writeFile(path.join(directory, "index.html"), replaceInitialPageContent(html, content));
 }
 console.log(
   `Generated ${landingPages.length} landing pages, journal index and ${journalArticles.length} articles.`

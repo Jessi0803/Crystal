@@ -12106,6 +12106,14 @@ function productSeo(product, availability) {
 // server/productPage.ts
 init_schema();
 
+// shared/initialPageContent.ts
+function replaceInitialPageContent(template, content) {
+  return template.replace(
+    /<div id="root">(?:\s*<!-- initial-page-content -->[\s\S]*?<!-- \/initial-page-content -->\s*)?<\/div>/,
+    () => `<div id="root">${content}</div>`
+  );
+}
+
 // shared/productPageSnapshot.ts
 var PRODUCT_PAGE_DATA_ID = "product-page-data";
 
@@ -12167,12 +12175,13 @@ function renderProductPage(template, seo, snapshot) {
     ${seo.price ? `<p>NT$ ${seo.price.toLocaleString("zh-TW")}</p>` : ""}
     ${specifications}
   </main>`;
-  return template.replace(/<title>[^]*?<\/title>/, "").replace(/<meta (?:name="description"|property="og:[^"]+")[^>]*>/g, "").replace(
+  const html = template.replace(/<title>[^]*?<\/title>/, "").replace(/<meta (?:name="description"|property="og:[^"]+")[^>]*>/g, "").replace(
     "</head>",
     () => `    ${head}
     <script id="${PRODUCT_PAGE_DATA_ID}" type="application/json">${serializedPage}</script>
   </head>`
-  ).replace('<div id="root"></div>', () => `<div id="root">${content}</div>`);
+  );
+  return replaceInitialPageContent(html, content);
 }
 async function findProductPage(id) {
   const db = await getDb();

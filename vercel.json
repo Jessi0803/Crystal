@@ -126,6 +126,18 @@
       "destination": "/shopping-guide/index.html"
     },
     {
+      "source": "/contact",
+      "destination": "/contact/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy/index.html"
+    },
+    {
       "source": "/about",
       "destination": "/about/index.html"
     },
@@ -167,7 +179,7 @@
       "destination": "/journal/phantom-quartz-guide/index.html"
     },
     {
-      "source": "/:page(contact|login|register|member|forgot-password|reset-password|verify-email|terms|privacy|__review|checkout)",
+      "source": "/:page(login|register|member|forgot-password|reset-password|verify-email|__review|checkout)",
       "destination": "/index.html"
     },
     {
