@@ -14,6 +14,8 @@ const limitedEventLink = {
   href: `/products?category=${LIMITED_EVENT_CATEGORY.id}`,
   label: LIMITED_EVENT_CATEGORY.label,
 };
+const desktopNavItemClass = "inline-flex h-6 items-center whitespace-nowrap font-body text-[0.7rem] leading-none tracking-[0.12em] transition-colors duration-200";
+const desktopNavLinkClass = `${desktopNavItemClass} text-sf-text hover:text-sf-accent`;
 
 // 功效分類圖示：Lucide 細線圖示（ISC 授權，可免費商用），風格與導覽列其他圖示一致
 const effectSeriesLinks: { label: string; href: string; desc: string; icon: LucideIcon }[] = [
@@ -51,10 +53,10 @@ function ShoppingGuideDropdown() {
   ];
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative flex">
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`h-4 inline-flex items-center gap-1 text-[0.7rem] leading-none tracking-[0.12em] font-body transition-colors duration-200 whitespace-nowrap ${
+        className={`${desktopNavItemClass} gap-1 ${
           open ? "text-sf-ink" : "text-sf-text hover:text-sf-accent"
         }`}
       >
@@ -126,14 +128,14 @@ function CategoryDropdown({
   }, [location, search]);
 
   return (
-    <div ref={ref} className="relative" onMouseEnter={onProductsIntent} onFocus={onProductsIntent}>
+    <div ref={ref} className="relative flex" onMouseEnter={onProductsIntent} onFocus={onProductsIntent}>
       <button
         aria-expanded={open}
         onClick={() => {
           onProductsIntent?.();
           setOpen((v) => !v);
         }}
-        className={`h-4 inline-flex items-center gap-1 text-[0.7rem] leading-none tracking-[0.12em] font-body transition-colors duration-200 whitespace-nowrap ${
+        className={`${desktopNavItemClass} gap-1 ${
           open ? "text-sf-ink" : "text-sf-text hover:text-sf-accent"
         }`}
       >
@@ -303,24 +305,18 @@ export default function Navbar() {
               </Link>
 
               <nav className="hidden lg:flex items-center gap-6">
-                <Link href="/products?category=monthly" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
-                  <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
-                    每月限量
-                  </span>
+                <Link href="/products?category=monthly" onMouseEnter={prefetchProducts} onFocus={prefetchProducts} className={desktopNavLinkClass}>
+                  每月限量
                 </Link>
-                <Link href="/custom" className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
+                <Link href="/custom" className={desktopNavLinkClass}>
                   訂製方案
                 </Link>
                 <CategoryDropdown categoryLinks={categoryLinks} onProductsIntent={prefetchProducts} />
-                <Link href="/crystal-workshop">
-                  <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
-                    水晶創業班
-                  </span>
+                <Link href="/crystal-workshop" className={desktopNavLinkClass}>
+                  水晶創業班
                 </Link>
-                <Link href="/about">
-                  <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
-                    品牌故事
-                  </span>
+                <Link href="/about" className={desktopNavLinkClass}>
+                  品牌故事
                 </Link>
                 <ShoppingGuideDropdown />
               </nav>
