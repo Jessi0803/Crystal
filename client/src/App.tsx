@@ -20,7 +20,38 @@ import { GIFT_BUNDLE_2027_FORM_PATH } from "@shared/giftBundle2027";
 const Journal = lazy(() => import("./pages/Journal"));
 const JournalArticle = lazy(() => import("./pages/JournalArticle"));
 const Products = lazy(() => import("./pages/Products"));
-const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const ProductDetail = lazy(async () => {
+  const { pathname } = window.location;
+  const reloadKey = `product-detail:reload-attempted:${pathname}`;
+  let page;
+
+  try {
+    page = await import("./pages/ProductDetail");
+  } catch (error) {
+    if (
+      error instanceof TypeError &&
+      /^(Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed)(?:[:.]|$)/i.test(error.message) &&
+      window.location.pathname === pathname
+    ) {
+      try {
+        if (window.sessionStorage.getItem(reloadKey) === null) {
+          window.sessionStorage.setItem(reloadKey, "1");
+          window.location.reload();
+        }
+      } catch {
+        // Only reload when the browser can remember that it already retried.
+      }
+    }
+    throw error;
+  }
+
+  try {
+    window.sessionStorage.removeItem(reloadKey);
+  } catch {
+    // A storage restriction shouldn't prevent a successfully loaded page from rendering.
+  }
+  return page;
+});
 const Quiz = lazy(() => import("./pages/Quiz"));
 const Custom = lazy(() => import("./pages/Custom"));
 const CustomForm = lazy(() => import("./pages/CustomForm"));
