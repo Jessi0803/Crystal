@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { ChevronRight, CircleHelp, MessageCircle } from "lucide-react";
+import { LINE_OFFICIAL_URL } from "@shared/branding";
 
 const sections = [
   { id: "return", label: "退換貨說明" },
@@ -72,11 +73,16 @@ export default function ShoppingGuide() {
 
               <div className="space-y-4 text-sm font-body font-light text-sf-text leading-relaxed">
                 <p>
-                  每一條手鍊出貨前皆經過細心檢查，出貨後恕不提供退換貨服務。
+                  每一條手鍊出貨前皆經過細心檢查，收到商品後，如果發現瑕疵或有手圍尺寸問題，歡迎透過<a href={LINE_OFFICIAL_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">官方 LINE</a>{" "}聯繫我們，我們會協助處理。
                 </p>
-                <p>
-                  若收到商品有瑕疵，或手圍尺寸有任何疑慮，歡迎透過官方 LINE 與我們聯繫，我們將盡力為您協助處理。
-                </p>
+                <div className="space-y-2 text-xs font-normal leading-relaxed text-neutral-400">
+                  <p>
+                    依《消費者保護法》第 19 條，適用七日解除權的網路購物，可在收到商品後 7 日內退回商品或以書面通知解除契約。
+                  </p>
+                  <p>
+                    依您的個別需求製作、且已在購買前明確告知排除七日解除權的客製商品，適用法定例外。
+                  </p>
+                </div>
               </div>
             </section>
 

@@ -66,8 +66,9 @@ export default function TermsOfService() {
           title: "配送、退換貨與瑕疵",
           content: (
             <div className="space-y-3">
-              <p>配送方式、運費、預計時間及收件限制，請參閱<Link href="/shopping-guide">購物說明</Link>。您應確認收件人、電話、地址或取貨門市資料正確。</p>
+              <p>配送方式與運費請參閱<Link href="/shopping-guide#shipping">運送說明</Link>。您應確認收件人、電話、地址或取貨門市資料正確。</p>
               <p>退換貨、解除權及客製商品之例外，依消費者保護法等強制規定及本網站於購買前明確告知的條件辦理。依法不得排除的瑕疵擔保或消費者權利，不因本條款而受限制。</p>
+              <p>七日解除權、客製商品的適用例外及售後聯繫方式，請參閱<Link href="/shopping-guide#return">退換貨說明</Link>。</p>
             </div>
           ),
         },
