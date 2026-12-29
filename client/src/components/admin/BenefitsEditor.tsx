@@ -327,7 +327,7 @@ type BenefitsEditorProps = {
   onChange: (html: string) => void;
 };
 
-/** 一般商品「功效說明」的富文字編輯器 */
+/** 一般商品「水晶寓意」的富文字編輯器 */
 export default function BenefitsEditor({ value, onChange }: BenefitsEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastEmitted = useRef(value);
@@ -346,7 +346,7 @@ export default function BenefitsEditor({ value, onChange }: BenefitsEditorProps)
       },
       attributes: {
         class: "rich-content rich-content-editor",
-        "aria-label": "功效說明",
+        "aria-label": "水晶寓意",
       },
     },
     onUpdate: ({ editor: current }) => {

@@ -455,7 +455,7 @@ function ProductDetailPage({ id }: { id?: string }) {
   const showHowToTab = product.category === "custom";
   const benefitText = product.benefits.join("\n");
   const tabs = [
-    ...(!isGiftBundle && product.benefits.length > 0 ? [{ id: "benefits" as const, label: "功效說明" }] : []),
+    ...(!isGiftBundle && product.benefits.length > 0 ? [{ id: "benefits" as const, label: "水晶寓意" }] : []),
     { id: "content" as const, label: isGiftBundle ? "禮包內容" : "商品內容" },
     ...(showHowToTab ? [{ id: "howto" as const, label: "下單流程" }] : []),
     ...(product.category !== "custom" ? [{ id: "warranty" as const, label: "保固與維修" }] : []),
@@ -549,7 +549,7 @@ function ProductDetailPage({ id }: { id?: string }) {
             <p className="text-sm font-body font-light text-sf-text mb-6 leading-relaxed">
               {product.category === "custom"
                 ? ({
-                    "custom-deposit-product": "依您的功效需求，量身打造專屬能量水晶飾品",
+                    "custom-deposit-product": "依您的喜好與想寄託的心意，量身打造專屬水晶飾品",
                     "tarot-crystal-deposit-product": "透過塔羅解析能量缺口，為您設計最契合當下的水晶飾品",
                     "chakra-crystal-deposit-product": "以靈擺與塔羅測出七脈輪狀態，用水晶補足能量缺口",
                     "numerology-crystal-deposit-product": "從出生年月日找出缺數，以水晶能量精準補足天賦",

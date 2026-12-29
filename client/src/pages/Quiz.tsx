@@ -8,7 +8,7 @@ import { ArrowRight, Check, RotateCcw, ShoppingBag } from "lucide-react";
 import { quizQuestions } from "@/lib/data";
 import { trpc } from "@/lib/trpc";
 import { useBatchAvailability } from "@/hooks/useBatchAvailability";
-import { isQuizBracelet, quizMatchExplanation, rankQuizRecommendations } from "@shared/quizRecommendations";
+import { getQuizCrystalMaterials, isQuizBracelet, quizMatchExplanation, rankQuizRecommendations } from "@shared/quizRecommendations";
 import { useCart } from "@/contexts/CartContext";
 import { getQuickCartActionLabel, requiresCustomFormBeforeCart, requiresDetailSelectionBeforeCart } from "@/lib/productOptions";
 import { toast } from "sonner";
@@ -217,7 +217,7 @@ export default function Quiz() {
                 <h3 className="text-2xl font-light tracking-[0.06em] text-sf-ink mb-2" style={{fontFamily: "'Noto Serif TC', 'Noto Sans TC', serif"}}>
                   {resultProduct.name}
                 </h3>
-                <p className="quiz-result-materials">{resultProduct.crystalType.split("｜功效")[0].replace(/^水晶[：:]/, "")}</p>
+                <p className="quiz-result-materials">{getQuizCrystalMaterials(resultProduct.crystalType)}</p>
                 <p className="text-sm font-body font-light text-sf-text leading-relaxed mb-5">
                   {resultProduct.story ? (resultProduct.story.length > 120 ? `${resultProduct.story.slice(0, 120)}…` : resultProduct.story) : resultProduct.subtitle}
                 </p>

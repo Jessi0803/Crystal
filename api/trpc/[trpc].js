@@ -7796,7 +7796,7 @@ var products = [
     disclaimer: "\u6B64\u5546\u54C1\u70BA\u8A02\u88FD\u670D\u52D9\u8A02\u91D1\uFF0C\u5BE6\u969B\u5C3E\u6B3E\u91D1\u984D\u7531\u8A2D\u8A08\u5E2B\u78BA\u8A8D\u5F8C\u53E6\u884C\u901A\u77E5\u3002",
     inStock: true,
     featured: false,
-    crystalType: "\u53EF\u63D0\u4F9B\u60F3\u8981\u7684\u529F\u6548\u3001\u8272\u7CFB\u3001\u6B3E\u5F0F\uFF0C\u6216\u662F\u4E5F\u53EF\u4EE5\u8DDF\u6211\u8A0E\u8AD6\uFF5C\u5982\u611B\u60C5\u3001\u6E9D\u901A\u80FD\u529B\u3001\u8CA1\u904B\u3001\u75BE\u75C5\u7B49\u7B49\uFF5C\u63D0\u4F9B\u521D\u7248\u514D\u8CBB\u4FEE\u6539 1 \u6B21",
+    crystalType: "\u6B61\u8FCE\u544A\u8A34\u6211\u5011\u559C\u6B61\u7684\u8272\u7CFB\u3001\u6B3E\u5F0F\uFF0C\u4EE5\u53CA\u60F3\u5BC4\u8A17\u7684\u5FC3\u610F\uFF5C\u4F8B\u5982\u611B\u60C5\u3001\u6E9D\u901A\u80FD\u529B\u6216\u8CA1\u904B\uFF5C\u63D0\u4F9B\u521D\u7248\u514D\u8CBB\u4FEE\u6539 1 \u6B21",
     color: "\u8A02\u91D1"
   },
   {
@@ -7890,7 +7890,7 @@ var products = [
     story: "",
     benefits: [
       "\u6DE8\u5316\u8CA0\u80FD\u91CF\u8207\u904E\u53BB\u4E0D\u597D\u7684\u8A18\u61B6",
-      "\u5E73\u8861\u8EAB\u5FC3\u9748\u4E26\u91CB\u653E\u58D3\u529B\u7126\u616E",
+      "\u8C61\u5FB5\u5E73\u975C\u8207\u81EA\u6211\u7167\u9867",
       "\u589E\u5F37\u76F4\u89BA\u8207\u9748\u611F\uFF0C\u63D0\u5347\u5275\u9020\u529B",
       "\u63D0\u5347\u81EA\u4FE1\u8207\u52C7\u6C23\uFF0C\u52A0\u5F37\u8868\u9054\u529B",
       "\u62DB\u4EBA\u7DE3\u4E26\u4FDD\u8B77\u514D\u53D7\u5916\u5728\u8CA0\u80FD\u91CF\u4FB5\u64FE"
@@ -9580,9 +9580,9 @@ var ProductInputSchema = z9.object({
   tags: z9.array(z9.string()).default([]),
   description: z9.string().default(""),
   story: z9.string().default(""),
-  // 功效說明可為富文字 HTML，存檔前一律清理
+  // 水晶寓意可為富文字 HTML，存檔前一律清理
   benefits: z9.array(
-    z9.string().max(RICH_TEXT_MAX_LENGTH, "\u529F\u6548\u8AAA\u660E\u5167\u5BB9\u904E\u9577").refine((value) => !hasDriveRichTextImage(value), DRIVE_IMAGE_MESSAGE)
+    z9.string().max(RICH_TEXT_MAX_LENGTH, "\u6C34\u6676\u5BD3\u610F\u5167\u5BB9\u904E\u9577").refine((value) => !hasDriveRichTextImage(value), DRIVE_IMAGE_MESSAGE)
   ).default([]).transform(sanitizeBenefits),
   suitableFor: z9.array(z9.string()).default([]),
   howToUse: z9.array(z9.string()).default([]),
@@ -9787,7 +9787,7 @@ var productRouter = router({
     const result = await storagePut(key, buf, input.contentType);
     return { url: result.url };
   }),
-  /** 功效說明富文字內的圖片，上傳到 Vercel Blob（product-benefits/） */
+  /** 水晶寓意富文字內的圖片，上傳到 Vercel Blob（product-benefits/） */
   uploadRichTextImage: adminProcedure.input(ImageUploadInputSchema).mutation(({ input }) => uploadImageToBlob("product-benefits", input)),
   /** 商品主圖、相簿與購買方案圖，上傳到 Vercel Blob（products/） */
   uploadProductImage: adminProcedure.input(ImageUploadInputSchema).mutation(({ input }) => uploadImageToBlob("products", input)),

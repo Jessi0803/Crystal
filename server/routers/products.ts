@@ -90,9 +90,9 @@ const ProductInputSchema = z.object({
   tags: z.array(z.string()).default([]),
   description: z.string().default(""),
   story: z.string().default(""),
-  // 功效說明可為富文字 HTML，存檔前一律清理
+  // 水晶寓意可為富文字 HTML，存檔前一律清理
   benefits: z.array(
-    z.string().max(RICH_TEXT_MAX_LENGTH, "功效說明內容過長")
+    z.string().max(RICH_TEXT_MAX_LENGTH, "水晶寓意內容過長")
       .refine((value) => !hasDriveRichTextImage(value), DRIVE_IMAGE_MESSAGE)
   ).default([]).transform(sanitizeBenefits),
   suitableFor: z.array(z.string()).default([]),
@@ -397,7 +397,7 @@ export const productRouter = router({
       return { url: result.url };
     }),
 
-  /** 功效說明富文字內的圖片，上傳到 Vercel Blob（product-benefits/） */
+  /** 水晶寓意富文字內的圖片，上傳到 Vercel Blob（product-benefits/） */
   uploadRichTextImage: adminProcedure
     .input(ImageUploadInputSchema)
     .mutation(({ input }) => uploadImageToBlob("product-benefits", input)),

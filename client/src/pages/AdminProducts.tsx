@@ -52,7 +52,7 @@ type FormState = {
   image: string;
   images: string[];
   tags: string;
-  benefits: string;    // 功效說明，保留後台輸入的換行
+  benefits: string;    // 水晶寓意，保留後台輸入的換行
   crystalType: string; // 每行一項內容，存檔時用 ｜ 串接
   color: ProductColorScheme | "";
   secondaryColor: ProductColorScheme | "";
@@ -1630,10 +1630,10 @@ function ProductModal({
             />
           </fieldset>
 
-          {/* 非訂製：功效說明 / 訂製：下單流程 + 注意事項 */}
+          {/* 非訂製：水晶寓意 / 訂製：下單流程 + 注意事項 */}
           {primaryCategory !== "custom" ? (
             <div>
-              <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">功效說明</span>
+              <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">水晶寓意</span>
               <Suspense fallback={<div className="h-72 border border-[oklch(0.86_0_0)] bg-[oklch(0.985_0_0)]" />}>
                 <BenefitsEditor value={form.benefits} onChange={(benefits) => setForm((p) => ({ ...p, benefits }))} />
               </Suspense>

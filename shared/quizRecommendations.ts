@@ -81,6 +81,13 @@ const REFERENCE_COLOR_VARIATION: Record<ProductColorScheme, string> = {
   "暖色系": "以溫潤的配色，襯托日常裡的柔和細節。",
 };
 
+export function getQuizCrystalMaterials(crystalType: string) {
+  return richTextToPlainText(crystalType)
+    .split(/[｜|]\s*(?:(?:感情|工作)上的?)?(?:功效|水晶寓意)|(?:功效|水晶寓意)\s*[：:]/, 1)[0]
+    .replace(/^水晶[：:]\s*/, "")
+    .trim();
+}
+
 export function quizMatchExplanation(match: {
   matchedNeeds: QuizNeed[];
   needScore: number;
@@ -105,8 +112,7 @@ export function quizMatchExplanation(match: {
   }
 
   // 只使用商品已標示的材質，不把顏色推定為水晶種類或功效。
-  const materials = richTextToPlainText(match.product?.crystalType ?? "")
-    .split(/｜功效|功效[：:]/)[0].replace(/^水晶[：:]\s*/, "")
+  const materials = getQuizCrystalMaterials(match.product?.crystalType ?? "")
     .split(/[、，,｜\n]/).map(value => value.trim()).filter(value => value.length > 0 && value.length <= 12).slice(0, 3);
   const materialList = materials.length > 1
     ? `${materials.slice(0, -1).join("、")}與${materials[materials.length - 1]}`
