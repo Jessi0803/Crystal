@@ -164,19 +164,6 @@ function CategoryDropdown({
                 <span aria-hidden="true" className="text-[0.65rem] text-sf-muted group-hover:text-sf-ink transition-colors">→</span>
               </Link>
             ))}
-            <div className="border-b border-sf-line bg-sf-selected px-5 py-3">
-              <Link href="/products?category=custom" onMouseEnter={onProductsIntent} onFocus={onProductsIntent}>
-                <div
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-between cursor-pointer group"
-                >
-                  <span className="text-[0.65rem] tracking-[0.15em] text-sf-accent group-hover:text-sf-ink transition-colors font-medium">
-                    訂製方案
-                  </span>
-                  <span className="text-[0.65rem] text-brand-blush group-hover:text-sf-ink transition-colors">→</span>
-                </div>
-              </Link>
-            </div>
             <div className="py-2">
               <button
                 type="button"
@@ -315,12 +302,14 @@ export default function Navbar() {
                 <BrandImageMark />
               </Link>
 
-              {/* Left nav: 每月限量、商品分類、購物說明 */}
               <nav className="hidden lg:flex items-center gap-6">
                 <Link href="/products?category=monthly" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
                   <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
                     每月限量
                   </span>
+                </Link>
+                <Link href="/custom" className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
+                  訂製方案
                 </Link>
                 <CategoryDropdown categoryLinks={categoryLinks} onProductsIntent={prefetchProducts} />
                 <Link href="/crystal-workshop">
@@ -328,12 +317,12 @@ export default function Navbar() {
                     水晶創業班
                   </span>
                 </Link>
-                <ShoppingGuideDropdown />
                 <Link href="/about">
                   <span className="text-[0.7rem] tracking-[0.12em] font-body text-sf-text hover:text-sf-accent transition-colors duration-200 whitespace-nowrap">
                     品牌故事
                   </span>
                 </Link>
+                <ShoppingGuideDropdown />
               </nav>
             </div>
 
@@ -378,6 +367,9 @@ export default function Navbar() {
                   每月限量
                 </span>
               </Link>
+              <Link href="/custom" onClick={closeMobileMenu} className="block py-3 text-sm tracking-[0.1em] font-body text-sf-text border-b border-sf-line hover:text-sf-accent transition-colors">
+                訂製方案
+              </Link>
 
               {/* 商品分類展開 */}
               <div>
@@ -405,12 +397,6 @@ export default function Navbar() {
                         <span aria-hidden="true" className="text-xs text-sf-muted">→</span>
                       </Link>
                     ))}
-                    <Link href="/products?category=custom" onMouseEnter={prefetchProducts} onFocus={prefetchProducts}>
-                      <div onClick={closeMobileMenu} className="flex items-center justify-between bg-sf-selected px-5 py-3 transition-colors cursor-pointer">
-                        <span className="text-xs tracking-[0.1em] text-sf-accent font-medium">訂製方案</span>
-                        <span className="text-xs text-brand-blush">→</span>
-                      </div>
-                    </Link>
                     <button
                       type="button"
                       onClick={() => setMobileEffectOpen((v) => !v)}
@@ -443,7 +429,11 @@ export default function Navbar() {
                   水晶創業班
                 </span>
               </Link>
-
+              <Link href="/about">
+                <span onClick={closeMobileMenu} className="block py-3 text-sm tracking-[0.1em] font-body text-sf-text border-b border-sf-line hover:text-sf-accent transition-colors">
+                  品牌故事
+                </span>
+              </Link>
 
               {/* 購物說明展開 */}
               <div>
@@ -471,13 +461,6 @@ export default function Navbar() {
                   </div>
                 )}
               </div>
-
-              {/* 品牌故事 */}
-              <Link href="/about">
-                <span onClick={closeMobileMenu} className="block py-3 text-sm tracking-[0.1em] font-body text-sf-text border-b border-sf-line hover:text-sf-accent transition-colors">
-                  品牌故事
-                </span>
-              </Link>
 
               <MobileMemberLinks onNavigate={closeMobileMenu} />
             </nav>

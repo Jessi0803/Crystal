@@ -1306,7 +1306,7 @@ html.storefront .editorial-button { display: inline-flex; justify-content: space
 html.storefront .editorial-button:hover { background: var(--sf-accent-hover); }
 html.storefront .editorial-center { text-align: center; margin-top: 48px; }
 html.storefront .editorial-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; margin-top: 24px; }
-/* 單張封面；保留原有 slogan，按鈕依序為限量、客製化、商品探索。 */
+/* 首頁單張封面與行動連結。 */
 html.storefront .editorial-hero { position: relative; min-height: 650px; height: min(850px, 85svh); isolation: isolate; color: #fff; }
 html.storefront .editorial-hero-image { position: absolute; inset: 0; height: 100%; object-position: center 49%; z-index: -2; }
 html.storefront .editorial-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(15 15 5 / .5), rgb(15 15 5 / .06) 75%), linear-gradient(0deg, rgb(15 15 5 / .28), transparent 60%); z-index: -1; }
@@ -1315,8 +1315,11 @@ html.storefront .editorial-hero .editorial-kicker { color: #f8f4ee; }
 html.storefront .editorial-hero h1 { font-size: clamp(2rem, 3.7vw, 3.8rem); font-weight: 300; margin-bottom: 24px; }
 html.storefront .editorial-hero-slogan { font-size: 15px; line-height: 2.1; letter-spacing: .06em; font-weight: 300; }
 html.storefront .editorial-hero-actions { display: grid; max-width: 400px; gap: 10px; margin-top: 36px; }
-html.storefront .editorial-hero-actions a { display: flex; justify-content: space-between; background: rgb(248 244 238 / .94); color: var(--sf-accent); padding: 15px 22px; font-size: 14px; letter-spacing: .2em; }
+html.storefront .editorial-hero-actions a { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: rgb(248 244 238 / .94); color: var(--sf-accent); padding: 15px 22px; font-size: 14px; letter-spacing: .2em; }
 html.storefront .editorial-hero-actions a:hover { background: #fff; }
+html.storefront .editorial-hero-action-copy { display: flex; flex: 1; min-inline-size: 0; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+html.storefront .editorial-hero-action-label { white-space: nowrap; }
+html.storefront .editorial-hero-action-tagline { margin-inline-start: auto; text-align: end; color: #867a6d; font-size: 11px; letter-spacing: .015em; }
 html.storefront .editorial-hero-explore { display: flex; align-items: center; gap: 12px; font-size: 14px; margin-top: 20px; width: fit-content; border-bottom: 1px solid #ffffff80; padding-bottom: 5px; }
 html.storefront .editorial-hero-caption { position: absolute; bottom: 30px; right: 48px; font-size: 10px; letter-spacing: .15em; }
 /* 手動捲動輪播保留可觸控、鍵盤按鈕與減少動態設定。 */

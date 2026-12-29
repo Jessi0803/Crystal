@@ -129,11 +129,19 @@ export default function Home() {
             讓能量陪你走過生活的每一段旅程。
           </p>
           <div className="editorial-hero-actions">
-            <Link href="/products?category=monthly">
-              每月限量 <span>↗</span>
-            </Link>
             <Link href="/custom">
-              訂製款 <span>↗</span>
+              <span className="editorial-hero-action-copy">
+                <span className="editorial-hero-action-label">訂製款</span>
+                <span className="editorial-hero-action-tagline" lang="en">Let the stars choose your stone</span>
+              </span>
+              <span aria-hidden="true">↗</span>
+            </Link>
+            <Link href="/products?category=monthly">
+              <span className="editorial-hero-action-copy">
+                <span className="editorial-hero-action-label">每月限量</span>
+                <span className="editorial-hero-action-tagline" lang="en">A new glow every month</span>
+              </span>
+              <span aria-hidden="true">↗</span>
             </Link>
           </div>
           <Link href="/products" className="editorial-hero-explore">
