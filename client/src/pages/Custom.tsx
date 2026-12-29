@@ -1,7 +1,7 @@
 import { MessageCircle, ArrowRight } from "lucide-react";
 import { Link, useLocation } from "wouter";
-import { CUSTOM_LINE_URL, type CustomDepositProductId } from "@/lib/customOrderingContent";
-import { CUSTOM_SPEC_PRICE_SUMMARY } from "@shared/customSpecs";
+import { CUSTOM_BRACELET_DEPOSIT, CUSTOM_LINE_URL, type CustomDepositProductId } from "@/lib/customOrderingContent";
+import { CUSTOM_SPEC_LIST, CUSTOM_SPEC_PRICE_SUMMARY } from "@shared/customSpecs";
 import { useCart } from "@/contexts/CartContext";
 import { products } from "@/lib/data";
 import { toast } from "sonner";
@@ -11,7 +11,6 @@ const plans = [
   {
     id: "A",
     title: "訂製水晶飾品",
-    priceLines: [CUSTOM_SPEC_PRICE_SUMMARY],
     image: "/images/editorial/custom-plan-pure.jpg",
     imageAlt: "雙手串製淡色水晶珠串，搭配珍珠與銀色配件",
     caption: "COLOUR & DETAILS",
@@ -26,8 +25,6 @@ const plans = [
   {
     id: "B",
     title: "塔羅 × 水晶飾品",
-    priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "塔羅價格：依價目表 9 折"],
-    priceNote: "占卜主題與費用於商品頁選擇",
     image: "/images/editorial/custom-plan-tarot.jpg",
     imageAlt: "燭光下進行塔羅解析，桌上搭配水晶與手鍊",
     caption: "TAROT & INTENTION",
@@ -42,7 +39,7 @@ const plans = [
   {
     id: "C",
     title: "脈輪檢測 × 水晶飾品",
-    priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "脈輪檢測價格：NT$500"],
+    includedService: "脈輪檢測",
     image: "/images/editorial/custom-plan-chakra.jpg",
     imageAlt: "陶盤上的兩條淡色水晶手鍊與後方晶石材料",
     caption: "BALANCE & CONNECTION",
@@ -57,7 +54,7 @@ const plans = [
   {
     id: "D",
     title: "生命靈數 × 水晶飾品",
-    priceLines: [CUSTOM_SPEC_PRICE_SUMMARY, "生命靈數解析價格：NT$500"],
+    includedService: "生命靈數解析",
     image: "/images/editorial/custom-plan-numerology.jpg",
     imageAlt: "生命靈數分析畫面、水晶材料與陶盤上的手鍊",
     caption: "NUMBERS & NATURE",
@@ -140,34 +137,64 @@ export default function Custom() {
       <section id="custom-plans" className="custom-service-plans" aria-labelledby="custom-plans-title">
         <div className="custom-service-section-heading">
           <div><p className="editorial-kicker">01 / THE COLLECTION</p><h2 id="custom-plans-title">選擇訂製方案</h2></div>
-          <p>四種開始方式，依照你的需求選擇。<br />可製作手鍊、項鍊或吊飾，費用依規格與設計確認。</p>
+          <p>四種開始方式，依照你的需求選擇。<br />{CUSTOM_SPEC_PRICE_SUMMARY}，費用依規格與設計確認。</p>
         </div>
         <div className="custom-service-grid">
-          {plans.map(plan => (
-            <article key={plan.id} className={`custom-service-plan custom-service-plan-${plan.id.toLowerCase()}`}>
-              <figure className="custom-service-plan-visual">
-                <img src={plan.image} alt={plan.imageAlt} loading="lazy" />
-                <figcaption>{plan.caption}</figcaption>
-              </figure>
-              <div className="custom-service-plan-body">
-              <div className="custom-service-plan-index"><span>PLAN / {plan.id}</span></div>
-              <h3>{plan.title}</h3>
-              <p className="custom-service-plan-introduction">{plan.introduction}</p>
-              <div className="custom-service-price">
-                <span>參考費用</span>
-                {plan.priceLines.map(line => <p key={line}>{line}</p>)}
-                {"priceNote" in plan && <small>{plan.priceNote}</small>}
-              </div>
-              <ul>{plan.features.map(feature => <li key={feature}>{feature}</li>)}</ul>
-              <div className="custom-service-plan-actions">
-                <Link href={`/products/${plan.productId}`} className="custom-service-text-link">查看方案詳情 <ArrowRight size={16} strokeWidth={1} /></Link>
-                <button type="button" className="editorial-button" onClick={() => handleStartPayment(plan.productId)}>
-                  <span>{plan.id === "B" ? "選擇占卜主題" : "支付訂金，開始訂製"}</span><ArrowRight size={16} strokeWidth={1} />
-                </button>
-              </div>
-              </div>
-            </article>
-          ))}
+          {plans.map(plan => {
+            const isTarot = plan.productId === "tarot-crystal-deposit-product";
+            const deposit = isTarot
+              ? CUSTOM_BRACELET_DEPOSIT
+              : products.find(product => product.id === plan.productId)?.price;
+
+            return (
+              <article key={plan.id} className={`custom-service-plan custom-service-plan-${plan.id.toLowerCase()}`}>
+                <figure className="custom-service-plan-visual">
+                  <img src={plan.image} alt={plan.imageAlt} loading="lazy" />
+                  <figcaption>{plan.caption}</figcaption>
+                </figure>
+                <div className="custom-service-plan-body">
+                  <div className="custom-service-plan-index"><span>PLAN / {plan.id}</span></div>
+                  <h3>{plan.title}</h3>
+                  <p className="custom-service-plan-introduction">{plan.introduction}</p>
+                  <div className="custom-service-price">
+                    <span>訂製參考價</span>
+                    <dl className="custom-service-price-list">
+                      {CUSTOM_SPEC_LIST.map(spec => {
+                        const [amount, variation] = spec.priceDisplay.split(" ± ");
+
+                        return (
+                          <div key={spec.code}>
+                            <dt>{spec.label}</dt>
+                            <dd>{amount}{variation && <small> ± {variation}</small>}</dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                    {deposit != null && (
+                      <div className="custom-service-deposit">
+                        <p>
+                          <span>{isTarot ? "飾品訂金" : "訂金"}</span>
+                          <strong>NT${deposit.toLocaleString("zh-TW")}</strong>
+                        </p>
+                        {isTarot ? (
+                          <small>塔羅費另計，依價目表 9 折，請至商品頁選擇主題</small>
+                        ) : plan.includedService && (
+                          <small>含{plan.includedService}費 NT${(deposit - CUSTOM_BRACELET_DEPOSIT).toLocaleString("zh-TW")}</small>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <ul>{plan.features.map(feature => <li key={feature}>{feature}</li>)}</ul>
+                  <div className="custom-service-plan-actions">
+                    <Link href={`/products/${plan.productId}`} className="custom-service-text-link">查看方案詳情 <ArrowRight size={16} strokeWidth={1} /></Link>
+                    <button type="button" className="editorial-button" onClick={() => handleStartPayment(plan.productId)}>
+                      <span>{isTarot ? "選擇占卜主題" : "支付訂金，開始訂製"}</span><ArrowRight size={16} strokeWidth={1} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
 

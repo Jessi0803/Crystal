@@ -1174,10 +1174,48 @@ html.storefront .custom-service-plan-introduction { max-width: 32em; margin-bott
 html.storefront .custom-service-plan-index { display: flex; align-items: center; justify-content: space-between; color: var(--sf-text-muted); font-size: 11px; letter-spacing: .16em; margin-bottom: 26px; }
 html.storefront .custom-service-plan-index svg { stroke-width: 1; width: 18px; height: 18px; }
 html.storefront .custom-service-plan h3 { font-size: clamp(24px,2.3vw,32px); line-height: 1.6; margin-bottom: 18px; }
-html.storefront .custom-service-price { border-block: 1px solid var(--sf-line); padding-block: 20px; color: var(--sf-text); }
-html.storefront .custom-service-price > span { display: block; font-size: 11px; letter-spacing: .12em; color: var(--sf-text-muted); margin-bottom: 10px; }
-html.storefront .custom-service-price p { font-size: 14px; line-height: 1.9; margin-bottom: 4px; }
-html.storefront .custom-service-price small { font-size: 12px; line-height: 1.8; color: var(--sf-text-muted); }
+html.storefront .custom-service-price { text-align: center; color: var(--sf-text); }
+html.storefront .custom-service-price > span {
+  display: block;
+  margin-bottom: 16px;
+  font-size: 12px;
+  letter-spacing: .12em;
+}
+html.storefront .custom-service-price-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+html.storefront .custom-service-price-list > div { padding-inline: 5px; }
+html.storefront .custom-service-price-list > div + div { border-inline-start: 1px solid var(--sf-line-strong); }
+html.storefront .custom-service-price-list dt { font-size: 13px; line-height: 1.7; letter-spacing: .06em; }
+html.storefront .custom-service-price-list dd {
+  margin: 4px 0 0;
+  color: var(--sf-ink);
+  font-size: clamp(15px, 2vw, 20px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+html.storefront .custom-service-price-list small { display: block; color: var(--sf-text); font-size: 12px; }
+html.storefront .custom-service-deposit { margin-top: 18px; }
+html.storefront .custom-service-deposit p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+html.storefront .custom-service-deposit strong {
+  color: var(--sf-ink);
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+html.storefront .custom-service-deposit small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.7; }
 html.storefront .custom-service-plan ul { list-style: none; padding: 24px 0 30px; margin: 0; }
 html.storefront .custom-service-plan li { font-size: 15px; line-height: 1.95; color: var(--sf-text); margin-bottom: 12px; }
 html.storefront .custom-service-plan-actions { display: flex; flex-direction: column; align-items: start; gap: 20px; }
