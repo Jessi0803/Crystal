@@ -2321,12 +2321,10 @@ html.storefront .shopping-guide-page a:focus-visible { outline: 1px solid var(--
  html.storefront .shopping-guide-question { grid-template-columns: 20px minmax(0,1fr); gap: 10px; }
 }
 
-html.storefront .footer-text-links { display: flex; flex-direction: column; align-items: start; gap: 20px; }
-html.storefront .footer-text-links > a { display: block; margin: 0; padding: 0; font-size: 12px; line-height: 24px; font-weight: 400; letter-spacing: .1em; color: rgb(255 255 255 / 80%); transition: color .25s; }
-html.storefront .footer-text-links > a:hover { color: white; }
-@media (min-width: 640px) {
- html.storefront .footer-text-links { align-items: end; }
-}
+html.storefront .footer-text-links { display: flex; align-items: start; gap: 20px; }
+html.storefront .footer-text-link-column { display: flex; flex-direction: column; gap: 20px; }
+html.storefront .footer-text-links a { display: block; margin: 0; padding: 0; font-size: 12px; line-height: 24px; font-weight: 400; letter-spacing: .1em; color: rgb(255 255 255 / 80%); transition: color .25s; }
+html.storefront .footer-text-links a:hover { color: white; }
 
 /* 水晶測驗：清楚的選取回饋與安靜的單題閱讀。 */
 html.storefront .quiz-page { background: var(--sf-cream); }
