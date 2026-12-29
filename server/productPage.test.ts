@@ -13,7 +13,9 @@ vi.mock("./inventoryDb", async importOriginal => ({
 
 const template = `<!doctype html><html><head><title>網站標題</title>
 <meta name="description" content="網站摘要" /><meta property="og:title" content="網站標題" />
-<script type="module" src="/assets/index.js"></script></head><body><div id="root"></div></body></html>`;
+<script type="module" src="/assets/index.js"></script></head><body><div id="root">
+<!-- initial-page-content --><nav><a href="/products">探索水晶飾品</a></nav><!-- /initial-page-content -->
+</div></body></html>`;
 
 const product = {
   id: "商品&1",
@@ -87,6 +89,7 @@ describe("product page HTML", () => {
     expect(html).toContain(
       "<h1>天然水晶 &lt;手鍊&gt; &quot;A&amp;B&quot;</h1>"
     );
+    expect(html).not.toContain("探索水晶飾品");
     expect(html).toContain(
       '<title data-product-seo>天然水晶 &lt;手鍊&gt; &quot;A&amp;B&quot;｜白水晶・月光石｜LaFleur Crystal</title>'
     );
