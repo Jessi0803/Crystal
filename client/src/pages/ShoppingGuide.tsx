@@ -124,7 +124,7 @@ export default function ShoppingGuide() {
 
               <div className="space-y-2 text-sm font-body font-light text-sf-text leading-relaxed">
                 <p>• 台灣地區（含離島）：轉帳、信用卡、Apple pay</p>
-                <p>• 台灣以外：Paypal</p>
+                <p>• 海外地區：Paypal</p>
               </div>
             </section>
 
