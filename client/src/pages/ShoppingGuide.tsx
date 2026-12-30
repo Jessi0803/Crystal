@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { ChevronRight, CircleHelp, MessageCircle } from "lucide-react";
 import { LINE_OFFICIAL_URL } from "@shared/branding";
+import { OVERSEAS_SHIPPING_FEES } from "@shared/checkoutFees";
+import { OVERSEAS_SHIP_COUNTRY_OPTIONS } from "@shared/overseasShipping";
 
 const sections = [
   { id: "return", label: "退換貨說明" },
@@ -92,9 +94,25 @@ export default function ShoppingGuide() {
               <h2 className="text-2xl font-light tracking-[0.06em] mb-6 pb-4 border-b border-sf-line" style={{fontFamily: "'Noto Serif TC', 'Noto Sans TC', serif"}}>運送說明</h2>
 
               <div className="space-y-6 text-sm font-body font-light text-sf-text leading-relaxed">
-                <div className="space-y-2">
-                  <p>• 台灣地區（含離島）：黑貓宅急便（$130）、7-11店到店（$60）單次任選 2 件即免運。</p>
-                  <p>• 台灣地區以外：馬來西亞、香港、新加波、美國、英國、澳洲</p>
+                <p>• 台灣地區（含離島）：黑貓宅急便（$130）、7-11店到店（$60）單次任選 2 件即免運。</p>
+                <div className="space-y-3">
+                  <p>海外訂單採國際宅配，請於結帳時填寫英文收件地址。</p>
+                  <table className="w-full border-collapse text-left" aria-label="海外運費">
+                    <thead className="border-b border-sf-line">
+                      <tr>
+                        <th scope="col" className="py-2 font-medium">配送地區</th>
+                        <th scope="col" className="py-2 text-right font-medium">運費</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-sf-line">
+                      {OVERSEAS_SHIP_COUNTRY_OPTIONS.map(({ code, label }) => (
+                        <tr key={code}>
+                          <th scope="row" className="py-2 font-normal">{label}</th>
+                          <td className="py-2 text-right tabular-nums">NT${OVERSEAS_SHIPPING_FEES[code]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </section>

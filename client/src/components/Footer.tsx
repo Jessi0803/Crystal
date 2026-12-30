@@ -2,7 +2,7 @@
 // Design: 法式氣質＋溫柔浪漫 — 深棕底頁尾，品牌與聯絡資訊
 import { Link } from "wouter";
 import { Instagram } from "lucide-react";
-import { THREADS_PROFILE_URL } from "@/const";
+import { INSTAGRAM_PROFILE_URL, THREADS_PROFILE_URL } from "@/const";
 import { BrandImageMark } from "./BrandMark";
 import LineLogo from "./LineLogo";
 import ThreadsLogo from "./ThreadsLogo";
@@ -40,7 +40,7 @@ export default function Footer() {
             </nav>
             <div className="flex items-center gap-3">
               <a
-                href="https://www.instagram.com/gooday_tarot_"
+                href={INSTAGRAM_PROFILE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-8 h-8 rounded-full border border-white/25 flex items-center justify-center hover:border-white/60 transition-colors"

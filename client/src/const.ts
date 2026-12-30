@@ -1,5 +1,8 @@
 export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 
+export const INSTAGRAM_HANDLE = "lafleur_crystal_";
+export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
+
 export const THREADS_HANDLE = "@lafleur_crystal_";
 export const THREADS_PROFILE_URL = `https://www.threads.com/${THREADS_HANDLE}`;
 

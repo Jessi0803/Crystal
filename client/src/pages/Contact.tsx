@@ -2,7 +2,12 @@ import { Link } from "wouter";
 import { ArrowUpRight, ArrowRight, ChevronRight, Instagram } from "lucide-react";
 import LineLogo from "@/components/LineLogo";
 import ThreadsLogo from "@/components/ThreadsLogo";
-import { THREADS_HANDLE, THREADS_PROFILE_URL } from "@/const";
+import {
+  INSTAGRAM_HANDLE,
+  INSTAGRAM_PROFILE_URL,
+  THREADS_HANDLE,
+  THREADS_PROFILE_URL,
+} from "@/const";
 
 const contactChannels = [
   {
@@ -15,9 +20,9 @@ const contactChannels = [
   },
   {
     label: "Instagram",
-    account: "gooday_tarot_",
+    account: INSTAGRAM_HANDLE,
     description: "看看作品與日常分享，也歡迎私訊聊聊你喜歡的設計。",
-    href: "https://instagram.com/gooday_tarot_",
+    href: INSTAGRAM_PROFILE_URL,
     icon: <Instagram className="w-5 h-5" strokeWidth={1.3} />,
     action: "前往 Instagram",
   },
