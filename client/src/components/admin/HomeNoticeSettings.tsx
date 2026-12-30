@@ -169,7 +169,7 @@ export function HomeNoticeSettings() {
   }
 
   return (
-    <section className="home-notice-settings w-full max-w-[720px] border border-[oklch(0.93_0_0)] bg-white p-5 text-[13px] font-body text-[oklch(0.12_0_0)]" aria-labelledby="home-notice-settings-title">
+    <section className="home-notice-settings border border-[oklch(0.93_0_0)] bg-white p-5 text-[13px] font-body text-[oklch(0.12_0_0)]" aria-labelledby="home-notice-settings-title">
       <h2 className="mb-4 text-base font-medium" id="home-notice-settings-title">首頁通知彈窗</h2>
       {!draft ? (
         query.isError ? (

@@ -206,6 +206,14 @@ test("website settings manage slides, preview a local upload, save, and preserve
   await mockSite(context, () => null, () => state);
   await page.goto("/admin/settings");
   const card = page.getByRole("region", { name: "首頁通知彈窗" });
+  const lineRewardCard = page.locator("main > section").filter({
+    has: page.getByText("LINE 好友綁定禮", { exact: true }),
+  });
+  const cardEdges = (section: Locator) => section.evaluate(element => {
+    const { left, right } = element.getBoundingClientRect();
+    return { left, right };
+  });
+  expect(await cardEdges(card)).toEqual(await cardEdges(lineRewardCard));
   await card.getByRole("button", { name: "新增一組通知" }).click();
   await card.getByLabel("標題（選填）").fill("新品上市");
   await card.getByLabel("內容（選填）").fill("每月限量水晶飾品\n瀏覽最新商品");
@@ -245,6 +253,7 @@ test("website settings manage slides, preview a local upload, save, and preserve
 
   if (process.env.HOME_NOTICE_SCREENSHOTS) await card.screenshot({ path: info.outputPath("admin-desktop.png") });
   await page.setViewportSize({ width: 390, height: 840 });
+  expect(await cardEdges(card)).toEqual(await cardEdges(lineRewardCard));
   if (process.env.HOME_NOTICE_SCREENSHOTS) {
     // Capture the whole settings card without the page's sticky navigation passing over it.
     await card.screenshot({ path: info.outputPath("admin-mobile.png"), style: ".sticky { position: static !important; }" });
