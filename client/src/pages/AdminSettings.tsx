@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { HomeNoticeSettings } from "@/components/admin/HomeNoticeSettings";
 import { Switch } from "@/components/ui/switch";
 
 export default function AdminSettings() {
@@ -196,6 +197,8 @@ export default function AdminSettings() {
             </button>
           </div>
         </section>
+
+        {user?.role === "admin" && <HomeNoticeSettings />}
 
         <LineFriendRewardSettings />
       </main>

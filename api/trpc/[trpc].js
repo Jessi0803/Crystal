@@ -8354,8 +8354,8 @@ function clipKnowledgeAnswer(text2, maxChars = KNOWLEDGE_CLIP_CHARS) {
   if (t2.length <= maxChars) return t2;
   const tail = extractPriceAndLinkTail(t2);
   if (!tail || tail.length >= maxChars) return `${t2.slice(0, maxChars)}\u2026\uFF08\u5F8C\u7565\uFF09`;
-  const head = t2.slice(0, Math.max(0, maxChars - tail.length - 6)).trim();
-  return `${head}\u2026\uFF08\u4E2D\u7565\uFF09${tail}`;
+  const head2 = t2.slice(0, Math.max(0, maxChars - tail.length - 6)).trim();
+  return `${head2}\u2026\uFF08\u4E2D\u7565\uFF09${tail}`;
 }
 function productCitationAliases(name) {
   const n = name.trim();
@@ -9169,8 +9169,8 @@ var memberRouter = router({
       const db2 = await getDb();
       if (db2) {
         const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-        const { eq: eq24 } = await import("drizzle-orm");
-        await db2.update(users2).set({ role: "admin" }).where(eq24(users2.id, user.id));
+        const { eq: eq25 } = await import("drizzle-orm");
+        await db2.update(users2).set({ role: "admin" }).where(eq25(users2.id, user.id));
         user = { ...user, role: "admin" };
       }
     }
@@ -9271,7 +9271,7 @@ var memberRouter = router({
     const db2 = await getDb();
     if (!db2) throw new TRPCError11({ code: "INTERNAL_SERVER_ERROR" });
     const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-    const { and: and14, eq: eq24, isNull: isNull3 } = await import("drizzle-orm");
+    const { and: and15, eq: eq25, isNull: isNull3 } = await import("drizzle-orm");
     if (input.birthday) {
       const current = birthdayFromUser(ctx.user);
       const same = current && current.year === input.birthday.year && current.month === input.birthday.month && current.day === input.birthday.day;
@@ -9284,7 +9284,7 @@ var memberRouter = router({
           birthYear: input.birthday.year,
           birthMonth: input.birthday.month,
           birthDay: input.birthday.day
-        }).where(and14(eq24(users2.id, ctx.user.id), isNull3(users2.birthMonth)));
+        }).where(and15(eq25(users2.id, ctx.user.id), isNull3(users2.birthMonth)));
         const affected = Array.isArray(result) ? result[0] : result;
         if (!affected?.affectedRows) {
           throw new TRPCError11({ code: "FORBIDDEN", message: BIRTHDAY_LOCKED_MESSAGE });
@@ -9292,7 +9292,7 @@ var memberRouter = router({
         return { success: true };
       }
     }
-    await db2.update(users2).set({ name: input.name }).where(eq24(users2.id, ctx.user.id));
+    await db2.update(users2).set({ name: input.name }).where(eq25(users2.id, ctx.user.id));
     return { success: true };
   }),
   /** 查詢自己的訂單 */
@@ -10548,27 +10548,250 @@ var adminMembersRouter = router({
 });
 
 // server/routers/siteSettings.ts
-import { z as z12 } from "zod";
-import { eq as eq20 } from "drizzle-orm";
-import { TRPCError as TRPCError15 } from "@trpc/server";
+import { z as z14 } from "zod";
+import { eq as eq21 } from "drizzle-orm";
+import { TRPCError as TRPCError16 } from "@trpc/server";
 init_schema();
+
+// server/homeNoticeSettings.ts
+init_schema();
+import { and as and14, eq as eq20, sql as sql13 } from "drizzle-orm";
+import { TRPCError as TRPCError15 } from "@trpc/server";
+import { BlobNotFoundError, head } from "@vercel/blob";
+import { z as z13 } from "zod";
+
+// shared/homeNotice.ts
+import { z as z12 } from "zod";
+var HOME_NOTICE_MAX_SLIDES = 5;
+var HOME_NOTICE_ORIGINAL_BYTES = 5 * 1024 * 1024;
+var HOME_NOTICE_UPLOAD_BYTES = 2 * 1024 * 1024;
+var HOME_NOTICE_CANONICAL_HOST = "goodaytarot.com";
+var HOME_NOTICE_FIELDS = {
+  title: { label: "\u6A19\u984C", max: 80 },
+  content: { label: "\u5167\u5BB9", max: 500 },
+  buttonText: { label: "\u6309\u9215\u6587\u5B57", max: 30 },
+  buttonHref: { label: "\u901A\u77E5\u9023\u7D50", max: 2048 }
+};
+var noticeText = (field) => {
+  const { label, max } = HOME_NOTICE_FIELDS[field];
+  return z12.string().trim().max(max, `${label}\u6700\u591A ${max} \u5B57`);
+};
+var homeNoticeImagePathSchema = z12.string().regex(
+  /^home-notices\/\d+-[a-f0-9]{8}\.(jpe?g|png|webp)$/,
+  "\u8ACB\u900F\u904E\u901A\u77E5\u5716\u7247\u6B04\u4F4D\u4E0A\u50B3\u5716\u7247"
+);
+var homeNoticeSlideSchema = z12.object({
+  imagePath: homeNoticeImagePathSchema.nullable(),
+  title: noticeText("title"),
+  content: noticeText("content"),
+  buttonText: noticeText("buttonText"),
+  buttonHref: noticeText("buttonHref")
+});
+var homeNoticeSettingsSchema = z12.object({
+  enabled: z12.boolean(),
+  slides: z12.array(homeNoticeSlideSchema).max(HOME_NOTICE_MAX_SLIDES, "\u6700\u591A\u4E94\u7D44\u901A\u77E5")
+});
+function normalizeHomeNoticeLink(value, allowedHosts2) {
+  const href = value.trim();
+  if (!href) return "";
+  if (href.length > HOME_NOTICE_FIELDS.buttonHref.max || /[\\\x00-\x1f\x7f]/.test(href)) return null;
+  const relative = href.startsWith("/") && !href.startsWith("//");
+  if (!relative && !/^https?:\/\//i.test(href)) return null;
+  try {
+    const url = new URL(href, `https://${HOME_NOTICE_CANONICAL_HOST}`);
+    if (url.username || url.password || !relative && !allowedHosts2.includes(url.host)) return null;
+    const decodedPath = decodeURIComponent(url.pathname);
+    const normalizedPath = new URL(decodedPath, url.origin);
+    if (/[\\\x00-\x1f\x7f]/.test(decodedPath) || /%(?:25|2f|5c)/i.test(url.pathname) || decodedPath.startsWith("//") || normalizedPath.pathname.startsWith("//") || /^\/api(?:\/|$)/i.test(normalizedPath.pathname)) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+// server/homeNoticeSettings.ts
+var SETTING_KEY = "homeNotice";
+var IMAGE_FOLDER = "home-notices";
+var storedSettingsSchema = homeNoticeSettingsSchema.extend({
+  revision: z13.number().int().nonnegative(),
+  version: z13.number().int().nonnegative(),
+  slides: z13.array(homeNoticeSlideSchema.extend({ imageUrl: z13.string().nullable() }))
+});
+var initialSettings = { enabled: false, slides: [], revision: 0, version: 0 };
+var saveHomeNoticeSchema = homeNoticeSettingsSchema.extend({
+  revision: z13.number().int().nonnegative()
+});
+var uploadHomeNoticeSchema = z13.object({
+  contentType: z13.enum(["image/jpeg", "image/png", "image/webp"]),
+  dataBase64: z13.string().min(1).max(4 * Math.ceil(HOME_NOTICE_UPLOAD_BYTES / 3), "\u6700\u4F73\u5316\u5F8C\u7684\u5716\u7247\u6700\u591A 2 MB")
+});
+function allowedHosts() {
+  const hosts = [HOME_NOTICE_CANONICAL_HOST];
+  if (process.env.SITE_URL) {
+    const value = process.env.SITE_URL.trim();
+    if (URL.canParse(value)) {
+      const url = new URL(value);
+      if (["http:", "https:"].includes(url.protocol)) hosts.push(url.host);
+    }
+  }
+  return Array.from(new Set(hosts));
+}
+async function database2() {
+  const db = await getDb();
+  if (!db) throw new TRPCError15({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u8B80\u53D6\u9996\u9801\u901A\u77E5" });
+  return db;
+}
+async function read2(db) {
+  const [row] = await db.select({ value: siteSettings.value }).from(siteSettings).where(eq20(siteSettings.key, SETTING_KEY));
+  const settings = row ? storedSettingsSchema.parse(JSON.parse(row.value)) : initialSettings;
+  return { raw: row?.value, settings };
+}
+async function getAdminHomeNotice() {
+  return { ...(await read2(await database2())).settings, allowedHosts: allowedHosts() };
+}
+async function getPublishedHomeNotice() {
+  const db = await getDb();
+  if (!db) return null;
+  const { settings } = await read2(db);
+  if (!settings.enabled || !settings.slides.length) return null;
+  return {
+    version: settings.version,
+    slides: settings.slides.map(({ imageUrl, title, content, buttonText, buttonHref }) => ({
+      imageUrl,
+      title,
+      content,
+      buttonText,
+      buttonHref
+    }))
+  };
+}
+function sameSlides(settings, slides) {
+  return JSON.stringify(settings.slides.map(({ imagePath, title, content, buttonText, buttonHref }) => ({
+    imagePath,
+    title,
+    content,
+    buttonText,
+    buttonHref
+  }))) === JSON.stringify(slides);
+}
+async function resolveImage(path3) {
+  const blob = await head(path3).catch((error) => {
+    if (error instanceof BlobNotFoundError) return null;
+    throw error;
+  });
+  if (!blob || blob.pathname !== path3 || blob.size <= 0 || blob.size > HOME_NOTICE_UPLOAD_BYTES || !["image/jpeg", "image/png", "image/webp"].includes(blob.contentType)) {
+    throw new TRPCError15({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u901A\u77E5\u5716\u7247\u6216\u5716\u7247\u683C\u5F0F\u6709\u8AA4\uFF0C\u8ACB\u91CD\u65B0\u9078\u53D6\u4E26\u4E0A\u50B3" });
+  }
+  return blob.url;
+}
+async function saveHomeNotice(input) {
+  const hosts = allowedHosts();
+  if (input.enabled && !input.slides.length) {
+    throw new TRPCError15({ code: "BAD_REQUEST", message: "\u555F\u7528\u524D\u8ACB\u81F3\u5C11\u65B0\u589E\u4E00\u7D44\u901A\u77E5" });
+  }
+  const slides = input.slides.map((slide, i) => {
+    if (!(slide.imagePath || slide.title || slide.content || slide.buttonText)) {
+      throw new TRPCError15({ code: "BAD_REQUEST", message: `\u7B2C ${i + 1} \u7D44\u8ACB\u586B\u5BEB\u5167\u5BB9\u6216\u4E0A\u50B3\u5716\u7247` });
+    }
+    const buttonHref = normalizeHomeNoticeLink(slide.buttonHref, hosts);
+    if (buttonHref === null) throw new TRPCError15({ code: "BAD_REQUEST", message: `\u7B2C ${i + 1} \u7D44\u7684\u901A\u77E5\u9023\u7D50\u9808\u6307\u5411\u672C\u7AD9\u9801\u9762` });
+    return { ...slide, buttonHref };
+  });
+  const db = await database2();
+  const { raw, settings } = await read2(db);
+  const slidesChanged = !sameSlides(settings, slides);
+  const conflict = () => new TRPCError15({
+    code: "CONFLICT",
+    message: "\u53E6\u4E00\u4F4D\u7BA1\u7406\u54E1\u5DF2\u66F4\u65B0\u9996\u9801\u901A\u77E5\u3002\u4F60\u7684\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u53EF\u8F09\u5165\u6700\u65B0\u8A2D\u5B9A\u5F8C\u518D\u7DE8\u8F2F\u3002"
+  });
+  if (!slidesChanged && settings.enabled === input.enabled) return { ...settings, allowedHosts: hosts };
+  if (input.revision !== settings.revision) throw conflict();
+  const imageUrls = new Map(settings.slides.flatMap(
+    (slide) => slide.imagePath && slide.imageUrl ? [[slide.imagePath, Promise.resolve(slide.imageUrl)]] : []
+  ));
+  const next = {
+    enabled: input.enabled,
+    revision: settings.revision + 1,
+    version: settings.version + Number(slidesChanged),
+    slides: await Promise.all(slides.map(async (slide) => {
+      if (!slide.imagePath) return { ...slide, imageUrl: null };
+      const url = imageUrls.get(slide.imagePath) ?? resolveImage(slide.imagePath);
+      imageUrls.set(slide.imagePath, url);
+      return { ...slide, imageUrl: await url };
+    }))
+  };
+  const value = JSON.stringify(next);
+  if (raw === void 0) {
+    try {
+      await db.insert(siteSettings).values({ key: SETTING_KEY, value });
+      return { ...next, allowedHosts: hosts };
+    } catch (error) {
+      const cause = error instanceof Error && error.cause ? error.cause : error;
+      if (cause?.code !== "ER_DUP_ENTRY") throw error;
+    }
+  } else {
+    const [result] = await db.update(siteSettings).set({ value }).where(and14(
+      eq20(siteSettings.key, SETTING_KEY),
+      sql13`BINARY ${siteSettings.value} = BINARY ${raw}`
+    ));
+    if (result.affectedRows) return { ...next, allowedHosts: hosts };
+  }
+  const latest = (await read2(db)).settings;
+  if (latest.enabled === input.enabled && sameSlides(latest, slides)) return { ...latest, allowedHosts: hosts };
+  throw conflict();
+}
+function matchesImageType(data, type) {
+  switch (type) {
+    case "image/jpeg":
+      return data.subarray(0, 3).equals(Buffer.from([255, 216, 255]));
+    case "image/png":
+      return data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    case "image/webp":
+      return data.toString("ascii", 0, 4) === "RIFF" && data.toString("ascii", 8, 12) === "WEBP";
+  }
+}
+async function uploadHomeNoticeImage(input) {
+  const data = Buffer.from(input.dataBase64, "base64");
+  if (data.byteLength > HOME_NOTICE_UPLOAD_BYTES) {
+    throw new TRPCError15({ code: "BAD_REQUEST", message: "\u6700\u4F73\u5316\u5F8C\u7684\u5716\u7247\u6700\u591A 2 MB" });
+  }
+  if (data.toString("base64") !== input.dataBase64 || !matchesImageType(data, input.contentType)) {
+    throw new TRPCError15({ code: "BAD_REQUEST", message: "\u8ACB\u4E0A\u50B3\u6709\u6548\u7684 JPG\u3001PNG \u6216 WebP \u5716\u7247" });
+  }
+  try {
+    const { pathname } = await putPublicImage(IMAGE_FOLDER, data, input.contentType);
+    return { imagePath: pathname };
+  } catch (error) {
+    if (error instanceof BlobUploadError) throw new TRPCError15({ code: "PRECONDITION_FAILED", message: error.message });
+    throw error;
+  }
+}
+
+// server/routers/siteSettings.ts
 var DEFAULT_ANNOUNCEMENT_TEXT = "\u4EFB\u9078 2 \u4EF6\u5373\u514D\u904B \xB7";
 var ANNOUNCEMENT_TEXT_KEY = "announcementText";
 var ANNOUNCEMENT_ENABLED_KEY = "announcementEnabled";
 async function getSettingValue(key) {
   const db = await getDb();
   if (!db) return null;
-  const rows = await db.select().from(siteSettings).where(eq20(siteSettings.key, key)).limit(1);
+  const rows = await db.select().from(siteSettings).where(eq21(siteSettings.key, key)).limit(1);
   return rows[0]?.value ?? null;
 }
 async function upsertSettingValue(key, value) {
   const db = await getDb();
   if (!db) {
-    throw new TRPCError15({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u5132\u5B58\u7DB2\u7AD9\u8A2D\u5B9A" });
+    throw new TRPCError16({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u5132\u5B58\u7DB2\u7AD9\u8A2D\u5B9A" });
   }
   await db.insert(siteSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
 }
 var siteSettingsRouter = router({
+  homeNotice: publicProcedure.query(() => getPublishedHomeNotice()),
+  adminHomeNotice: adminProcedure.query(({ ctx }) => {
+    ctx.res.setHeader?.("Cache-Control", "private, no-store");
+    return getAdminHomeNotice();
+  }),
+  updateHomeNotice: adminProcedure.input(saveHomeNoticeSchema).mutation(({ input }) => saveHomeNotice(input)),
+  uploadHomeNoticeImage: adminProcedure.input(uploadHomeNoticeSchema).mutation(({ input }) => uploadHomeNoticeImage(input)),
   bankAccount: adminProcedure.query(({ ctx }) => {
     ctx.res.setHeader?.("Cache-Control", "private, no-store");
     return getBankAccountSettings();
@@ -10597,9 +10820,9 @@ var siteSettingsRouter = router({
       announcementEnabled: announcementEnabled == null ? true : announcementEnabled === "true"
     };
   }),
-  update: adminProcedure.input(z12.object({
-    announcementText: z12.string().trim().max(200, "\u516C\u544A\u6587\u5B57\u6700\u591A 200 \u5B57"),
-    announcementEnabled: z12.boolean()
+  update: adminProcedure.input(z14.object({
+    announcementText: z14.string().trim().max(200, "\u516C\u544A\u6587\u5B57\u6700\u591A 200 \u5B57"),
+    announcementEnabled: z14.boolean()
   })).mutation(async ({ input }) => {
     await Promise.all([
       upsertSettingValue(ANNOUNCEMENT_TEXT_KEY, input.announcementText),
@@ -10613,14 +10836,14 @@ var siteSettingsRouter = router({
 });
 
 // server/routers/audit.ts
-import { z as z13 } from "zod";
+import { z as z15 } from "zod";
 var auditRouter = router({
-  list: adminProcedure.input(z13.object({
-    limit: z13.number().int().min(1).max(200).optional().default(50),
-    orderId: z13.number().int().positive().optional(),
-    outcome: z13.enum(["success", "rejected", "failed", "duplicate"]).optional(),
-    source: z13.enum(["admin", "ecpay", "paypal", "logistics", "system", "coupon", "line"]).optional(),
-    hours: z13.number().int().min(1).max(720).optional().default(24)
+  list: adminProcedure.input(z15.object({
+    limit: z15.number().int().min(1).max(200).optional().default(50),
+    orderId: z15.number().int().positive().optional(),
+    outcome: z15.enum(["success", "rejected", "failed", "duplicate"]).optional(),
+    source: z15.enum(["admin", "ecpay", "paypal", "logistics", "system", "coupon", "line"]).optional(),
+    hours: z15.number().int().min(1).max(720).optional().default(24)
   }).optional()).query(({ input }) => {
     const { hours = 24, ...filters } = input ?? {};
     return listAuditEvents({
@@ -10628,14 +10851,14 @@ var auditRouter = router({
       since: new Date(Date.now() - hours * 60 * 6e4)
     });
   }),
-  summary: adminProcedure.input(z13.object({ hours: z13.number().int().min(1).max(720).optional().default(24) }).optional()).query(({ input }) => getAuditSummary(input?.hours ?? 24))
+  summary: adminProcedure.input(z15.object({ hours: z15.number().int().min(1).max(720).optional().default(24) }).optional()).query(({ input }) => getAuditSummary(input?.hours ?? 24))
 });
 
 // server/routers/coupons.ts
 init_schema();
-import { TRPCError as TRPCError16 } from "@trpc/server";
-import { eq as eq21, inArray as inArray10 } from "drizzle-orm";
-import { z as z14 } from "zod";
+import { TRPCError as TRPCError17 } from "@trpc/server";
+import { eq as eq22, inArray as inArray10 } from "drizzle-orm";
+import { z as z16 } from "zod";
 
 // server/lineFriendship.ts
 var LINE_API_TIMEOUT_MS = 8e3;
@@ -10709,15 +10932,15 @@ function parseFixedExpiresOn(value) {
   const roundTrip = new Date(date.getTime() + 8 * 60 * 60 * 1e3).toISOString().slice(0, 10);
   return roundTrip === value ? date : null;
 }
-var templateInputSchema = z14.object({
-  name: z14.string().trim().min(1, "\u8ACB\u8F38\u5165\u512A\u60E0\u5238\u540D\u7A31").max(100, "\u512A\u60E0\u5238\u540D\u7A31\u6700\u591A 100 \u5B57"),
-  discountAmount: z14.number().int("\u6298\u62B5\u91D1\u984D\u9700\u70BA\u6574\u6578").min(1, "\u6298\u62B5\u91D1\u984D\u81F3\u5C11 1 \u5143").max(1e5, "\u6298\u62B5\u91D1\u984D\u904E\u5927"),
-  minOrderAmount: z14.number().int("\u6700\u4F4E\u6D88\u8CBB\u9700\u70BA\u6574\u6578").min(0, "\u6700\u4F4E\u6D88\u8CBB\u4E0D\u53EF\u70BA\u8CA0\u6578").max(1e7, "\u6700\u4F4E\u6D88\u8CBB\u904E\u5927"),
-  validityType: z14.enum(["days_after_issue", "fixed_date"]),
-  validDays: z14.number().int("\u5929\u6578\u9700\u70BA\u6574\u6578").min(1, "\u6709\u6548\u5929\u6578\u81F3\u5C11 1 \u5929").max(3650, "\u6709\u6548\u5929\u6578\u6700\u591A 3650 \u5929").nullable(),
-  fixedExpiresOn: z14.string().nullable(),
-  maxPerUser: z14.number().int("\u9818\u53D6\u4E0A\u9650\u9700\u70BA\u6574\u6578").min(1, "\u6BCF\u4F4D\u6703\u54E1\u81F3\u5C11\u53EF\u9818 1 \u5F35").max(100, "\u6BCF\u4F4D\u6703\u54E1\u6700\u591A 100 \u5F35"),
-  isActive: z14.boolean()
+var templateInputSchema = z16.object({
+  name: z16.string().trim().min(1, "\u8ACB\u8F38\u5165\u512A\u60E0\u5238\u540D\u7A31").max(100, "\u512A\u60E0\u5238\u540D\u7A31\u6700\u591A 100 \u5B57"),
+  discountAmount: z16.number().int("\u6298\u62B5\u91D1\u984D\u9700\u70BA\u6574\u6578").min(1, "\u6298\u62B5\u91D1\u984D\u81F3\u5C11 1 \u5143").max(1e5, "\u6298\u62B5\u91D1\u984D\u904E\u5927"),
+  minOrderAmount: z16.number().int("\u6700\u4F4E\u6D88\u8CBB\u9700\u70BA\u6574\u6578").min(0, "\u6700\u4F4E\u6D88\u8CBB\u4E0D\u53EF\u70BA\u8CA0\u6578").max(1e7, "\u6700\u4F4E\u6D88\u8CBB\u904E\u5927"),
+  validityType: z16.enum(["days_after_issue", "fixed_date"]),
+  validDays: z16.number().int("\u5929\u6578\u9700\u70BA\u6574\u6578").min(1, "\u6709\u6548\u5929\u6578\u81F3\u5C11 1 \u5929").max(3650, "\u6709\u6548\u5929\u6578\u6700\u591A 3650 \u5929").nullable(),
+  fixedExpiresOn: z16.string().nullable(),
+  maxPerUser: z16.number().int("\u9818\u53D6\u4E0A\u9650\u9700\u70BA\u6574\u6578").min(1, "\u6BCF\u4F4D\u6703\u54E1\u81F3\u5C11\u53EF\u9818 1 \u5F35").max(100, "\u6BCF\u4F4D\u6703\u54E1\u6700\u591A 100 \u5F35"),
+  isActive: z16.boolean()
 }).superRefine((data, ctx) => {
   if (data.validityType === "days_after_issue" && data.validDays == null) {
     ctx.addIssue({ code: "custom", message: "\u8ACB\u8F38\u5165\u767C\u653E\u5F8C\u6709\u6548\u5929\u6578", path: ["validDays"] });
@@ -10745,7 +10968,7 @@ function toTemplateInput(input) {
 }
 function toTrpcError2(error) {
   if (error instanceof CouponError) {
-    throw new TRPCError16({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
+    throw new TRPCError17({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
   }
   throw error;
 }
@@ -10758,8 +10981,8 @@ async function withCouponErrors(run2) {
 }
 async function getUserById(userId) {
   const db = await getDb();
-  if (!db) throw new TRPCError16({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
-  const [user] = await db.select({ id: users.id, openId: users.openId }).from(users).where(eq21(users.id, userId)).limit(1);
+  if (!db) throw new TRPCError17({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+  const [user] = await db.select({ id: users.id, openId: users.openId }).from(users).where(eq22(users.id, userId)).limit(1);
   return user ?? null;
 }
 var lineRewardMessages = {
@@ -10770,14 +10993,14 @@ var lineRewardMessages = {
 var couponRouter = router({
   // ─── 後台 ─────────────────────────────────────────────────────────────────
   adminList: adminProcedure.query(() => listCouponTemplatesWithStats()),
-  adminGet: adminProcedure.input(z14.object({ id: z14.number().int().positive() })).query(async ({ input }) => {
+  adminGet: adminProcedure.input(z16.object({ id: z16.number().int().positive() })).query(async ({ input }) => {
     const detail = await getCouponTemplateDetail(input.id);
-    if (!detail) throw new TRPCError16({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
+    if (!detail) throw new TRPCError17({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
     return detail;
   }),
   adminCreate: adminProcedure.input(templateInputSchema).mutation(({ input }) => withCouponErrors(() => createCouponTemplate(toTemplateInput(input)))),
-  adminUpdate: adminProcedure.input(z14.object({ id: z14.number().int().positive(), data: templateInputSchema })).mutation(({ input }) => withCouponErrors(() => updateCouponTemplate(input.id, toTemplateInput(input.data)))),
-  adminSetActive: adminProcedure.input(z14.object({ id: z14.number().int().positive(), isActive: z14.boolean() })).mutation(
+  adminUpdate: adminProcedure.input(z16.object({ id: z16.number().int().positive(), data: templateInputSchema })).mutation(({ input }) => withCouponErrors(() => updateCouponTemplate(input.id, toTemplateInput(input.data)))),
+  adminSetActive: adminProcedure.input(z16.object({ id: z16.number().int().positive(), isActive: z16.boolean() })).mutation(
     ({ input }) => withCouponErrors(async () => {
       const template = await getCouponTemplate(input.id);
       if (!template) throw new CouponError("NOT_FOUND", "\u627E\u4E0D\u5230\u512A\u60E0\u5238");
@@ -10785,8 +11008,8 @@ var couponRouter = router({
     })
   ),
   adminActiveTemplates: adminProcedure.query(() => listActiveCouponTemplates()),
-  adminMemberCoupons: adminProcedure.input(z14.object({ userId: z14.number().int().positive() })).query(({ input }) => listMemberCoupons(input.userId)),
-  adminIssue: adminProcedure.input(z14.object({ userId: z14.number().int().positive(), templateId: z14.number().int().positive() })).mutation(
+  adminMemberCoupons: adminProcedure.input(z16.object({ userId: z16.number().int().positive() })).query(({ input }) => listMemberCoupons(input.userId)),
+  adminIssue: adminProcedure.input(z16.object({ userId: z16.number().int().positive(), templateId: z16.number().int().positive() })).mutation(
     ({ input, ctx }) => withCouponErrors(async () => {
       const member = await getUserById(input.userId);
       if (!member) throw new CouponError("NOT_FOUND", "\u627E\u4E0D\u5230\u6703\u54E1");
@@ -10801,18 +11024,18 @@ var couponRouter = router({
   ),
   /** 第一版生日優惠：由管理員選取當月壽星後人工批次發放，不含自動排程或通知。 */
   adminIssueBirthdayBatch: adminProcedure.input(
-    z14.object({
-      userIds: z14.array(z14.number().int().positive()).min(1).max(200),
-      templateId: z14.number().int().positive(),
-      birthdayMonth: z14.number().int().min(1).max(12),
-      campaignYear: z14.number().int().min(2020).max(2100)
+    z16.object({
+      userIds: z16.array(z16.number().int().positive()).min(1).max(200),
+      templateId: z16.number().int().positive(),
+      birthdayMonth: z16.number().int().min(1).max(12),
+      campaignYear: z16.number().int().min(2020).max(2100)
     })
   ).mutation(async ({ input, ctx }) => {
     const template = await getCouponTemplate(input.templateId);
-    if (!template) throw new TRPCError16({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
-    if (!template.isActive) throw new TRPCError16({ code: "BAD_REQUEST", message: "\u6B64\u512A\u60E0\u5238\u5DF2\u505C\u7528\uFF0C\u7121\u6CD5\u767C\u653E" });
+    if (!template) throw new TRPCError17({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
+    if (!template.isActive) throw new TRPCError17({ code: "BAD_REQUEST", message: "\u6B64\u512A\u60E0\u5238\u5DF2\u505C\u7528\uFF0C\u7121\u6CD5\u767C\u653E" });
     const db = await getDb();
-    if (!db) throw new TRPCError16({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+    if (!db) throw new TRPCError17({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     const userIds = Array.from(new Set(input.userIds));
     const members = await db.select({ id: users.id, birthMonth: users.birthMonth }).from(users).where(inArray10(users.id, userIds));
     const memberById = new Map(members.map((member) => [member.id, member]));
@@ -10860,7 +11083,7 @@ var couponRouter = router({
     };
   }),
   adminLineRewardSettings: adminProcedure.query(() => getLineFriendRewardSettings()),
-  adminSaveLineRewardSettings: adminProcedure.input(z14.object({ enabled: z14.boolean(), templateId: z14.number().int().positive().nullable() })).mutation(({ input }) => withCouponErrors(() => saveLineFriendRewardSettings(input))),
+  adminSaveLineRewardSettings: adminProcedure.input(z16.object({ enabled: z16.boolean(), templateId: z16.number().int().positive().nullable() })).mutation(({ input }) => withCouponErrors(() => saveLineFriendRewardSettings(input))),
   // ─── 會員 ─────────────────────────────────────────────────────────────────
   mine: protectedProcedure.query(({ ctx }) => listMemberCoupons(ctx.user.id)),
   lineRewardStatus: protectedProcedure.query(async ({ ctx }) => {
@@ -10882,13 +11105,13 @@ var couponRouter = router({
   }).mutation(async ({ ctx }) => {
     const lineUserId = lineUserIdFromOpenId(ctx.user.openId);
     if (!lineUserId) {
-      throw new TRPCError16({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u7D81\u5B9A LINE \u5E33\u865F" });
+      throw new TRPCError17({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u7D81\u5B9A LINE \u5E33\u865F" });
     }
     const existing = await getLineFriendRewardForUser(ctx.user.id);
     if (existing) return { status: "already", message: lineRewardMessages.already };
     const friendship = await checkLineFriendship({ lineUserId });
     if (friendship.status === "unknown") {
-      throw new TRPCError16({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u5411 LINE \u78BA\u8A8D\u597D\u53CB\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
+      throw new TRPCError17({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u5411 LINE \u78BA\u8A8D\u597D\u53CB\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
     }
     if (friendship.status === "not_friend") {
       return { status: "not_friend", message: "\u5C1A\u672A\u52A0\u5165\u5B98\u65B9 LINE \u597D\u53CB\uFF0C\u52A0\u5165\u5F8C\u518D\u6309\u4E00\u6B21\u5373\u53EF\u9818\u53D6" };
@@ -11144,8 +11367,8 @@ async function lineOAuthCallback(req, res) {
       const db2 = await getDb();
       if (db2) {
         const { users: users2 } = await Promise.resolve().then(() => (init_schema(), schema_exports));
-        const { eq: eq24 } = await import("drizzle-orm");
-        await db2.update(users2).set({ role: "admin" }).where(eq24(users2.id, user.id));
+        const { eq: eq25 } = await import("drizzle-orm");
+        await db2.update(users2).set({ role: "admin" }).where(eq25(users2.id, user.id));
         user = await getUserByOpenId(openId);
       }
     }
@@ -11298,7 +11521,7 @@ function publicServerError(err) {
 }
 
 // server/sitemap.ts
-import { eq as eq22, inArray as inArray11, or as or7 } from "drizzle-orm";
+import { eq as eq23, inArray as inArray11, or as or7 } from "drizzle-orm";
 init_schema();
 
 // shared/journal.ts
@@ -11913,7 +12136,7 @@ async function serveSitemap(_req, res) {
       active: dbProducts.active,
       category: dbProducts.category,
       scheduledUnpublishAt: dbProducts.scheduledUnpublishAt
-    }).from(dbProducts).where(or7(eq22(dbProducts.active, true), inArray11(dbProducts.id, staticProductIds)));
+    }).from(dbProducts).where(or7(eq23(dbProducts.active, true), inArray11(dbProducts.id, staticProductIds)));
     const databaseIds = new Set(rows.map((product) => product.id));
     const productIds = [
       ...rows.filter((product) => product.active && !isProductUnpublishDue(product.scheduledUnpublishAt) && product.category !== "test").map((product) => product.id),
@@ -11939,7 +12162,7 @@ async function serveSitemap(_req, res) {
 }
 
 // server/productPage.ts
-import { eq as eq23, getTableColumns } from "drizzle-orm";
+import { eq as eq24, getTableColumns } from "drizzle-orm";
 import superjson2 from "superjson";
 
 // client/src/lib/pricing.ts
@@ -12142,7 +12365,7 @@ function escapeHtml2(value) {
 function renderProductPage(template, seo, snapshot) {
   const url = SITE_ORIGIN + seo.path;
   const markedMeta = (attr, name, value) => `<meta data-product-seo ${attr}="${name}" content="${escapeHtml2(value)}" />`;
-  const head = [
+  const head2 = [
     `<title data-product-seo>${escapeHtml2(seo.title)}</title>`,
     markedMeta("name", "description", seo.description),
     markedMeta(
@@ -12177,7 +12400,7 @@ function renderProductPage(template, seo, snapshot) {
   </main>`;
   const html = template.replace(/<title>[^]*?<\/title>/, "").replace(/<meta (?:name="description"|property="og:[^"]+")[^>]*>/g, "").replace(
     "</head>",
-    () => `    ${head}
+    () => `    ${head2}
     <script id="${PRODUCT_PAGE_DATA_ID}" type="application/json">${serializedPage}</script>
   </head>`
   );
@@ -12195,8 +12418,8 @@ async function findProductPage(id) {
     }
   }).from(dbProducts).leftJoin(
     productInventory,
-    eq23(productInventory.productId, dbProducts.id)
-  ).where(eq23(dbProducts.id, id)).limit(1) : [];
+    eq24(productInventory.productId, dbProducts.id)
+  ).where(eq24(dbProducts.id, id)).limit(1) : [];
   if (!match) {
     const product2 = findLegacyProduct(id);
     const availability2 = product2 && product2.category !== "custom" && product2.category !== "test" ? await getProductAvailability(id).catch((error) => {

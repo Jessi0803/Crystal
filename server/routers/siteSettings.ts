@@ -8,6 +8,15 @@ import { siteSettings } from "../../drizzle/schema";
 import { bankAccountSchema } from "../../shared/bankAccount";
 import { getBankAccountSettings, saveBankAccountSettings } from "../bankAccountSettings";
 
+import {
+  getAdminHomeNotice,
+  getPublishedHomeNotice,
+  saveHomeNotice,
+  saveHomeNoticeSchema,
+  uploadHomeNoticeImage,
+  uploadHomeNoticeSchema,
+} from "../homeNoticeSettings";
+
 const DEFAULT_ANNOUNCEMENT_TEXT = "任選 2 件即免運 ·";
 const ANNOUNCEMENT_TEXT_KEY = "announcementText";
 const ANNOUNCEMENT_ENABLED_KEY = "announcementEnabled";
@@ -31,6 +40,13 @@ async function upsertSettingValue(key: string, value: string) {
 }
 
 export const siteSettingsRouter = router({
+  homeNotice: publicProcedure.query(() => getPublishedHomeNotice()),
+  adminHomeNotice: adminProcedure.query(({ ctx }) => {
+    ctx.res.setHeader?.("Cache-Control", "private, no-store");
+    return getAdminHomeNotice();
+  }),
+  updateHomeNotice: adminProcedure.input(saveHomeNoticeSchema).mutation(({ input }) => saveHomeNotice(input)),
+  uploadHomeNoticeImage: adminProcedure.input(uploadHomeNoticeSchema).mutation(({ input }) => uploadHomeNoticeImage(input)),
   bankAccount: adminProcedure.query(({ ctx }) => {
     ctx.res.setHeader?.("Cache-Control", "private, no-store");
     return getBankAccountSettings();

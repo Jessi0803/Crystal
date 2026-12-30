@@ -12,6 +12,7 @@ import { trpc } from "@/lib/trpc";
 import ResponsiveImage from "@/components/ResponsiveImage";
 import ProductCardInfo from "@/components/ProductCardInfo";
 import { isEligibleForTopSellers } from "@shared/topSellers";
+import { PublishedHomeNotice } from "@/components/PublishedHomeNotice";
 import JournalSection from "@/components/JournalSection";
 import EntrepreneurEditorial from "@/components/EntrepreneurEditorial";
 import { useHomeMotion } from "@/hooks/useHomeMotion";
@@ -49,6 +50,7 @@ function HomeProduct({
 }
 export default function Home() {
   const homeRoot = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useHomeMotion(homeRoot);
   const { data: dbProducts } = trpc.product.list.useQuery();
   const { data: topSellers } = trpc.product.topSellers.useQuery({ limit: 4 });
@@ -108,6 +110,7 @@ export default function Home() {
 
   return (
     <div ref={homeRoot} className="editorial-page home-editorial">
+      <PublishedHomeNotice returnFocus={heading} />
       <section className="editorial-hero" aria-label="找到屬於你的能量水晶">
         <ResponsiveImage
           className="editorial-hero-image"
@@ -118,7 +121,7 @@ export default function Home() {
         />
         <div className="editorial-hero-copy">
           <p className="editorial-kicker">Find Your Energy</p>
-          <h1>
+          <h1 ref={heading} tabIndex={-1}>
             找到屬於你的
             <br />
             能量水晶
