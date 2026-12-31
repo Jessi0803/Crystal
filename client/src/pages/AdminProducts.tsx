@@ -15,7 +15,7 @@ import { isLimitedEventProduct, LIMITED_EVENT_CATEGORY } from "@shared/limitedEv
 import { PRODUCT_COLOR_SCHEMES, isProductColorScheme, type ProductColorScheme } from "@shared/productColors";
 import { GIFT_BUNDLE_2027_PRODUCT_ID } from "@shared/giftBundle2027";
 import { validateProductUnpublishTime } from "@shared/productSchedule";
-import { PRODUCT_VIDEO_CONTENT_TYPE, PRODUCT_VIDEO_MAX_BYTES, PRODUCT_VIDEO_MAX_MB } from "@shared/productVideo";
+import { PRODUCT_MOV_MAX_MB, PRODUCT_VIDEO_CONTENT_TYPE, PRODUCT_VIDEO_MAX_MB, PRODUCT_VIDEO_UPLOAD_FORMATS } from "@shared/productVideo";
 
 // 富文字編輯器較大，開啟商品表單時才載入
 const BenefitsEditor = lazy(() => import("@/components/admin/BenefitsEditor"));
@@ -575,8 +575,9 @@ function ProductModal({
       : DEFAULT_FORM
   );
   const [compressing, setCompressing] = useState(false);
-  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [videoTransfer, setVideoTransfer] = useState<"uploading" | "converting" | null>(null);
   const authorizeVideoUpload = trpc.product.authorizeProductVideoUpload.useMutation();
+  const convertMov = trpc.product.convertProductMov.useMutation();
 
   useEffect(() => () => videoUpload.current?.abort(), []);
   // 所有方案共用一個檔案選擇器，用索引記住上傳目標
@@ -912,28 +913,39 @@ function ProductModal({
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file || videoUpload.current) return;
-    if (!/\.mp4$/i.test(file.name) || (file.type && file.type !== PRODUCT_VIDEO_CONTENT_TYPE)) {
-      toast.error("請選擇 MP4 影片");
+    const extension = file.name.match(/\.(mp4|mov)$/i)?.[1].toLowerCase();
+    if (extension !== "mp4" && extension !== "mov") {
+      toast.error("請選擇 MP4 或 MOV 影片");
       return;
     }
-    if (!file.size || file.size > PRODUCT_VIDEO_MAX_BYTES) {
-      toast.error(`請選擇 ${PRODUCT_VIDEO_MAX_MB} MB 以內的影片`);
+    if (extension === "mp4" && file.type && file.type !== PRODUCT_VIDEO_CONTENT_TYPE) {
+      toast.error("請選擇有效的 MP4 影片");
+      return;
+    }
+    const { contentType, maxBytes, maxMB } = PRODUCT_VIDEO_UPLOAD_FORMATS[extension];
+    if (!file.size || file.size > maxBytes) {
+      toast.error(`請選擇 ${maxMB} MB 以內的 ${extension.toUpperCase()} 影片`);
       return;
     }
 
     const controller = new AbortController();
     videoUpload.current = controller;
-    setUploadingVideo(true);
+    setVideoTransfer("uploading");
     try {
       const { put } = await import("@vercel/blob/client");
-      const { pathname, token } = await authorizeVideoUpload.mutateAsync();
+      const { pathname, token } = await authorizeVideoUpload.mutateAsync({ format: extension });
       if (controller.signal.aborted) return;
-      const { url } = await put(pathname, file, {
+      const uploaded = await put(pathname, file, {
         access: "public",
         token,
-        contentType: PRODUCT_VIDEO_CONTENT_TYPE,
+        contentType,
         abortSignal: controller.signal,
       });
+      let { url } = uploaded;
+      if (extension === "mov") {
+        if (!controller.signal.aborted) setVideoTransfer("converting");
+        ({ url } = await convertMov.mutateAsync({ url: uploaded.url }));
+      }
       if (!controller.signal.aborted) setForm(current => ({ ...current, videoUrl: url }));
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -941,7 +953,7 @@ function ProductModal({
       }
     } finally {
       videoUpload.current = null;
-      if (!controller.signal.aborted) setUploadingVideo(false);
+      if (!controller.signal.aborted) setVideoTransfer(null);
     }
   };
 
@@ -1201,7 +1213,8 @@ function ProductModal({
     }
   };
 
-  const isPending = createProduct.isPending || updateProduct.isPending || compressing || uploadingVideo;
+  const isPending = createProduct.isPending || updateProduct.isPending || compressing || videoTransfer !== null;
+  const videoTransferLabel = videoTransfer === "converting" ? "MOV 轉檔中…" : videoTransfer === "uploading" ? "影片上傳中…" : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 overflow-y-auto py-8 px-4">
@@ -1278,7 +1291,7 @@ function ProductModal({
           <div className="space-y-2">
             <p className="text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body">商品影片（選填）</p>
             <p className="text-xs font-body text-[oklch(0.45_0_0)]">
-              可上傳一支 {PRODUCT_VIDEO_MAX_MB} MB 以內的 MP4，以第一張商品照片為封面。
+              可上傳一支 MP4（{PRODUCT_VIDEO_MAX_MB} MB 以內）或 MOV（{PRODUCT_MOV_MAX_MB} MB 以內）。MOV 會自動轉成 MP4。
             </p>
             {form.videoUrl && (
               <video
@@ -1300,7 +1313,7 @@ function ProductModal({
                 className="flex items-center gap-2 border border-[oklch(0.86_0_0)] px-3 py-2 font-body text-xs text-[oklch(0.35_0_0)] disabled:opacity-50"
               >
                 <Upload className="w-3.5 h-3.5" />
-                {uploadingVideo ? "影片上傳中…" : form.videoUrl ? "更換影片" : "選擇 MP4 影片"}
+                {videoTransferLabel ?? (form.videoUrl ? "更換影片" : "選擇 MP4 或 MOV 影片")}
               </button>
               {form.videoUrl && (
                 <button
@@ -1313,7 +1326,7 @@ function ProductModal({
                 </button>
               )}
             </div>
-            <input ref={videoInputRef} type="file" accept=".mp4,video/mp4" className="hidden" onChange={handleVideoChange} />
+            <input ref={videoInputRef} type="file" accept=".mp4,.mov,video/mp4,video/quicktime" className="hidden" onChange={handleVideoChange} />
           </div>
 
           {/* Name */}
@@ -2061,7 +2074,7 @@ function ProductModal({
             className="flex items-center gap-2 px-5 py-2 text-xs font-body bg-[oklch(0.15_0_0)] text-white disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
-            {compressing ? "圖片上傳中…" : uploadingVideo ? "影片上傳中…" : isPending ? "儲存中…" : (editing ? "儲存變更" : "新增商品")}
+            {compressing ? "圖片上傳中…" : videoTransferLabel ?? (isPending ? "儲存中…" : editing ? "儲存變更" : "新增商品")}
           </button>
         </div>
       </div>

@@ -60,8 +60,8 @@
   },
   "functions": {
     "api/trpc/[trpc].js": {
-      "maxDuration": 60,
-      "includeFiles": "dist/public/index.html"
+      "maxDuration": 120,
+      "includeFiles": "dist/{public/index.html,server-bin/ffmpeg}"
     },
     "api/cron/custom-form-reminders.js": {
       "maxDuration": 60

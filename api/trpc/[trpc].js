@@ -583,8 +583,8 @@ var init_schema = __esm({
 });
 
 // server/_entry/trpcHandler.ts
-import { readFile } from "node:fs/promises";
-import path2 from "node:path";
+import { readFile as readFile2 } from "node:fs/promises";
+import path3 from "node:path";
 import express2 from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 
@@ -1163,9 +1163,9 @@ function isUnexpectedInternalError(error) {
   const cause = error.cause;
   return cause != null && !(cause instanceof TRPCError2) && error.message === cause.message;
 }
-function logTrpcError({ error, path: path3, type }) {
+function logTrpcError({ error, path: path4, type }) {
   if (error.code !== "INTERNAL_SERVER_ERROR") return;
-  console.error(`[tRPC] ${type ?? "request"} ${path3 ?? "(unknown)"} failed:`, error.cause ?? error);
+  console.error(`[tRPC] ${type ?? "request"} ${path4 ?? "(unknown)"} failed:`, error.cause ?? error);
 }
 var t = initTRPC.context().create({
   transformer: superjson,
@@ -4838,9 +4838,9 @@ function validateOverseasAddress(p) {
     [city, "intlCity"],
     [state, "intlState"]
   ];
-  for (const [t2, path3] of textFields) {
+  for (const [t2, path4] of textFields) {
     if (t2 && hasNonEnglishScript(t2)) {
-      issues.push({ path: path3, message: "Please use English only (no Chinese or other scripts)." });
+      issues.push({ path: path4, message: "Please use English only (no Chinese or other scripts)." });
     }
   }
   if (postal && hasNonEnglishScript(postal)) {
@@ -8572,9 +8572,9 @@ var faqInputSchema = z5.object({
   category: z5.enum(FAQ_CATEGORIES),
   active: z5.boolean()
 });
-async function withKnowledgeErrors(run2) {
+async function withKnowledgeErrors(run3) {
   try {
-    return await run2();
+    return await run3();
   } catch (error) {
     if (error instanceof KnowledgeAdminError) {
       throw new TRPCError10({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
@@ -9324,7 +9324,7 @@ var secondaryProductColorInput = z8.union([
 
 // server/routers/products.ts
 import { eq as eq17, inArray as inArray8, or as or5, sql as sql11 } from "drizzle-orm";
-import { TRPCError as TRPCError13 } from "@trpc/server";
+import { TRPCError as TRPCError14 } from "@trpc/server";
 init_schema();
 
 // shared/topSellers.ts
@@ -9519,43 +9519,240 @@ async function putPublicImage(folder, data, contentType) {
 }
 
 // server/productVideo.ts
-import { randomUUID } from "node:crypto";
-import { TRPCError as TRPCError12 } from "@trpc/server";
-import { BlobNotFoundError, head } from "@vercel/blob";
+import { createHash, randomUUID } from "node:crypto";
+import { TRPCError as TRPCError13 } from "@trpc/server";
+import { BlobNotFoundError, del, head, put as put2 } from "@vercel/blob";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 
 // shared/productVideo.ts
 var PRODUCT_VIDEO_CONTENT_TYPE = "video/mp4";
 var PRODUCT_VIDEO_MAX_MB = 20;
 var PRODUCT_VIDEO_MAX_BYTES = PRODUCT_VIDEO_MAX_MB * 1024 * 1024;
+var PRODUCT_MOV_MAX_MB = 50;
+var PRODUCT_VIDEO_UPLOAD_FORMATS = {
+  mp4: { contentType: PRODUCT_VIDEO_CONTENT_TYPE, maxBytes: PRODUCT_VIDEO_MAX_BYTES, maxMB: PRODUCT_VIDEO_MAX_MB },
+  mov: { contentType: "video/quicktime", maxBytes: PRODUCT_MOV_MAX_MB * 1024 * 1024, maxMB: PRODUCT_MOV_MAX_MB }
+};
+
+// server/productVideoTranscode.ts
+import { execFile } from "node:child_process";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path2 from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { promisify } from "node:util";
+import { TRPCError as TRPCError12 } from "@trpc/server";
+var run = promisify(execFile);
+var SCALE = "scale=w='min(1080,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
+var HDR_FILTERS = [
+  "zscale=transfer=linear:npl=100",
+  "format=gbrpf32le",
+  "zscale=primaries=bt709",
+  "tonemap=mobius",
+  "zscale=transfer=bt709:matrix=bt709:range=limited"
+].join(",");
+async function runFfmpeg(args, workingDirectory, signal) {
+  const binary = process.env.VERCEL === "1" ? path2.resolve("dist/server-bin/ffmpeg") : path2.resolve("node_modules/ffmpeg-static", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
+  try {
+    return await run(binary, args, {
+      cwd: workingDirectory,
+      env: { LANG: "C", PATH: process.env.PATH },
+      signal,
+      killSignal: "SIGKILL",
+      maxBuffer: 256 * 1024
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    if (error instanceof Error && "code" in error && ["ENOENT", "EACCES", "ENOEXEC"].includes(String(error.code))) {
+      throw new TRPCError12({ code: "PRECONDITION_FAILED", message: "\u6B64\u74B0\u5883\u5C1A\u672A\u5B89\u88DD MOV \u8F49\u6A94\u5DE5\u5177" });
+    }
+    throw new TRPCError12({ code: "BAD_REQUEST", message: "\u7121\u6CD5\u8B80\u53D6\u6216\u8F49\u63DB\u9019\u652F MOV \u5F71\u7247\uFF0C\u8ACB\u78BA\u8A8D\u6A94\u6848\u53EF\u6B63\u5E38\u64AD\u653E" });
+  }
+}
+async function transcodeProductMov(source, sourceSize, signal) {
+  const directory = await mkdtemp(path2.join(tmpdir(), "crystal-product-mov-"));
+  try {
+    const inputStream = Readable.fromWeb(source);
+    let bytesRead = 0;
+    await pipeline(inputStream, async function* (chunks) {
+      for await (const chunk of chunks) {
+        bytesRead += chunk.length;
+        if (bytesRead > sourceSize || bytesRead > PRODUCT_VIDEO_UPLOAD_FORMATS.mov.maxBytes) {
+          throw new TRPCError12({ code: "BAD_REQUEST", message: "MOV \u6A94\u6848\u5927\u5C0F\u8D85\u51FA\u4E0A\u50B3\u8A18\u9304\uFF0C\u8ACB\u91CD\u65B0\u4E0A\u50B3" });
+        }
+        yield chunk;
+      }
+    }, createWriteStream(path2.join(directory, "input.mov")), { signal });
+    if (!bytesRead || bytesRead !== sourceSize) {
+      throw new TRPCError12({ code: "BAD_REQUEST", message: "MOV \u4E0B\u8F09\u4E0D\u5B8C\u6574\uFF0C\u8ACB\u91CD\u65B0\u4E0A\u50B3" });
+    }
+    const inputArgs = [
+      "-hide_banner",
+      "-nostdin",
+      "-protocol_whitelist",
+      "file,pipe",
+      "-f",
+      "mov",
+      "-enable_drefs",
+      "0",
+      "-max_pixels",
+      "16777216",
+      "-threads",
+      "2",
+      "-i",
+      "input.mov",
+      "-filter_threads",
+      "2",
+      "-map",
+      "0:V:0"
+    ];
+    const { stderr } = await runFfmpeg([
+      "-loglevel",
+      "info",
+      ...inputArgs,
+      "-vf",
+      "showinfo",
+      "-frames:v",
+      "1",
+      "-f",
+      "null",
+      "-"
+    ], directory, signal);
+    const isHdr = /color_trc:(?:arib-std-b67|smpte2084)\b/.test(stderr);
+    const filters = isHdr ? `${SCALE},${HDR_FILTERS},format=yuv420p,setsar=1` : `${SCALE},setsar=1`;
+    await runFfmpeg([
+      "-loglevel",
+      "error",
+      "-xerror",
+      ...inputArgs,
+      "-map",
+      "0:a:0?",
+      "-map_metadata",
+      "-1",
+      "-map_metadata:s",
+      "-1",
+      "-map_chapters",
+      "-1",
+      "-vf",
+      filters,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-crf",
+      "23",
+      "-pix_fmt",
+      "yuv420p",
+      "-threads",
+      "2",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "96k",
+      "-movflags",
+      "+faststart",
+      // 讓超過成品上限的暫存檔提前停止寫入，接著以完整檔案大小拒絕超限結果。
+      "-fs",
+      String(PRODUCT_VIDEO_MAX_BYTES + 1024 * 1024),
+      "output.mp4"
+    ], directory, signal);
+    const outputPath = path2.join(directory, "output.mp4");
+    const output = await stat(outputPath);
+    if (!output.size || output.size > PRODUCT_VIDEO_MAX_BYTES) {
+      throw new TRPCError12({ code: "BAD_REQUEST", message: `\u8F49\u6A94\u5F8C\u5F71\u7247\u8D85\u904E ${PRODUCT_VIDEO_MAX_MB} MB\uFF0C\u8ACB\u5148\u7E2E\u77ED\u5F71\u7247\u518D\u4E0A\u50B3` });
+    }
+    return await readFile(outputPath, { signal });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
 
 // server/productVideo.ts
 var PRODUCT_VIDEO_FOLDER = "product-videos";
+var PRODUCT_MOV_UPLOAD_FOLDER = "product-video-uploads";
 var PRODUCT_VIDEO_URL_PATTERN = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/product-videos\/[0-9a-f-]{36}\.mp4$/;
-async function authorizeProductVideoUpload() {
+var PRODUCT_MOV_URL_PATTERN = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/product-video-uploads\/[0-9a-f-]{36}\.mov$/;
+async function authorizeProductVideoUpload(format = "mp4") {
   if (!isBlobConfigured()) {
-    throw new TRPCError12({ code: "PRECONDITION_FAILED", message: "\u6B64\u74B0\u5883\u5C1A\u672A\u8A2D\u5B9A\u5F71\u7247\u4E0A\u50B3" });
+    throw new TRPCError13({ code: "PRECONDITION_FAILED", message: "\u6B64\u74B0\u5883\u5C1A\u672A\u8A2D\u5B9A\u5F71\u7247\u4E0A\u50B3" });
   }
-  const pathname = `${PRODUCT_VIDEO_FOLDER}/${randomUUID()}.mp4`;
+  const isMov = format === "mov";
+  const { contentType, maxBytes } = PRODUCT_VIDEO_UPLOAD_FORMATS[format];
+  const folder = isMov ? PRODUCT_MOV_UPLOAD_FOLDER : PRODUCT_VIDEO_FOLDER;
+  const pathname = `${folder}/${randomUUID()}.${format}`;
   const token = await generateClientTokenFromReadWriteToken({
     pathname,
-    allowedContentTypes: [PRODUCT_VIDEO_CONTENT_TYPE],
-    maximumSizeInBytes: PRODUCT_VIDEO_MAX_BYTES,
+    allowedContentTypes: [contentType],
+    maximumSizeInBytes: maxBytes,
     validUntil: Date.now() + 5 * 60 * 1e3,
     addRandomSuffix: false,
-    allowOverwrite: false
+    allowOverwrite: false,
+    ...isMov && { cacheControlMaxAge: 60 }
   });
   return { pathname, token };
+}
+async function findBlob(pathname, abortSignal) {
+  return (abortSignal ? head(pathname, { abortSignal }) : head(pathname)).catch((error) => {
+    if (error instanceof BlobNotFoundError) return null;
+    throw error;
+  });
+}
+function isProductVideoBlob(blob, pathname) {
+  return Boolean(blob && blob.pathname === pathname && PRODUCT_VIDEO_URL_PATTERN.test(blob.url) && blob.contentType === PRODUCT_VIDEO_CONTENT_TYPE && blob.size > 0 && blob.size <= PRODUCT_VIDEO_MAX_BYTES);
 }
 async function verifyProductVideo(url) {
   if (!url) return;
   const pathname = new URL(url).pathname.slice(1);
-  const blob = await head(pathname).catch((error) => {
-    if (error instanceof BlobNotFoundError) return null;
+  const blob = await findBlob(pathname);
+  if (!isProductVideoBlob(blob, pathname) || blob.url !== url) {
+    throw new TRPCError13({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u5546\u54C1\u5F71\u7247\u6216\u5F71\u7247\u683C\u5F0F\u6709\u8AA4\uFF0C\u8ACB\u91CD\u65B0\u9078\u53D6\u4E26\u4E0A\u50B3" });
+  }
+}
+async function convertProductMov(url) {
+  const sourcePath = new URL(url).pathname.slice(1);
+  const outputId = createHash("sha256").update(url).digest("hex").slice(0, 36);
+  const outputPath = `${PRODUCT_VIDEO_FOLDER}/${outputId}.mp4`;
+  const signal = AbortSignal.timeout(11e4);
+  try {
+    const existing = await findBlob(outputPath, signal);
+    if (isProductVideoBlob(existing, outputPath)) return { url: existing.url };
+    const source = await findBlob(sourcePath, signal);
+    const { contentType, maxBytes } = PRODUCT_VIDEO_UPLOAD_FORMATS.mov;
+    if (!source || source.url !== url || source.pathname !== sourcePath || source.contentType !== contentType || source.size <= 0 || source.size > maxBytes) {
+      throw new TRPCError13({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u6709\u6548\u7684 MOV \u5F71\u7247\uFF0C\u8ACB\u91CD\u65B0\u4E0A\u50B3" });
+    }
+    try {
+      const download = await fetch(source.url, { redirect: "error", signal });
+      if (!download.ok || !download.body) {
+        throw new TRPCError13({ code: "BAD_REQUEST", message: "\u7121\u6CD5\u8B80\u53D6\u5DF2\u4E0A\u50B3\u7684 MOV \u5F71\u7247\uFF0C\u8ACB\u91CD\u65B0\u4E0A\u50B3" });
+      }
+      const data = await transcodeProductMov(download.body, source.size, signal);
+      try {
+        const result = await put2(outputPath, data, {
+          access: "public",
+          contentType: PRODUCT_VIDEO_CONTENT_TYPE,
+          addRandomSuffix: false,
+          allowOverwrite: false,
+          abortSignal: signal
+        });
+        return { url: result.url };
+      } catch (error) {
+        const completed = await findBlob(outputPath, signal);
+        if (isProductVideoBlob(completed, outputPath)) return { url: completed.url };
+        throw error;
+      }
+    } finally {
+      await del(source.url, { abortSignal: AbortSignal.timeout(4e3) }).catch((error) => {
+        console.warn("[product video] failed to remove temporary MOV", sourcePath, error);
+      });
+    }
+  } catch (error) {
+    if (signal.aborted) {
+      throw new TRPCError13({ code: "TIMEOUT", message: "\u5F71\u7247\u8F49\u6A94\u903E\u6642\uFF0C\u8ACB\u5148\u7E2E\u77ED\u5F71\u7247\u518D\u8A66" });
+    }
     throw error;
-  });
-  if (!blob || blob.url !== url || blob.pathname !== pathname || blob.contentType !== PRODUCT_VIDEO_CONTENT_TYPE || blob.size <= 0 || blob.size > PRODUCT_VIDEO_MAX_BYTES) {
-    throw new TRPCError12({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u5546\u54C1\u5F71\u7247\u6216\u5F71\u7247\u683C\u5F0F\u6709\u8AA4\uFF0C\u8ACB\u91CD\u65B0\u9078\u53D6\u4E26\u4E0A\u50B3" });
   }
 }
 
@@ -9571,7 +9768,7 @@ async function uploadImageToBlob(folder, input) {
     return { url };
   } catch (error) {
     if (error instanceof BlobUploadError) {
-      throw new TRPCError13({ code: error.code === "TOO_LARGE" ? "BAD_REQUEST" : "PRECONDITION_FAILED", message: error.message });
+      throw new TRPCError14({ code: error.code === "TOO_LARGE" ? "BAD_REQUEST" : "PRECONDITION_FAILED", message: error.message });
     }
     throw error;
   }
@@ -9683,7 +9880,7 @@ function rankTopSellers(products2, salesByProductId, limit) {
 async function getPublicCatalog() {
   await applyDueProductSchedules();
   const db = await getDb();
-  if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u5546\u54C1\u8CC7\u6599\u66AB\u6642\u7121\u6CD5\u8F09\u5165" });
+  if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u5546\u54C1\u8CC7\u6599\u66AB\u6642\u7121\u6CD5\u8F09\u5165" });
   const rows = await db.select().from(dbProducts).where(or5(eq17(dbProducts.active, true), inArray8(dbProducts.id, products.map((product) => product.id))));
   const managedIds = new Set(rows.map((product) => product.id));
   return [
@@ -9718,7 +9915,7 @@ var productRouter = router({
   getById: publicProcedure.input(z9.object({ id: z9.string() })).query(async ({ input }) => {
     await applyDueProductSchedules();
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u5546\u54C1\u8CC7\u6599\u66AB\u6642\u7121\u6CD5\u8F09\u5165" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u5546\u54C1\u8CC7\u6599\u66AB\u6642\u7121\u6CD5\u8F09\u5165" });
     const [row] = await db.select().from(dbProducts).where(eq17(dbProducts.id, input.id)).limit(1);
     if (!row) return findLegacyProduct(input.id);
     return row.active && !isProductUnpublishDue(row.scheduledUnpublishAt) ? toFrontendProduct(row) : null;
@@ -9734,7 +9931,7 @@ var productRouter = router({
     await verifyProductVideo(input.videoUrl);
     await applyDueProductSchedules();
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const id = `prod-${Date.now()}`;
     await db.insert(dbProducts).values({ id, ...input });
     await trySyncChatbotKnowledge(() => syncProductKnowledge({ id, ...input }), [id]);
@@ -9742,12 +9939,12 @@ var productRouter = router({
   }),
   update: adminProcedure.input(ProductInputSchema.safeExtend({ id: z9.string() })).mutation(async ({ input }) => {
     if (input.id === GIFT_BUNDLE_2027_PRODUCT_ID && input.purchaseOptions.some((option) => !getGiftBundle2027Plan(option.id))) {
-      throw new TRPCError13({ code: "BAD_REQUEST", message: "2027 \u5927\u79AE\u5305\u7684\u65B9\u6848\u4EE3\u78BC\u4E0D\u6B63\u78BA\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5546\u54C1\u7DE8\u8F2F\u9801\u518D\u8A66\u3002" });
+      throw new TRPCError14({ code: "BAD_REQUEST", message: "2027 \u5927\u79AE\u5305\u7684\u65B9\u6848\u4EE3\u78BC\u4E0D\u6B63\u78BA\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u5546\u54C1\u7DE8\u8F2F\u9801\u518D\u8A66\u3002" });
     }
     await verifyProductVideo(input.videoUrl);
     await applyDueProductSchedules();
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const { id, ...data } = input;
     await db.update(dbProducts).set(data).where(eq17(dbProducts.id, id));
     await trySyncChatbotKnowledge(() => syncProductKnowledgeById(id), [id]);
@@ -9756,7 +9953,7 @@ var productRouter = router({
   toggleActive: adminProcedure.input(z9.object({ id: z9.string(), active: z9.boolean() })).mutation(async ({ input }) => {
     await applyDueProductSchedules();
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     await db.update(dbProducts).set({
       active: input.active,
       scheduledPublishAt: null,
@@ -9768,7 +9965,7 @@ var productRouter = router({
   bulkApplyDiscount: adminProcedure.input(BulkDiscountInputSchema).mutation(async ({ input }) => {
     await applyDueProductSchedules();
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const rows = await db.select().from(dbProducts).where(inArray8(dbProducts.id, input.productIds));
     const products2 = rows.filter((product) => product.category !== "test");
     for (const product of products2) {
@@ -9787,7 +9984,7 @@ var productRouter = router({
   bulkClearDiscount: adminProcedure.input(BulkClearDiscountInputSchema).mutation(async ({ input }) => {
     await applyDueProductSchedules();
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const rows = await db.select().from(dbProducts).where(inArray8(dbProducts.id, input.productIds));
     const products2 = rows.filter((product) => product.category !== "test" && product.originalPrice);
     for (const product of products2) {
@@ -9806,7 +10003,7 @@ var productRouter = router({
   bulkSetTwoItemFreeShipping: adminProcedure.input(BulkTwoItemFreeShippingInputSchema).mutation(async ({ input }) => {
     await applyDueProductSchedules();
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     const rows = await db.select({ id: dbProducts.id, category: dbProducts.category }).from(dbProducts).where(inArray8(dbProducts.id, input.productIds));
     const productIds = rows.filter((product) => product.category !== "test").map((product) => product.id);
     if (productIds.length > 0) {
@@ -9816,7 +10013,7 @@ var productRouter = router({
   }),
   remove: adminProcedure.input(z9.object({ id: z9.string() })).mutation(async ({ input }) => {
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     await db.delete(dbProducts).where(eq17(dbProducts.id, input.id));
     await db.delete(productInventory).where(eq17(productInventory.productId, input.id));
     await trySyncChatbotKnowledge(() => removeProductKnowledge(input.id), [input.id]);
@@ -9837,10 +10034,11 @@ var productRouter = router({
   uploadRichTextImage: adminProcedure.input(ImageUploadInputSchema).mutation(({ input }) => uploadImageToBlob("product-benefits", input)),
   /** 商品主圖、相簿與購買方案圖，上傳到 Vercel Blob（products/） */
   uploadProductImage: adminProcedure.input(ImageUploadInputSchema).mutation(({ input }) => uploadImageToBlob("products", input)),
-  authorizeProductVideoUpload: adminProcedure.mutation(() => authorizeProductVideoUpload()),
+  authorizeProductVideoUpload: adminProcedure.input(z9.object({ format: z9.enum(["mp4", "mov"]) }).optional()).mutation(({ input }) => authorizeProductVideoUpload(input?.format)),
+  convertProductMov: adminProcedure.input(z9.object({ url: z9.string().regex(PRODUCT_MOV_URL_PATTERN, "\u8ACB\u4F7F\u7528\u5F8C\u53F0\u4E0A\u50B3 MOV \u5F71\u7247") })).mutation(({ input }) => convertProductMov(input.url)),
   seed: adminProcedure.input(z9.array(ProductInputSchema.safeExtend({ id: z9.string() }))).mutation(async ({ input }) => {
     const db = await getDb();
-    if (!db) throw new TRPCError13({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
+    if (!db) throw new TRPCError14({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u7121\u6CD5\u9023\u7DDA" });
     let count2 = 0;
     for (const product of input) {
       const existing = await db.select({ id: dbProducts.id }).from(dbProducts).where(eq17(dbProducts.id, product.id)).limit(1);
@@ -9855,7 +10053,7 @@ var productRouter = router({
 });
 
 // server/routers/reviews.ts
-import { TRPCError as TRPCError14 } from "@trpc/server";
+import { TRPCError as TRPCError15 } from "@trpc/server";
 import { z as z10 } from "zod";
 
 // server/reviewDb.ts
@@ -10221,11 +10419,11 @@ var REVIEW_ERROR_CODES = {
 };
 function toTrpcError(error) {
   if (error instanceof ReviewError) {
-    throw new TRPCError14({ code: REVIEW_ERROR_CODES[error.code], message: error.message });
+    throw new TRPCError15({ code: REVIEW_ERROR_CODES[error.code], message: error.message });
   }
   throw error;
 }
-async function run(action) {
+async function run2(action) {
   try {
     return await action();
   } catch (error) {
@@ -10245,7 +10443,7 @@ async function uploadReviewImage(input) {
     return { url };
   } catch (error) {
     if (error instanceof BlobUploadError) {
-      throw new TRPCError14({
+      throw new TRPCError15({
         code: error.code === "TOO_LARGE" ? "BAD_REQUEST" : "PRECONDITION_FAILED",
         message: error.message
       });
@@ -10267,12 +10465,12 @@ var reviewRouter = router({
   ).query(
     ({ input }) => listPublishedReviews(input.productId, { limit: input.limit, cursor: input.cursor ?? 0 })
   ),
-  adminList: adminProcedure.input(z10.object({ productId: z10.string().trim().max(64).optional() }).default({})).query(({ input }) => run(() => listAdminReviews({ productId: input.productId || void 0 }))),
-  adminGet: adminProcedure.input(z10.object({ id: z10.number().int().positive() })).query(({ input }) => run(() => getAdminReview(input.id))),
-  adminCreate: adminProcedure.input(reviewInputSchema).mutation(({ input }) => run(() => createReview(input))),
-  adminUpdate: adminProcedure.input(reviewInputSchema.safeExtend({ id: z10.number().int().positive() })).mutation(({ input }) => run(() => updateReview(input.id, input))),
-  adminSetStatus: adminProcedure.input(z10.object({ id: z10.number().int().positive(), status: z10.enum(REVIEW_STATUSES) })).mutation(({ input }) => run(() => setReviewStatus(input.id, input.status))),
-  adminRemove: adminProcedure.input(z10.object({ id: z10.number().int().positive() })).mutation(({ input }) => run(() => removeReview(input.id))),
+  adminList: adminProcedure.input(z10.object({ productId: z10.string().trim().max(64).optional() }).default({})).query(({ input }) => run2(() => listAdminReviews({ productId: input.productId || void 0 }))),
+  adminGet: adminProcedure.input(z10.object({ id: z10.number().int().positive() })).query(({ input }) => run2(() => getAdminReview(input.id))),
+  adminCreate: adminProcedure.input(reviewInputSchema).mutation(({ input }) => run2(() => createReview(input))),
+  adminUpdate: adminProcedure.input(reviewInputSchema.safeExtend({ id: z10.number().int().positive() })).mutation(({ input }) => run2(() => updateReview(input.id, input))),
+  adminSetStatus: adminProcedure.input(z10.object({ id: z10.number().int().positive(), status: z10.enum(REVIEW_STATUSES) })).mutation(({ input }) => run2(() => setReviewStatus(input.id, input.status))),
+  adminRemove: adminProcedure.input(z10.object({ id: z10.number().int().positive() })).mutation(({ input }) => run2(() => removeReview(input.id))),
   /** 商品頁的評分摘要；只算已上架 */
   summaryByProduct: publicProcedure.input(z10.object({ productId: z10.string().trim().min(1).max(64) })).query(({ input }) => getProductReviewSummary(input.productId)),
   /**
@@ -10280,7 +10478,7 @@ var reviewRouter = router({
    * 權限在 reviewDb 內驗證，知道 orderId 不等於看得到。
    */
   statusByOrder: protectedProcedure.input(z10.object({ orderId: z10.number().int().positive() })).query(
-    ({ ctx, input }) => run(async () => {
+    ({ ctx, input }) => run2(async () => {
       const identity = await resolveMemberIdentity(ctx.user);
       return getOrderItemReviewStates(input.orderId, identity);
     })
@@ -10305,7 +10503,7 @@ var reviewRouter = router({
    * productName / displayName / isFeatured）全部由伺服器決定。
    */
   customerCreate: rateLimitedProtectedProcedure({ scope: "customer-review", limit: 20, windowMs: 15 * 6e4 }).input(customerReviewInputSchema).mutation(
-    ({ ctx, input }) => run(async () => {
+    ({ ctx, input }) => run2(async () => {
       const identity = await resolveMemberIdentity(ctx.user);
       const profile = await getUserByOpenId(ctx.user.openId);
       return createCustomerReview(input, identity, {
@@ -10322,13 +10520,13 @@ var reviewRouter = router({
 
 // server/routers/adminMembers.ts
 init_schema();
-import { TRPCError as TRPCError15 } from "@trpc/server";
+import { TRPCError as TRPCError16 } from "@trpc/server";
 import { and as and13, asc as asc4, desc as desc9, eq as eq19, or as or6, sql as sql12 } from "drizzle-orm";
 import { z as z11 } from "zod";
 var VIP_TIERS = ["none", "vip", "vvip"];
 async function requireMemberDb() {
   const db = await getDb();
-  if (!db) throw new TRPCError15({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+  if (!db) throw new TRPCError16({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
   return db;
 }
 var MAX_SEARCH_TOKENS = 5;
@@ -10499,7 +10697,7 @@ var adminMembersRouter = router({
       vipTier: sql12`COALESCE(\`vipTier\`, 'none')`,
       vipNote: sql12`${sql12.raw("`vipNote`")}`
     }).from(users).where(eq19(users.id, input.userId)).limit(1);
-    if (!member) throw new TRPCError15({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
+    if (!member) throw new TRPCError16({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
     const history = await db.select({
       id: orders.id,
       merchantTradeNo: orders.merchantTradeNo,
@@ -10547,9 +10745,9 @@ var adminMembersRouter = router({
   /** 客服代會員修改生日；birthday 為 null 表示清除，讓會員重新填寫 */
   updateBirthday: adminProcedure.input(z11.object({ userId: z11.number().int().positive(), birthday: birthdaySchema.nullable() })).mutation(async ({ input }) => {
     const db = await getDb();
-    if (!db) throw new TRPCError15({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+    if (!db) throw new TRPCError16({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     const [member] = await db.select({ id: users.id }).from(users).where(eq19(users.id, input.userId)).limit(1);
-    if (!member) throw new TRPCError15({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
+    if (!member) throw new TRPCError16({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
     await db.update(users).set({
       birthYear: input.birthday?.year ?? null,
       birthMonth: input.birthday?.month ?? null,
@@ -10576,16 +10774,16 @@ var adminMembersRouter = router({
   }),
   deleteMember: adminProcedure.input(z11.object({ userId: z11.number().int().positive() })).mutation(async ({ ctx, input }) => {
     if (input.userId === ctx.user.id) {
-      throw new TRPCError15({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u522A\u9664\u76EE\u524D\u767B\u5165\u7684\u7BA1\u7406\u54E1\u5E33\u865F" });
+      throw new TRPCError16({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u522A\u9664\u76EE\u524D\u767B\u5165\u7684\u7BA1\u7406\u54E1\u5E33\u865F" });
     }
     const db = await requireMemberDb();
     const [member] = await db.select({
       id: users.id,
       role: users.role
     }).from(users).where(eq19(users.id, input.userId)).limit(1);
-    if (!member) throw new TRPCError15({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
+    if (!member) throw new TRPCError16({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u6703\u54E1" });
     if (member.role === "admin") {
-      throw new TRPCError15({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u5F9E\u6703\u54E1\u7BA1\u7406\u522A\u9664\u7BA1\u7406\u54E1\u5E33\u865F" });
+      throw new TRPCError16({ code: "BAD_REQUEST", message: "\u4E0D\u80FD\u5F9E\u6703\u54E1\u7BA1\u7406\u522A\u9664\u7BA1\u7406\u54E1\u5E33\u865F" });
     }
     await db.execute(sql12`UPDATE \`orders\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
     await db.execute(sql12`UPDATE \`chatbotLogs\` SET \`userId\` = NULL WHERE \`userId\` = ${input.userId}`);
@@ -10598,13 +10796,13 @@ var adminMembersRouter = router({
 // server/routers/siteSettings.ts
 import { z as z14 } from "zod";
 import { eq as eq21 } from "drizzle-orm";
-import { TRPCError as TRPCError17 } from "@trpc/server";
+import { TRPCError as TRPCError18 } from "@trpc/server";
 init_schema();
 
 // server/homeNoticeSettings.ts
 init_schema();
 import { and as and14, eq as eq20, sql as sql13 } from "drizzle-orm";
-import { TRPCError as TRPCError16 } from "@trpc/server";
+import { TRPCError as TRPCError17 } from "@trpc/server";
 import { BlobNotFoundError as BlobNotFoundError2, head as head2 } from "@vercel/blob";
 import { z as z13 } from "zod";
 
@@ -10686,7 +10884,7 @@ function allowedHosts() {
 }
 async function database2() {
   const db = await getDb();
-  if (!db) throw new TRPCError16({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u8B80\u53D6\u9996\u9801\u901A\u77E5" });
+  if (!db) throw new TRPCError17({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u8B80\u53D6\u9996\u9801\u901A\u77E5" });
   return db;
 }
 async function read2(db) {
@@ -10722,33 +10920,33 @@ function sameSlides(settings, slides) {
     buttonHref
   }))) === JSON.stringify(slides);
 }
-async function resolveImage(path3) {
-  const blob = await head2(path3).catch((error) => {
+async function resolveImage(path4) {
+  const blob = await head2(path4).catch((error) => {
     if (error instanceof BlobNotFoundError2) return null;
     throw error;
   });
-  if (!blob || blob.pathname !== path3 || blob.size <= 0 || blob.size > HOME_NOTICE_UPLOAD_BYTES || !["image/jpeg", "image/png", "image/webp"].includes(blob.contentType)) {
-    throw new TRPCError16({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u901A\u77E5\u5716\u7247\u6216\u5716\u7247\u683C\u5F0F\u6709\u8AA4\uFF0C\u8ACB\u91CD\u65B0\u9078\u53D6\u4E26\u4E0A\u50B3" });
+  if (!blob || blob.pathname !== path4 || blob.size <= 0 || blob.size > HOME_NOTICE_UPLOAD_BYTES || !["image/jpeg", "image/png", "image/webp"].includes(blob.contentType)) {
+    throw new TRPCError17({ code: "BAD_REQUEST", message: "\u627E\u4E0D\u5230\u901A\u77E5\u5716\u7247\u6216\u5716\u7247\u683C\u5F0F\u6709\u8AA4\uFF0C\u8ACB\u91CD\u65B0\u9078\u53D6\u4E26\u4E0A\u50B3" });
   }
   return blob.url;
 }
 async function saveHomeNotice(input) {
   const hosts = allowedHosts();
   if (input.enabled && !input.slides.length) {
-    throw new TRPCError16({ code: "BAD_REQUEST", message: "\u555F\u7528\u524D\u8ACB\u81F3\u5C11\u65B0\u589E\u4E00\u7D44\u901A\u77E5" });
+    throw new TRPCError17({ code: "BAD_REQUEST", message: "\u555F\u7528\u524D\u8ACB\u81F3\u5C11\u65B0\u589E\u4E00\u7D44\u901A\u77E5" });
   }
   const slides = input.slides.map((slide, i) => {
     if (!(slide.imagePath || slide.title || slide.content || slide.buttonText)) {
-      throw new TRPCError16({ code: "BAD_REQUEST", message: `\u7B2C ${i + 1} \u7D44\u8ACB\u586B\u5BEB\u5167\u5BB9\u6216\u4E0A\u50B3\u5716\u7247` });
+      throw new TRPCError17({ code: "BAD_REQUEST", message: `\u7B2C ${i + 1} \u7D44\u8ACB\u586B\u5BEB\u5167\u5BB9\u6216\u4E0A\u50B3\u5716\u7247` });
     }
     const buttonHref = normalizeHomeNoticeLink(slide.buttonHref, hosts);
-    if (buttonHref === null) throw new TRPCError16({ code: "BAD_REQUEST", message: `\u7B2C ${i + 1} \u7D44\u7684\u901A\u77E5\u9023\u7D50\u9808\u6307\u5411\u672C\u7AD9\u9801\u9762` });
+    if (buttonHref === null) throw new TRPCError17({ code: "BAD_REQUEST", message: `\u7B2C ${i + 1} \u7D44\u7684\u901A\u77E5\u9023\u7D50\u9808\u6307\u5411\u672C\u7AD9\u9801\u9762` });
     return { ...slide, buttonHref };
   });
   const db = await database2();
   const { raw, settings } = await read2(db);
   const slidesChanged = !sameSlides(settings, slides);
-  const conflict = () => new TRPCError16({
+  const conflict = () => new TRPCError17({
     code: "CONFLICT",
     message: "\u53E6\u4E00\u4F4D\u7BA1\u7406\u54E1\u5DF2\u66F4\u65B0\u9996\u9801\u901A\u77E5\u3002\u4F60\u7684\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u53EF\u8F09\u5165\u6700\u65B0\u8A2D\u5B9A\u5F8C\u518D\u7DE8\u8F2F\u3002"
   });
@@ -10801,16 +10999,16 @@ function matchesImageType(data, type) {
 async function uploadHomeNoticeImage(input) {
   const data = Buffer.from(input.dataBase64, "base64");
   if (data.byteLength > HOME_NOTICE_UPLOAD_BYTES) {
-    throw new TRPCError16({ code: "BAD_REQUEST", message: "\u6700\u4F73\u5316\u5F8C\u7684\u5716\u7247\u6700\u591A 2 MB" });
+    throw new TRPCError17({ code: "BAD_REQUEST", message: "\u6700\u4F73\u5316\u5F8C\u7684\u5716\u7247\u6700\u591A 2 MB" });
   }
   if (data.toString("base64") !== input.dataBase64 || !matchesImageType(data, input.contentType)) {
-    throw new TRPCError16({ code: "BAD_REQUEST", message: "\u8ACB\u4E0A\u50B3\u6709\u6548\u7684 JPG\u3001PNG \u6216 WebP \u5716\u7247" });
+    throw new TRPCError17({ code: "BAD_REQUEST", message: "\u8ACB\u4E0A\u50B3\u6709\u6548\u7684 JPG\u3001PNG \u6216 WebP \u5716\u7247" });
   }
   try {
     const { pathname } = await putPublicImage(IMAGE_FOLDER, data, input.contentType);
     return { imagePath: pathname };
   } catch (error) {
-    if (error instanceof BlobUploadError) throw new TRPCError16({ code: "PRECONDITION_FAILED", message: error.message });
+    if (error instanceof BlobUploadError) throw new TRPCError17({ code: "PRECONDITION_FAILED", message: error.message });
     throw error;
   }
 }
@@ -10828,7 +11026,7 @@ async function getSettingValue(key) {
 async function upsertSettingValue(key, value) {
   const db = await getDb();
   if (!db) {
-    throw new TRPCError17({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u5132\u5B58\u7DB2\u7AD9\u8A2D\u5B9A" });
+    throw new TRPCError18({ code: "INTERNAL_SERVER_ERROR", message: "\u8CC7\u6599\u5EAB\u5C1A\u672A\u9023\u7DDA\uFF0C\u7121\u6CD5\u5132\u5B58\u7DB2\u7AD9\u8A2D\u5B9A" });
   }
   await db.insert(siteSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
 }
@@ -10904,7 +11102,7 @@ var auditRouter = router({
 
 // server/routers/coupons.ts
 init_schema();
-import { TRPCError as TRPCError18 } from "@trpc/server";
+import { TRPCError as TRPCError19 } from "@trpc/server";
 import { eq as eq22, inArray as inArray10 } from "drizzle-orm";
 import { z as z16 } from "zod";
 
@@ -11016,20 +11214,20 @@ function toTemplateInput(input) {
 }
 function toTrpcError2(error) {
   if (error instanceof CouponError) {
-    throw new TRPCError18({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
+    throw new TRPCError19({ code: error.code === "NOT_FOUND" ? "NOT_FOUND" : "BAD_REQUEST", message: error.message });
   }
   throw error;
 }
-async function withCouponErrors(run2) {
+async function withCouponErrors(run3) {
   try {
-    return await run2();
+    return await run3();
   } catch (error) {
     toTrpcError2(error);
   }
 }
 async function getUserById(userId) {
   const db = await getDb();
-  if (!db) throw new TRPCError18({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+  if (!db) throw new TRPCError19({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
   const [user] = await db.select({ id: users.id, openId: users.openId }).from(users).where(eq22(users.id, userId)).limit(1);
   return user ?? null;
 }
@@ -11043,7 +11241,7 @@ var couponRouter = router({
   adminList: adminProcedure.query(() => listCouponTemplatesWithStats()),
   adminGet: adminProcedure.input(z16.object({ id: z16.number().int().positive() })).query(async ({ input }) => {
     const detail = await getCouponTemplateDetail(input.id);
-    if (!detail) throw new TRPCError18({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
+    if (!detail) throw new TRPCError19({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
     return detail;
   }),
   adminCreate: adminProcedure.input(templateInputSchema).mutation(({ input }) => withCouponErrors(() => createCouponTemplate(toTemplateInput(input)))),
@@ -11080,10 +11278,10 @@ var couponRouter = router({
     })
   ).mutation(async ({ input, ctx }) => {
     const template = await getCouponTemplate(input.templateId);
-    if (!template) throw new TRPCError18({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
-    if (!template.isActive) throw new TRPCError18({ code: "BAD_REQUEST", message: "\u6B64\u512A\u60E0\u5238\u5DF2\u505C\u7528\uFF0C\u7121\u6CD5\u767C\u653E" });
+    if (!template) throw new TRPCError19({ code: "NOT_FOUND", message: "\u627E\u4E0D\u5230\u512A\u60E0\u5238" });
+    if (!template.isActive) throw new TRPCError19({ code: "BAD_REQUEST", message: "\u6B64\u512A\u60E0\u5238\u5DF2\u505C\u7528\uFF0C\u7121\u6CD5\u767C\u653E" });
     const db = await getDb();
-    if (!db) throw new TRPCError18({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+    if (!db) throw new TRPCError19({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
     const userIds = Array.from(new Set(input.userIds));
     const members = await db.select({ id: users.id, birthMonth: users.birthMonth }).from(users).where(inArray10(users.id, userIds));
     const memberById = new Map(members.map((member) => [member.id, member]));
@@ -11153,13 +11351,13 @@ var couponRouter = router({
   }).mutation(async ({ ctx }) => {
     const lineUserId = lineUserIdFromOpenId(ctx.user.openId);
     if (!lineUserId) {
-      throw new TRPCError18({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u7D81\u5B9A LINE \u5E33\u865F" });
+      throw new TRPCError19({ code: "BAD_REQUEST", message: "\u8ACB\u5148\u7D81\u5B9A LINE \u5E33\u865F" });
     }
     const existing = await getLineFriendRewardForUser(ctx.user.id);
     if (existing) return { status: "already", message: lineRewardMessages.already };
     const friendship = await checkLineFriendship({ lineUserId });
     if (friendship.status === "unknown") {
-      throw new TRPCError18({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u5411 LINE \u78BA\u8A8D\u597D\u53CB\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
+      throw new TRPCError19({ code: "SERVICE_UNAVAILABLE", message: "\u66AB\u6642\u7121\u6CD5\u5411 LINE \u78BA\u8A8D\u597D\u53CB\u72C0\u614B\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66" });
     }
     if (friendship.status === "not_friend") {
       return { status: "not_friend", message: "\u5C1A\u672A\u52A0\u5165\u5B98\u65B9 LINE \u597D\u53CB\uFF0C\u52A0\u5165\u5F8C\u518D\u6309\u4E00\u6B21\u5373\u53EF\u9818\u53D6" };
@@ -11440,9 +11638,9 @@ async function lineOAuthCallback(req, res) {
     res.status(500).send("LINE \u767B\u5165\u5931\u6557\uFF0C\u8ACB\u7A0D\u5F8C\u518D\u8A66\u3002");
   }
 }
-function withQuery(path3, params) {
-  if (Object.keys(params).length === 0) return path3;
-  const url = new URL(path3, "https://placeholder.local");
+function withQuery(path4, params) {
+  if (Object.keys(params).length === 0) return path4;
+  const url = new URL(path4, "https://placeholder.local");
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -12194,7 +12392,7 @@ async function serveSitemap(_req, res) {
       ...PUBLIC_PATHS,
       ...productIds.sort().map((id) => `/products/${encodeURIComponent(id)}`)
     ];
-    const urls = paths.map((path3) => `  <url><loc>${SITE_ORIGIN}${path3}</loc></url>`);
+    const urls = paths.map((path4) => `  <url><loc>${SITE_ORIGIN}${path4}</loc></url>`);
     const xml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -12306,8 +12504,8 @@ function productSeo(product, availability) {
   const name = product.name.trim();
   const details = [product.description, product.crystalType, product.subtitle].map((value) => richTextToPlainText(value ?? "").replace(/\s+/g, " ")).find(Boolean);
   const description = details ? `${name}\uFF5C${details}` : name;
-  const path3 = productPath(product.id);
-  const url = SITE_ORIGIN + path3;
+  const path4 = productPath(product.id);
+  const url = SITE_ORIGIN + path4;
   const images = (product.images?.length ? product.images : [product.image]).map(normalizeImageUrl).filter((image2) => isSafeImageSrc(image2) && URL.canParse(image2, SITE_ORIGIN)).map((image2) => new URL(image2, SITE_ORIGIN).href);
   const image = images[0];
   const noindex = product.category === "test";
@@ -12315,7 +12513,7 @@ function productSeo(product, availability) {
     return {
       title: `${name}\uFF5C${SITE_NAME}`,
       description,
-      path: path3,
+      path: path4,
       image,
       name,
       noindex,
@@ -12364,7 +12562,7 @@ function productSeo(product, availability) {
   return {
     title: [name, titleMaterials.join("\u30FB"), SITE_NAME].filter(Boolean).join("\uFF5C"),
     description,
-    path: path3,
+    path: path4,
     image,
     name,
     noindex,
@@ -12551,10 +12749,10 @@ app.get(["/api/trpc/ping", "/ping"], (_req, res) => {
 });
 app.get(["/sitemap.xml", "/api/trpc/sitemap", "/sitemap"], serveSitemap);
 app.get(["/products/:id", "/api/trpc/product-page", "/product-page"], productPageHandler(
-  () => readFile(path2.resolve("dist/public/index.html"), "utf8")
+  () => readFile2(path3.resolve("dist/public/index.html"), "utf8")
 ));
 app.get(["/404", "/api/trpc/site-not-found", "/site-not-found"], notFoundPageHandler(
-  () => readFile(path2.resolve("dist/public/index.html"), "utf8")
+  () => readFile2(path3.resolve("dist/public/index.html"), "utf8")
 ));
 registerLineOAuthRoutes(app);
 app.use(enforceTrustedOrigin);

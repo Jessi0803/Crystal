@@ -19,7 +19,7 @@ import { RICH_TEXT_MAX_LENGTH } from "@shared/richText";
 import { findLegacyProduct, normalizeProductCategories, toFrontendProduct } from "../productCatalog";
 import { hasDriveRichTextImage, sanitizeBenefits } from "../richTextSanitize";
 import { BlobUploadError, UPLOADABLE_IMAGE_TYPES, putPublicImage } from "../blobStorage";
-import { authorizeProductVideoUpload, PRODUCT_VIDEO_URL_PATTERN, verifyProductVideo } from "../productVideo";
+import { authorizeProductVideoUpload, convertProductMov, PRODUCT_MOV_URL_PATTERN, PRODUCT_VIDEO_URL_PATTERN, verifyProductVideo } from "../productVideo";
 
 const ImageUploadInputSchema = z.object({
   contentType: z.enum(Object.keys(UPLOADABLE_IMAGE_TYPES) as [keyof typeof UPLOADABLE_IMAGE_TYPES]),
@@ -411,7 +411,13 @@ export const productRouter = router({
     .input(ImageUploadInputSchema)
     .mutation(({ input }) => uploadImageToBlob("products", input)),
 
-  authorizeProductVideoUpload: adminProcedure.mutation(() => authorizeProductVideoUpload()),
+  authorizeProductVideoUpload: adminProcedure
+    .input(z.object({ format: z.enum(["mp4", "mov"]) }).optional())
+    .mutation(({ input }) => authorizeProductVideoUpload(input?.format)),
+
+  convertProductMov: adminProcedure
+    .input(z.object({ url: z.string().regex(PRODUCT_MOV_URL_PATTERN, "請使用後台上傳 MOV 影片") }))
+    .mutation(({ input }) => convertProductMov(input.url)),
 
   seed: adminProcedure
     .input(z.array(ProductInputSchema.safeExtend({ id: z.string() })))
