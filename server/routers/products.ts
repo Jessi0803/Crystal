@@ -19,6 +19,7 @@ import { RICH_TEXT_MAX_LENGTH } from "@shared/richText";
 import { findLegacyProduct, normalizeProductCategories, toFrontendProduct } from "../productCatalog";
 import { hasDriveRichTextImage, sanitizeBenefits } from "../richTextSanitize";
 import { BlobUploadError, UPLOADABLE_IMAGE_TYPES, putPublicImage } from "../blobStorage";
+import { authorizeProductVideoUpload, PRODUCT_VIDEO_URL_PATTERN, verifyProductVideo } from "../productVideo";
 
 const ImageUploadInputSchema = z.object({
   contentType: z.enum(Object.keys(UPLOADABLE_IMAGE_TYPES) as [keyof typeof UPLOADABLE_IMAGE_TYPES]),
@@ -87,6 +88,7 @@ const ProductInputSchema = z.object({
   depositRange: z.string().optional(),
   image: productImageSchema,
   images: z.array(productImageSchema).default([]),
+  videoUrl: z.string().regex(PRODUCT_VIDEO_URL_PATTERN, "請使用後台上傳商品影片").nullable().optional(),
   tags: z.array(z.string()).default([]),
   description: z.string().default(""),
   story: z.string().default(""),
@@ -238,6 +240,7 @@ export const productRouter = router({
   create: adminProcedure
     .input(ProductInputSchema)
     .mutation(async ({ input }) => {
+      await verifyProductVideo(input.videoUrl);
       await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
@@ -256,6 +259,7 @@ export const productRouter = router({
       ) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "2027 大禮包的方案代碼不正確，請重新整理商品編輯頁再試。" });
       }
+      await verifyProductVideo(input.videoUrl);
       await applyDueProductSchedules();
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫無法連線" });
@@ -407,6 +411,8 @@ export const productRouter = router({
     .input(ImageUploadInputSchema)
     .mutation(({ input }) => uploadImageToBlob("products", input)),
 
+  authorizeProductVideoUpload: adminProcedure.mutation(() => authorizeProductVideoUpload()),
+
   seed: adminProcedure
     .input(z.array(ProductInputSchema.safeExtend({ id: z.string() })))
     .mutation(async ({ input }) => {
@@ -420,6 +426,7 @@ export const productRouter = router({
           .where(eq(dbProducts.id, product.id))
           .limit(1);
         if (existing.length === 0) {
+          await verifyProductVideo(product.videoUrl);
           await db.insert(dbProducts).values(product);
           count++;
         }

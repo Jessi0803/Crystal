@@ -1,0 +1,3 @@
+export const PRODUCT_VIDEO_CONTENT_TYPE = "video/mp4";
+export const PRODUCT_VIDEO_MAX_MB = 20;
+export const PRODUCT_VIDEO_MAX_BYTES = PRODUCT_VIDEO_MAX_MB * 1024 * 1024;

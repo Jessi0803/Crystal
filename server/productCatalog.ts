@@ -86,6 +86,7 @@ export function toFrontendProduct(p: DbProduct) {
     depositRange: p.depositRange ?? undefined,
     image,
     images,
+    videoUrl: p.videoUrl ?? undefined,
     tags: (p.tags as string[]) ?? [],
     description: p.description ?? "",
     story: p.story ?? "",

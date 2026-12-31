@@ -1,6 +1,7 @@
 // 日日好日 — Product Detail Page
 // Design: Vacanza-inspired — large image + clean product info
 import { useState, useEffect, useMemo, useRef } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import ResponsiveImage from "@/components/ResponsiveImage";
@@ -11,7 +12,7 @@ import { SITE_NAME } from "@shared/branding";
 import ProductCardSeries from "@/components/ProductCardSeries";
 import PageMeta from "@/components/PageMeta";
 import { useParams, Link } from "wouter";
-import { CircleAlert, Minus, Plus, ShoppingBag } from "lucide-react";
+import { CircleAlert, Minus, Play, Plus, ShoppingBag } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -133,6 +134,8 @@ function getProductImages(product: { image: string; images?: string[] }) {
   return images.map(normalizeImageUrl);
 }
 
+type GallerySelection = "video" | "option" | { image: string } | null;
+
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   return <ProductDetailPage key={id} id={id} />;
@@ -163,7 +166,9 @@ function ProductDetailPage({ id }: { id?: string }) {
   >((product?.benefits?.length ?? 0) > 0 ? "benefits" : "content");
   const [activeTarotCategory, setActiveTarotCategory] = useState(tarotReadingCategories[0].id);
   const [selectedTarotReadingName, setSelectedTarotReadingName] = useState("");
-  const [selectedGalleryImage, setSelectedGalleryImage] = useState("");
+  const [gallerySelection, setGallerySelection] = useState<GallerySelection>(null);
+  const [failedVideoUrl, setFailedVideoUrl] = useState<string>();
+  const galleryVideoRef = useRef<HTMLVideoElement>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
   const wristSizes = useMemo(
     () => buildWristSizes(product?.wristSizeMin, product?.wristSizeMax),
@@ -213,8 +218,7 @@ function ProductDetailPage({ id }: { id?: string }) {
     setHasSelectedClasp(false);
     setShowWristMeasureGuide(false);
     setShowClaspGuide(false);
-    // 清空而非填入第一張，讓預設方案的圖片能在載入時就顯示
-    setSelectedGalleryImage("");
+    setGallerySelection(null);
     setSelectedTarotReadingName("");
     setSelectedPurchaseOptionId(product?.purchaseOptions?.find((option) => option.active !== false)?.id ?? "");
   }, [id, product?.id]);
@@ -295,11 +299,15 @@ function ProductDetailPage({ id }: { id?: string }) {
     selectedPurchaseOption?.wristSizePriceRules?.length || selectedWristSizeGroups.length
   );
   const galleryImages = getProductImages(product);
+  const videoUrl = product.videoUrl;
+  const videoPoster = normalizeImageUrl(product.image);
+  const showGalleryVideo = Boolean(videoUrl && (gallerySelection === null || gallerySelection === "video"));
+  const videoUnavailable = showGalleryVideo && failedVideoUrl === videoUrl;
   const selectedOptionImage = selectedPurchaseOption?.image?.trim()
     ? normalizeImageUrl(selectedPurchaseOption.image)
     : "";
-  // selectedGalleryImage 只代表「使用者手動點過的相簿縮圖」；為空時才讓方案圖接手
-  const activeGalleryImage = galleryImages.includes(selectedGalleryImage)
+  const selectedGalleryImage = typeof gallerySelection === "object" ? gallerySelection?.image : undefined;
+  const activeGalleryImage = selectedGalleryImage && galleryImages.includes(selectedGalleryImage)
     ? selectedGalleryImage
     : selectedOptionImage || galleryImages[0] || product.image;
   const wristSizeNumber = Number(selectedWristSize);
@@ -489,25 +497,77 @@ function ProductDetailPage({ id }: { id?: string }) {
           {/* Left: Gallery */}
           <div className="space-y-3">
             <div className="relative bg-sf-cream aspect-square overflow-hidden">
-              <ResponsiveImage
-                src={activeGalleryImage}
-                sizes="(min-width: 1024px) 50vw, 100vw"
-                fetchPriority="high"
-                alt={product.name}
-                className={`w-full h-full ${product.id === "d002-honey-realm" ? "object-contain p-6" : "object-cover"}`}
-              />
+              {videoUrl && showGalleryVideo && !videoUnavailable ? (
+                <video
+                  key={videoUrl}
+                  ref={galleryVideoRef}
+                  src={videoUrl}
+                  poster={videoPoster}
+                  controls
+                  playsInline
+                  preload="none"
+                  onError={() => setFailedVideoUrl(videoUrl)}
+                  aria-label={`${product.name} 商品影片`}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <ResponsiveImage
+                  src={videoUnavailable ? videoPoster : activeGalleryImage}
+                  sizes="(min-width: 1024px) 50vw, 100vw"
+                  fetchPriority="high"
+                  alt={product.name}
+                  className={`w-full h-full ${product.id === "d002-honey-realm" ? "object-contain p-6" : "object-cover"}`}
+                />
+              )}
+              {videoUnavailable && (
+                <p role="status" className="absolute bottom-3 left-3 bg-sf-cream px-3 py-2 text-xs text-sf-ink">
+                  影片暫時無法播放
+                </p>
+              )}
               {isSoldOutItem && <span className="sold-out-card">已售完</span>}
             </div>
-            {galleryImages.length > 1 && (
+            {(videoUrl || galleryImages.length > 1) && (
               <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5 xl:grid-cols-6">
+                {videoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // 從照片切回影片時，先掛載播放器，讓 play() 仍在點擊事件內執行。
+                      flushSync(() => {
+                        setFailedVideoUrl(undefined);
+                        setGallerySelection("video");
+                      });
+                      void galleryVideoRef.current?.play().catch(() => {});
+                    }}
+                    aria-label="播放商品影片"
+                    aria-pressed={showGalleryVideo}
+                    className={`relative aspect-square overflow-hidden border bg-sf-cream transition-colors ${
+                      showGalleryVideo ? "border-sf-accent" : "border-sf-line hover:border-sf-accent/50"
+                    }`}
+                  >
+                    <ResponsiveImage
+                      src={videoPoster}
+                      sizes="(min-width: 1024px) 8vw, 20vw"
+                      maxWidth={384}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute inset-0 grid place-items-center">
+                      <span className="grid size-8 place-items-center rounded-full bg-black/60 text-white">
+                        <Play aria-hidden="true" className="size-3.5 fill-current" />
+                      </span>
+                    </span>
+                  </button>
+                )}
                 {galleryImages.map((image, index) => {
-                  const isActive = image === activeGalleryImage;
+                  const isActive = !showGalleryVideo && image === activeGalleryImage;
                   return (
                     <button
                       key={`${image}-${index}`}
                       type="button"
-                      onClick={() => setSelectedGalleryImage(image)}
+                      onClick={() => setGallerySelection({ image })}
                       aria-label={`查看商品圖片 ${index + 1}`}
+                      aria-pressed={isActive}
                       className={`aspect-square overflow-hidden border bg-sf-cream transition-colors ${
                         isActive
                           ? "border-sf-accent"
@@ -847,7 +907,7 @@ function ProductDetailPage({ id }: { id?: string }) {
                             onClick={() => {
                               setSelectedPurchaseOptionId(option.id);
                               // 交還主圖控制權給方案圖，直到使用者再次點選相簿縮圖
-                              setSelectedGalleryImage("");
+                              setGallerySelection("option");
                             }}
                             className={`rounded-md px-3 py-3 text-xs font-body border transition-colors text-left disabled:cursor-not-allowed disabled:opacity-45 ${
                               isActive

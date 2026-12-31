@@ -525,6 +525,7 @@ export const dbProducts = mysqlTable("products", {
   depositRange: varchar("depositRange", { length: 200 }),
   image: text("image").notNull(),
   images: json("images").$type<string[]>(),
+  videoUrl: text("videoUrl"),
   tags: json("tags").$type<string[]>(),
   description: text("description"),
   story: text("story"),

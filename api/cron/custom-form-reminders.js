@@ -441,6 +441,7 @@ var dbProducts = mysqlTable("products", {
   depositRange: varchar("depositRange", { length: 200 }),
   image: text("image").notNull(),
   images: json("images").$type(),
+  videoUrl: text("videoUrl"),
   tags: json("tags").$type(),
   description: text("description"),
   story: text("story"),

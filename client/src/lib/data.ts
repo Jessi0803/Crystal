@@ -17,6 +17,7 @@ export interface Product {
   depositRange?: string;
   image: string;
   images?: string[];
+  videoUrl?: string;
   tags: string[];
   description: string;
   story: string;
