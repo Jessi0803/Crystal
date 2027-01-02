@@ -42,6 +42,8 @@ const CLASP_OPTIONS = [
 const DEFAULT_CLASP_OPTIONS = CLASP_OPTIONS.map((option) => option.id);
 const DEFAULT_WRIST_SIZE_MIN = "13";
 const DEFAULT_WRIST_SIZE_MAX = "19";
+const WRIST_SIZE_STEP = 0.5;
+const WRIST_PRICE_INPUT_CLASS = "w-full border border-[oklch(0.86_0_0)] px-2 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)] read-only:bg-[oklch(0.97_0_0)] aria-invalid:border-red-500 aria-invalid:focus:border-red-600 sm:px-3";
 
 type FormState = {
   name: string;
@@ -156,24 +158,20 @@ function parseScheduledTime(value: string) {
 }
 
 function parseWristSize(value: string) {
-  const wristSize = Number(value);
-  return Number.isFinite(wristSize) ? wristSize : NaN;
+  const input = value.trim();
+  return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(input) ? Number(input) : NaN;
 }
 
 function isValidWristSize(value: number) {
-  return Number.isFinite(value) && value >= 0 && value <= 99 && Number.isInteger(value * 2);
-}
-
-function formatRuleNumber(value: number) {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return value >= 0 && value <= 99 && Number.isInteger(value / WRIST_SIZE_STEP);
 }
 
 function toFormWristSizePriceRules(rules?: { maxWristSize: number; price: number }[] | null) {
   return (rules ?? [])
-    .filter((rule) => Number.isFinite(rule.maxWristSize) && Number.isFinite(rule.price))
+    .slice()
     .sort((a, b) => a.maxWristSize - b.maxWristSize)
     .map((rule) => ({
-      maxWristSize: formatRuleNumber(rule.maxWristSize),
+      maxWristSize: String(rule.maxWristSize),
       price: String(rule.price),
     }));
 }
@@ -599,6 +597,39 @@ function ProductModal({
   const selectedCategories = form.categories;
   const primaryCategory = selectedCategories[0] ?? "";
   const categoryLabels = selectedCategories.map(getCategoryLabel);
+
+  const wristSizeMin = parseWristSize(form.wristSizeMin);
+  const wristSizeMax = parseWristSize(form.wristSizeMax);
+  const wristSizeMinInvalid = !isValidWristSize(wristSizeMin) || wristSizeMin > wristSizeMax;
+  const wristSizeMaxInvalid = !isValidWristSize(wristSizeMax) || wristSizeMin > wristSizeMax;
+  const hasWristPriceRules = form.wristSizePriceRules.length > 0;
+  // 未設定區間的商品仍用商品售價，避免將單一售價商品改成按手圍計價。
+  const wristPriceRules = hasWristPriceRules ? form.wristSizePriceRules : [{ maxWristSize: form.wristSizeMax, price: form.price }];
+  const wristPriceRanges = wristPriceRules.map((rule, index) => {
+    const previousEnd = parseWristSize(wristPriceRules[index - 1]?.maxWristSize ?? "");
+    const start = index === 0 ? wristSizeMin : previousEnd + WRIST_SIZE_STEP;
+    const isLast = index === wristPriceRules.length - 1;
+    const endInput = isLast ? form.wristSizeMax : rule.maxWristSize;
+    const end = parseWristSize(endInput);
+    const price = rule.price.trim() === "" ? NaN : Number(rule.price);
+    return {
+      start,
+      endInput,
+      isLast,
+      maxWristSize: end,
+      price,
+      priceInput: rule.price,
+      startInvalid: !isValidWristSize(start) || start < wristSizeMin || start > wristSizeMax || start > end,
+      endInvalid: !isValidWristSize(end) || end < wristSizeMin || end > wristSizeMax || end < start,
+      priceInvalid: !Number.isSafeInteger(price) || price < 0,
+    };
+  });
+  const wristRangesInvalid = wristSizeMinInvalid || wristSizeMaxInvalid ||
+    wristPriceRanges.some(({ startInvalid, endInvalid }) => startInvalid || endInvalid);
+  const wristPricesInvalid = wristRangesInvalid || wristPriceRanges.some(({ priceInvalid }) => priceInvalid);
+  const lastWristPriceRange = wristPriceRanges[wristPriceRanges.length - 1];
+  const canSplitWristPriceRange = !wristRangesInvalid && lastWristPriceRange.start < wristSizeMax;
+
   const toggleClaspOption = (id: FormState["claspOptions"][number]) => {
     setForm((current) => ({
       ...current,
@@ -608,9 +639,16 @@ function ProductModal({
     }));
   };
   const addWristSizePriceRule = () => {
+    if (!canSplitWristPriceRange) return;
+    const midpoint = (lastWristPriceRange.start + wristSizeMax) / 2;
+    const splitEnd = Math.floor(midpoint / WRIST_SIZE_STEP) * WRIST_SIZE_STEP;
     setForm((current) => ({
       ...current,
-      wristSizePriceRules: [...current.wristSizePriceRules, { maxWristSize: "", price: current.price }],
+      wristSizePriceRules: [
+        ...current.wristSizePriceRules.slice(0, -1),
+        { maxWristSize: String(splitEnd), price: lastWristPriceRange.priceInput },
+        { maxWristSize: current.wristSizeMax, price: lastWristPriceRange.priceInput },
+      ],
     }));
   };
   const updateWristSizePriceRule = (
@@ -618,18 +656,22 @@ function ProductModal({
     field: keyof FormState["wristSizePriceRules"][number],
     value: string
   ) => {
-    setForm((current) => ({
-      ...current,
-      wristSizePriceRules: current.wristSizePriceRules.map((rule, ruleIndex) =>
-        ruleIndex === index ? { ...rule, [field]: value } : rule
-      ),
-    }));
+    setForm((current) => current.wristSizePriceRules.length === 0
+      ? { ...current, price: value }
+      : {
+          ...current,
+          wristSizePriceRules: current.wristSizePriceRules.map((rule, ruleIndex) =>
+            ruleIndex === index ? { ...rule, [field]: value } : rule
+          ),
+        });
   };
   const removeWristSizePriceRule = (index: number) => {
-    setForm((current) => ({
-      ...current,
-      wristSizePriceRules: current.wristSizePriceRules.filter((_, ruleIndex) => ruleIndex !== index),
-    }));
+    setForm((current) => current.wristSizePriceRules.length <= 1
+      ? current
+      : {
+          ...current,
+          wristSizePriceRules: current.wristSizePriceRules.filter((_, ruleIndex) => ruleIndex !== index),
+        });
   };
   const addPurchaseOption = () => {
     setForm((current) => ({
@@ -996,8 +1038,10 @@ function ProductModal({
   };
 
   const handleSubmit = async () => {
+    if (wristPricesInvalid) return;
     if (!form.name.trim()) { toast.error("請填寫商品名稱"); return; }
-    if (!form.price || isNaN(Number(form.price))) { toast.error("請填寫正確價格"); return; }
+    const productPrice = form.price.trim() === "" ? NaN : Number(form.price);
+    if (!Number.isSafeInteger(productPrice) || productPrice < 0) { toast.error("請填寫正確價格"); return; }
     if (form.originalPrice && isNaN(Number(form.originalPrice))) { toast.error("請填寫正確原價"); return; }
     if (selectedCategories.length === 0) { toast.error("請至少選擇一個分類"); return; }
 
@@ -1018,38 +1062,9 @@ function ProductModal({
     }
     const unpublishError = validateProductUnpublishTime(scheduledUnpublishAt, scheduledPublishAt, active);
     if (unpublishError) { toast.error(unpublishError); return; }
-    const wristSizeMin = parseWristSize(form.wristSizeMin);
-    const wristSizeMax = parseWristSize(form.wristSizeMax);
-    if (!isValidWristSize(wristSizeMin) || !isValidWristSize(wristSizeMax)) {
-      toast.error("手圍範圍請填 0.5 cm 為單位的數字");
-      return;
-    }
-    if (wristSizeMin > wristSizeMax) {
-      toast.error("手圍最小值不可大於最大值");
-      return;
-    }
-    const wristSizePriceRules = form.wristSizePriceRules
-      .map((rule) => ({
-        maxWristSize: parseWristSize(rule.maxWristSize),
-        price: Number(rule.price),
-      }))
-      .filter((rule) => !(Number.isNaN(rule.maxWristSize) && !Number.isFinite(rule.price)));
-    if (wristSizePriceRules.some((rule) => !isValidWristSize(rule.maxWristSize) || !Number.isInteger(rule.price) || rule.price < 0)) {
-      toast.error("手圍價格請填 0.5 cm 為單位的手圍，以及 0 以上整數價格");
-      return;
-    }
-    if (wristSizePriceRules.some((rule) => rule.maxWristSize < wristSizeMin || rule.maxWristSize > wristSizeMax)) {
-      toast.error("手圍價格的上限需落在手圍範圍內");
-      return;
-    }
-    const sortedWristSizePriceRules = [...wristSizePriceRules].sort((a, b) => a.maxWristSize - b.maxWristSize);
-    const duplicatedWristSize = sortedWristSizePriceRules.some(
-      (rule, index) => index > 0 && rule.maxWristSize === sortedWristSizePriceRules[index - 1].maxWristSize
-    );
-    if (duplicatedWristSize) {
-      toast.error("手圍價格上限不可重複");
-      return;
-    }
+    const wristSizePriceRules = hasWristPriceRules
+      ? wristPriceRanges.map(({ maxWristSize, price }) => ({ maxWristSize, price }))
+      : [];
     const usedPurchaseOptionIds = new Set<string>();
     const purchaseOptions = form.purchaseOptions
       .map((option) => {
@@ -1174,7 +1189,7 @@ function ProductModal({
       categoryLabel: categoryLabels[0] ?? primaryCategory,
       categories: form.isLimitedEvent ? [...selectedCategories, LIMITED_EVENT_CATEGORY.id] : selectedCategories,
       categoryLabels: form.isLimitedEvent ? [...categoryLabels, LIMITED_EVENT_CATEGORY.label] : categoryLabels,
-      price: parseInt(form.price, 10),
+      price: productPrice,
       originalPrice,
       priceRange: formattedPriceRange || null,
       image: imageUrl,
@@ -1198,7 +1213,7 @@ function ProductModal({
       showFitPreference: form.showFitPreference,
       wristSizeMin,
       wristSizeMax,
-      wristSizePriceRules: sortedWristSizePriceRules,
+      wristSizePriceRules,
       purchaseOptions,
       active,
       scheduledPublishAt,
@@ -1515,7 +1530,7 @@ function ProductModal({
 	                        <div>
 	                          <p className="text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body">此方案手圍價格</p>
 	                          <p className="mt-1 text-[11px] font-body text-[oklch(0.58_0_0)]">
-	                            未設定時沿用商品共用手圍價格規則。
+	                            未設定時沿用商品的手圍區間售價。
 	                          </p>
 	                        </div>
 	                        <button
@@ -1866,9 +1881,10 @@ function ProductModal({
                   type="text"
                   inputMode="decimal"
                   value={form.wristSizeMin}
+                  aria-invalid={wristSizeMinInvalid}
                   onChange={(e) => setForm((p) => ({ ...p, wristSizeMin: e.target.value }))}
                   placeholder="13"
-                  className="w-full border border-[oklch(0.86_0_0)] px-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
+                  className={WRIST_PRICE_INPUT_CLASS}
                 />
               </label>
               <label className="block">
@@ -1877,66 +1893,84 @@ function ProductModal({
                   type="text"
                   inputMode="decimal"
                   value={form.wristSizeMax}
+                  aria-invalid={wristSizeMaxInvalid}
                   onChange={(e) => setForm((p) => ({ ...p, wristSizeMax: e.target.value }))}
                   placeholder="19"
-                  className="w-full border border-[oklch(0.86_0_0)] px-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
+                  className={WRIST_PRICE_INPUT_CLASS}
                 />
               </label>
             </div>
           </fieldset>
 
           <fieldset className="border border-[oklch(0.9_0_0)] px-3 py-3">
-            <legend className="px-1 text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body">手圍價格規則</legend>
+            <legend className="px-1 text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body">
+              手圍區間售價
+              <span aria-live="polite" className="ml-3 tracking-normal text-red-600">
+                {wristPricesInvalid && "請檢查價格區間"}
+              </span>
+            </legend>
             <div className="space-y-2">
-              {form.wristSizePriceRules.length === 0 ? (
-                <p className="text-xs font-body text-[oklch(0.55_0_0)] leading-relaxed">
-                  未設定時使用上方售價。可新增多段，例如 13.5 以下、17 以下、19 以下各一個價格。
-                </p>
-              ) : (
-                form.wristSizePriceRules.map((rule, index) => (
-                  <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_32px] gap-2 items-end">
-                    <label className="block">
-                      <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">最大手圍（cm）</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={`手圍價格 ${index + 1} 最大手圍`}
-                        value={rule.maxWristSize}
-                        onChange={(e) => updateWristSizePriceRule(index, "maxWristSize", e.target.value)}
-                        placeholder="13.5"
-                        className="w-full border border-[oklch(0.86_0_0)] px-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="block text-[11px] tracking-widest text-[oklch(0.5_0_0)] font-body mb-1">價格（NT$）</span>
-                      <input
-                        type="number"
-                        min={0}
-                        aria-label={`手圍價格 ${index + 1} 價格`}
-                        value={rule.price}
-                        onChange={(e) => updateWristSizePriceRule(index, "price", e.target.value)}
-                        placeholder="1580"
-                        className="w-full border border-[oklch(0.86_0_0)] px-3 py-2 text-sm font-body outline-none focus:border-[oklch(0.2_0_0)]"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => removeWristSizePriceRule(index)}
-                      aria-label={`刪除手圍價格 ${index + 1}`}
-                      className="h-9 w-8 border border-red-200 text-red-600 flex items-center justify-center hover:bg-red-50"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))
-              )}
+              <p className="text-xs font-body text-[oklch(0.55_0_0)] leading-relaxed">
+                依照手圍大小設定不同區間的售價，下一區間的起始手圍將自動帶入。
+                {!hasWristPriceRules && " 目前單一區間沿用商品售價。"}
+              </p>
+              {wristPriceRanges.map((range, index) => (
+                <div key={index} className="grid grid-cols-[repeat(3,minmax(0,1fr))_32px] gap-2 items-end">
+                  <label className="block">
+                    <span className="block text-[11px] text-[oklch(0.5_0_0)] font-body mb-1">起始手圍（cm）</span>
+                    <input
+                      type="text"
+                      readOnly
+                      aria-label={`第 ${index + 1} 區間起始手圍`}
+                      aria-invalid={range.startInvalid}
+                      value={Number.isFinite(range.start) ? String(range.start) : ""}
+                      className={WRIST_PRICE_INPUT_CLASS}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-[11px] text-[oklch(0.5_0_0)] font-body mb-1">結束手圍（cm）</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`第 ${index + 1} 區間結束手圍`}
+                      aria-invalid={range.endInvalid}
+                      readOnly={range.isLast}
+                      value={range.endInput}
+                      onChange={range.isLast ? undefined : (e) => updateWristSizePriceRule(index, "maxWristSize", e.target.value)}
+                      className={WRIST_PRICE_INPUT_CLASS}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-[11px] text-[oklch(0.5_0_0)] font-body mb-1">售價（NT$）</span>
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`第 ${index + 1} 區間售價`}
+                      aria-invalid={range.priceInvalid}
+                      value={range.priceInput}
+                      onChange={(e) => updateWristSizePriceRule(index, "price", e.target.value)}
+                      className={WRIST_PRICE_INPUT_CLASS}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => removeWristSizePriceRule(index)}
+                    aria-label={`刪除第 ${index + 1} 價格區間`}
+                    disabled={wristPriceRanges.length <= 1}
+                    className="h-9 w-8 border border-red-200 text-red-600 flex items-center justify-center enabled:hover:bg-red-50 disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
               <button
                 type="button"
                 onClick={addWristSizePriceRule}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-body border border-[oklch(0.86_0_0)] text-[oklch(0.35_0_0)] hover:border-[oklch(0.2_0_0)]"
+                disabled={!canSplitWristPriceRange}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-body border border-[oklch(0.86_0_0)] text-[oklch(0.35_0_0)] enabled:hover:border-[oklch(0.2_0_0)] disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                新增手圍價格
+                新增價格區間
               </button>
             </div>
           </fieldset>
@@ -2070,7 +2104,7 @@ function ProductModal({
           </button>
           <button
             onClick={handleSubmit}
-            disabled={isPending}
+            disabled={isPending || wristPricesInvalid}
             className="flex items-center gap-2 px-5 py-2 text-xs font-body bg-[oklch(0.15_0_0)] text-white disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />

@@ -126,9 +126,20 @@ const ProductInputSchema = z.object({
 }).refine((value) => !value.secondaryColor || value.secondaryColor !== value.color, {
   message: "次要色系不可與主要色系相同",
   path: ["secondaryColor"],
-}).superRefine(({ active, scheduledPublishAt, scheduledUnpublishAt }, ctx) => {
+}).superRefine(({ active, scheduledPublishAt, scheduledUnpublishAt, wristSizeMin, wristSizeMax, wristSizePriceRules }, ctx) => {
   const message = validateProductUnpublishTime(scheduledUnpublishAt ?? null, scheduledPublishAt, active);
   if (message) ctx.addIssue({ code: "custom", path: ["scheduledUnpublishAt"], message });
+
+  wristSizePriceRules.forEach(({ maxWristSize }, index) => {
+    const previous = wristSizePriceRules[index - 1];
+    const path = ["wristSizePriceRules", index, "maxWristSize"];
+    if (maxWristSize < wristSizeMin || maxWristSize > wristSizeMax || (previous && maxWristSize <= previous.maxWristSize)) {
+      ctx.addIssue({ code: "custom", path, message: "手圍區間結束值須依序遞增，且落在商品手圍範圍內" });
+    }
+    if (index === wristSizePriceRules.length - 1 && maxWristSize !== wristSizeMax) {
+      ctx.addIssue({ code: "custom", path, message: "最後一筆價格區間須涵蓋商品最大手圍" });
+    }
+  });
 });
 
 const BulkDiscountInputSchema = z.object({

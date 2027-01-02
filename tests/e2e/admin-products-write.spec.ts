@@ -133,18 +133,54 @@ test("admin can set wrist size price rules used on storefront", async ({ page },
   await page.getByLabel("功效說明", { exact: true }).fill("後台手圍價格測試");
   await page.locator("textarea").last().fill("白水晶");
 
-  const addRule = page.getByRole("button", { name: "新增手圍價格" });
-  await addRule.click();
-  await page.getByLabel("手圍價格 1 最大手圍").fill("13.5");
-  await page.getByLabel("手圍價格 1 價格").fill("1480");
-  await addRule.click();
-  await page.getByLabel("手圍價格 2 最大手圍").fill("17");
-  await page.getByLabel("手圍價格 2 價格").fill("1580");
-  await addRule.click();
-  await page.getByLabel("手圍價格 3 最大手圍").fill("19");
-  await page.getByLabel("手圍價格 3 價格").fill("1680");
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "新增商品", exact: true });
+  const addRule = dialog.getByRole("button", { name: "新增價格區間" });
+  const start = (index: number) => dialog.getByLabel(`第 ${index} 區間起始手圍`, { exact: true });
+  const end = (index: number) => dialog.getByLabel(`第 ${index} 區間結束手圍`, { exact: true });
+  const price = (index: number) => dialog.getByLabel(`第 ${index} 區間售價`, { exact: true });
+  const remove = (index: number) => dialog.getByRole("button", { name: `刪除第 ${index} 價格區間` });
+  const warning = dialog.getByText("請檢查價格區間", { exact: true });
 
-  await page.getByRole("dialog").getByRole("button", { name: "新增商品", exact: true }).click();
+  await expect(start(1)).toHaveValue("13");
+  await expect(start(1)).not.toBeEditable();
+  await expect(end(1)).toHaveValue("19");
+  await expect(end(1)).not.toBeEditable();
+  await expect(remove(1)).toBeDisabled();
+  await addRule.click();
+  await expect(end(1)).toHaveValue("16");
+  await expect(start(2)).toHaveValue("16.5");
+  await expect(price(1)).toHaveValue("1580");
+  await expect(price(2)).toHaveValue("1580");
+  await end(1).fill("13.5");
+  await expect(start(2)).toHaveValue("14");
+  await price(1).fill("1480");
+  await addRule.click();
+  await expect(end(3)).toHaveValue("19");
+  await expect(end(3)).not.toBeEditable();
+  await remove(2).click();
+  await expect(start(2)).toHaveValue("14");
+  await expect(end(2)).toHaveValue("19");
+  await addRule.click();
+
+  for (const invalidEnd of ["", "abc", "13.5", "17.2", "19.5"]) {
+    await end(2).fill(invalidEnd);
+    await expect(end(2)).toHaveAttribute("aria-invalid", "true");
+    await expect(warning).toBeVisible();
+    await expect(save).toBeDisabled();
+  }
+  await end(2).fill("17");
+  await expect(start(3)).toHaveValue("17.5");
+
+  for (const invalidPrice of ["", "-1", "10.5"]) {
+    await price(3).fill(invalidPrice);
+    await expect(price(3)).toHaveAttribute("aria-invalid", "true");
+    await expect(save).toBeDisabled();
+  }
+  await price(3).fill("1680");
+  await expect(warning).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await save.click();
   await expect(page.locator("body")).toContainText(productName);
 
   await page.goto("/products");

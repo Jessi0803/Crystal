@@ -9854,9 +9854,19 @@ var ProductInputSchema = z9.object({
 }).refine((value) => !value.secondaryColor || value.secondaryColor !== value.color, {
   message: "\u6B21\u8981\u8272\u7CFB\u4E0D\u53EF\u8207\u4E3B\u8981\u8272\u7CFB\u76F8\u540C",
   path: ["secondaryColor"]
-}).superRefine(({ active, scheduledPublishAt, scheduledUnpublishAt }, ctx) => {
+}).superRefine(({ active, scheduledPublishAt, scheduledUnpublishAt, wristSizeMin, wristSizeMax, wristSizePriceRules }, ctx) => {
   const message = validateProductUnpublishTime(scheduledUnpublishAt ?? null, scheduledPublishAt, active);
   if (message) ctx.addIssue({ code: "custom", path: ["scheduledUnpublishAt"], message });
+  wristSizePriceRules.forEach(({ maxWristSize }, index2) => {
+    const previous = wristSizePriceRules[index2 - 1];
+    const path4 = ["wristSizePriceRules", index2, "maxWristSize"];
+    if (maxWristSize < wristSizeMin || maxWristSize > wristSizeMax || previous && maxWristSize <= previous.maxWristSize) {
+      ctx.addIssue({ code: "custom", path: path4, message: "\u624B\u570D\u5340\u9593\u7D50\u675F\u503C\u9808\u4F9D\u5E8F\u905E\u589E\uFF0C\u4E14\u843D\u5728\u5546\u54C1\u624B\u570D\u7BC4\u570D\u5167" });
+    }
+    if (index2 === wristSizePriceRules.length - 1 && maxWristSize !== wristSizeMax) {
+      ctx.addIssue({ code: "custom", path: path4, message: "\u6700\u5F8C\u4E00\u7B46\u50F9\u683C\u5340\u9593\u9808\u6DB5\u84CB\u5546\u54C1\u6700\u5927\u624B\u570D" });
+    }
+  });
 });
 var BulkDiscountInputSchema = z9.object({
   productIds: z9.array(z9.string().min(1)).min(1),
