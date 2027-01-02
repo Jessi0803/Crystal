@@ -32,7 +32,6 @@ async function mockSite(context: BrowserContext, getPublished: () => Published, 
         case "siteSettings.homeNotice": json = getPublished(); break;
         case "siteSettings.admin":
         case "siteSettings.public": json = { announcementText: "網站公告", announcementEnabled: false }; break;
-        case "siteSettings.bankAccount": json = { bankName: "", accountName: "", accountNumber: "" }; break;
         case "siteSettings.adminHomeNotice": json = admin?.(); break;
         case "siteSettings.uploadHomeNoticeImage":
           if (!/^image\/(webp|png)$/.test(input.contentType) || !input.dataBase64) throw new Error("Expected an optimized image");
@@ -204,8 +203,16 @@ test("website settings manage slides, preview a local upload, save, and preserve
   };
   await page.setViewportSize({ width: 1280, height: 720 });
   await mockSite(context, () => null, () => state);
+  const bankAccountRequests: string[] = [];
+  page.on("request", request => {
+    if (/\/api\/trpc\/[^?]*siteSettings\.(?:bankAccount|updateBankAccount)\b/.test(request.url())) {
+      bankAccountRequests.push(request.url());
+    }
+  });
   await page.goto("/admin/settings");
   const card = page.getByRole("region", { name: "首頁通知彈窗" });
+  await expect(card).toBeVisible();
+  await expect(page.getByRole("heading", { name: "轉帳收款帳戶" })).toHaveCount(0);
   const lineRewardCard = page.locator("main > section").filter({
     has: page.getByText("LINE 好友綁定禮", { exact: true }),
   });
@@ -268,6 +275,7 @@ test("website settings manage slides, preview a local upload, save, and preserve
   await expect(card.getByLabel("標題（選填）")).toHaveValue("仍在編輯的草稿");
   await card.getByRole("button", { name: "捨棄草稿並載入最新設定" }).click();
   await expect(card.getByLabel("標題（選填）")).toHaveValue("另一位管理員的更新");
+  expect(bankAccountRequests).toEqual([]);
 });
 
 test("an empty button link opens the product list after switching to a text-only notice", async ({ page, context }) => {

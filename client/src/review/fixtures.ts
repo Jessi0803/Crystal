@@ -159,7 +159,6 @@ export function reviewFixture(name: string, input?: any, spec = "bracelet") {
   if (name === "coupons.adminActiveTemplates") return [];
   if (name === "coupons.adminLineRewardSettings") return { enabled: false, templateId: null };
   if (name === "siteSettings.admin") return { announcementText: "示範公告", announcementEnabled: true };
-  if (name === "siteSettings.bankAccount") return { bankName: "示範銀行（000）", accountName: "僅供預覽", accountNumber: "000000000000" };
   if (name === "siteSettings.public")
     return { announcementText: "", announcementEnabled: false };
   if (name === "product.list")
